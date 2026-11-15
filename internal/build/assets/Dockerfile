@@ -313,6 +313,10 @@ RUN set -eux; \
 # toolbox monitoring guidance), so Renovate moves skill and binary together.
 # init.d copies it into the agents' skill roots only where it differs
 # (toolbox_sync_skill); `test -s` fails the build when one comes out empty.
+# Upstream's skill description says what it covers, not when to load it, so
+# agents skipped it; the stage rewrites it trigger-first, and only over the
+# upstream wording it was checked against: a new upstream wording fails the
+# GH_VERSION bump for a human to review instead of being clobbered.
 FROM fetch-base AS fetch-gh
 ARG TARGETARCH
 ARG GH_VERSION
@@ -335,6 +339,11 @@ RUN set -eux; \
       tar -xzf /tmp/gh-src.tar.gz -C /tmp/gh-src --strip-components=1 "cli-${GH_VERSION}/skills/gh"; \
       /out/usr/local/bin/gh skill install /tmp/gh-src gh --from-local --dir /out/usr/local/share/toolbox/skills; \
       rm -rf /tmp/gh-src /tmp/gh-src.tar.gz; \
+      grep -qxF 'description: Patterns for invoking the GitHub CLI (gh) from agents. Covers structured output, pagination, repo targeting, search vs list, gh api fallback.' \
+        /out/usr/local/share/toolbox/skills/gh/SKILL.md \
+        || { echo "fetch-gh: upstream changed the gh skill description; review the trigger rewrite" >&2; exit 1; }; \
+      sed -i '2,/^---$/s/^description: .*/description: Read before running any gh command. Covers structured output, pagination, repo targeting, search vs list, gh api fallback, and watching CI runs and PR checks./' \
+        /out/usr/local/share/toolbox/skills/gh/SKILL.md; \
       printf '%s\n' \
         '' \
         '<!-- toolbox-gh-monitoring -->' \
@@ -351,6 +360,15 @@ RUN set -eux; \
         'the agent context. On failure, use `gh run view "$run_id" --repo "$repo" --log-failed`' \
         'and quote only the relevant, redacted failure lines. Verify that the checked' \
         'run'"'"'s `headSha` matches the pushed commit before declaring CI green.' \
+        '' \
+        '`gh pr checks <n> --watch` exits at once with "no checks reported" while the' \
+        'checks of a fresh push are not registered yet. Find the runs with' \
+        '`gh run list --commit "$sha"`, then `gh run watch` each one.' \
+        '' \
+        'Before pushing to a branch that already has a PR, check' \
+        '`gh pr view "$branch" --json state -q .state`. A push to the branch of a' \
+        '`MERGED` PR reaches no PR, and after a squash merge none of its commits are' \
+        'on the default branch either: branch again from `origin/main`.' \
         >> /out/usr/local/share/toolbox/skills/gh/SKILL.md; \
       test -s /out/usr/local/share/toolbox/skills/gh/SKILL.md; \
       chmod -R a+rX /out/usr/local/share/toolbox; \

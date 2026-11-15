@@ -934,7 +934,7 @@ check_optional  "worktrunk prunes squash merges" wt bash -c '"'"'d=$(mktemp -d) 
 # agent. The build already fails on an empty one (`test -s`); this catches a
 # COPY that dropped the tree.
 check_optional  "worktrunk skill shipped" wt test -s /usr/local/share/toolbox/skills/worktrunk/SKILL.md
-check_optional  "gh skill shipped" gh sh -c "test -s /usr/local/share/toolbox/skills/gh/SKILL.md && grep -q toolbox-gh-monitoring /usr/local/share/toolbox/skills/gh/SKILL.md && echo present"
+check_optional  "gh skill shipped" gh sh -c "test -s /usr/local/share/toolbox/skills/gh/SKILL.md && grep -q toolbox-gh-monitoring /usr/local/share/toolbox/skills/gh/SKILL.md && grep -qx '"'"'description: Read before running any gh command\..*'"'"' /usr/local/share/toolbox/skills/gh/SKILL.md && echo present"
 check_optional  "glab skill shipped" glab test -s /usr/local/share/toolbox/skills/glab/SKILL.md
 check_optional  "herdr skill shipped" herdr test -s /usr/local/share/toolbox/skills/herdr/SKILL.md
 check_optional  "docker"    docker   docker --version
