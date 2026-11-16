@@ -47,7 +47,8 @@
       "groupSlug": "oci-cli"
     },
     {
-      "description": "Hold release-asset datasources until the release is a few hours old. Upstream publishes a release and uploads its assets afterwards, so a bump opened at once made docker-ci 404 on the download and the PR went red with nothing wrong in it (#1392). With the default internalChecksFilter strict, a still-pending version opens no branch at all, so CI never races the upload; minimumReleaseAge with automerge would otherwise open the PR at once and only delay the merge. Scoped to datasources that report release timestamps: under the default minimumReleaseAgeBehaviour timestamp-required, one without (git-refs, the plain custom datasource) would never update. Security fixes are not delayed: vulnerabilityAlerts defaults minimumReleaseAge to null.",
+      "description": "Release-asset bumps for the image wait until upstream has finished uploading the assets. See Renovate automerge in docs/internals/image-build.md.",
+      "matchFileNames": ["internal/build/assets/Dockerfile", "internal/build/assets/bin/android-sdk-install.sh"],
       "matchDatasources": ["github-releases", "github-tags", "gitlab-releases"],
       "minimumReleaseAge": "3 hours"
     },
