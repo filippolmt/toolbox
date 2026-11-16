@@ -70,6 +70,7 @@ paths:
 ## Global skills and Repo Install Refresh
 
 - **A tool's agent skill is baked by its fetch stage** into `/usr/local/share/toolbox/skills/<tool>`, from the pinned release, ending in a `test -s` on its `SKILL.md`; its init.d member installs it with `toolbox_sync_skill <tool>` and never fetches or regenerates it at start: `TestGlobalSkillInitsInstallTheBakedCopy`, `TestSyncSkill*`, the `Global skills` block of `smoke-test.sh`. → [Global Skill](../../CONTEXT.md#global-skill)
+- **`fetch-gh` patches the upstream gh skill**: it rewrites `description:` only over the exact upstream wording (new wording fails the build) and appends the toolbox monitoring section: the `gh skill shipped` check of `smoke-test.sh`. → [GitHub monitoring](../../docs/agents/development-feedback.md#github-monitoring)
 - **No init.d member reads `$PWD`**: per-repo installs run only from `bin/toolbox-refresh`, from the git root, in a repo already opted in (`TestNoInitScriptReadsTheWorkspace`, `TestToolboxRefresh*`).
 - `toolbox-refresh`'s graphify matcher narrowing stays rename-aware, dropping the graphify-owned entries already parked at the narrowed matcher (the `toolbox-refresh graphify` block of `smoke-test.sh`); `graphify hook install` keeps tracked hooks clean (`.github/scripts/test-graphify-hooks.sh`).
 - Each agent's graphify skill directory is gitignored, one entry per agent root: `TestEveryGraphifySkillDirIsGitignored`. pi's agent gate is the `~/.pi` bind mount, as in [container-runtime.md](container-runtime.md).

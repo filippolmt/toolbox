@@ -177,7 +177,8 @@ run-monitoring guidance there, so every agent root gets it through the
 stage: a hand edit to an installed copy is replaced at the next start. The stage
 also rewrites upstream's `description:` to a trigger-first line, guarded by an
 exact match on the upstream wording: when a `GH_VERSION` bump changes that
-wording, the build fails, so re-check the new text and update both strings.
+wording, the build fails, so re-check the new text and update both strings,
+plus the description the `gh skill shipped` smoke check asserts.
 
 To read a failed image build or publish run, run
 [`ci-failure.sh <run-id>`](../../.github/scripts/ci-failure.sh):

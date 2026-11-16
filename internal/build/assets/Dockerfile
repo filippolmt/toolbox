@@ -341,7 +341,8 @@ RUN set -eux; \
       rm -rf /tmp/gh-src /tmp/gh-src.tar.gz; \
       grep -qxF 'description: Patterns for invoking the GitHub CLI (gh) from agents. Covers structured output, pagination, repo targeting, search vs list, gh api fallback.' \
         /out/usr/local/share/toolbox/skills/gh/SKILL.md \
-        || { echo "fetch-gh: upstream changed the gh skill description; review the trigger rewrite" >&2; exit 1; }; \
+        || { echo "fetch-gh: upstream changed the gh skill description; review the trigger rewrite. Found:" >&2; \
+             grep '^description:' /out/usr/local/share/toolbox/skills/gh/SKILL.md >&2; exit 1; }; \
       sed -i '2,/^---$/s/^description: .*/description: Read before running any gh command. Covers structured output, pagination, repo targeting, search vs list, gh api fallback, and watching CI runs and PR checks./' \
         /out/usr/local/share/toolbox/skills/gh/SKILL.md; \
       printf '%s\n' \
@@ -368,7 +369,7 @@ RUN set -eux; \
         'Before pushing to a branch that already has a PR, check' \
         '`gh pr view "$branch" --json state -q .state`. A push to the branch of a' \
         '`MERGED` PR reaches no PR, and after a squash merge none of its commits are' \
-        'on the default branch either: branch again from `origin/main`.' \
+        'on the default branch either: start a new branch from the default branch.' \
         >> /out/usr/local/share/toolbox/skills/gh/SKILL.md; \
       test -s /out/usr/local/share/toolbox/skills/gh/SKILL.md; \
       chmod -R a+rX /out/usr/local/share/toolbox; \
