@@ -217,3 +217,28 @@ func TestShellHerdrCoreShellReportsAnUnreadableBind(t *testing.T) {
 		t.Errorf("stderr = %q, want the read failure named", out)
 	}
 }
+
+// A partial copy it cannot clear is not passed off as empty state: the
+// warning says what may remain. The bind turned into a file makes the clear
+// fail even for root, whom permissions would not stop.
+func TestShellHerdrCoreShellSaysWhenItCannotClearAFailedCopy(t *testing.T) {
+	_, restore := stubExecShell()
+	defer restore()
+	plan := herdrPlan(t)
+	r := herdrMigrationMock{onCopy: func() {
+		if err := os.Remove(plan.Migration.Source); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(plan.Migration.Source, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	out := captureStderr(t, func() {
+		if _, err := Shell(context.Background(), r.client(true, 1), plan); err != nil {
+			t.Fatalf("Shell: %v", err)
+		}
+	})
+	if !strings.Contains(out, "a partial copy may remain") || strings.Contains(out, "starts on empty state") {
+		t.Errorf("stderr = %q, want the uncleared copy named, not empty state claimed", out)
+	}
+}

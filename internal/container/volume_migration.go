@@ -2,6 +2,7 @@ package container
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 
@@ -51,7 +52,8 @@ func migrateVolume(ctx context.Context, cli client.APIClient, base sessionplan.I
 	}, []string{m.Volume + ":/from:ro", m.Source + ":/to"}, m.Volume+" copier")
 	if err != nil {
 		// The bind was empty above: clearing it again keeps herdr-core off a
-		// partial copy. It starts on empty state; the volume keeps the earlier one.
+		// partial copy, so it starts on empty state unless the clear fails too.
+		// Either way the volume keeps the earlier state.
 		state := "the Shell starts on empty state"
 		if clearErr := clearDir(m.Source); clearErr != nil {
 			state = "a partial copy may remain in " + m.Source + " (" + clearErr.Error() + ")"
@@ -65,15 +67,16 @@ func migrateVolume(ctx context.Context, cli client.APIClient, base sessionplan.I
 }
 
 // clearDir removes what dir holds, keeping dir itself (it is a bind source).
+// It tries every entry, so one it cannot remove leaves no more behind than
+// itself, and reports each failure.
 func clearDir(dir string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
+	var errs []error
 	for _, e := range entries {
-		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
-			return err
-		}
+		errs = append(errs, os.RemoveAll(filepath.Join(dir, e.Name())))
 	}
-	return nil
+	return errors.Join(errs...)
 }
