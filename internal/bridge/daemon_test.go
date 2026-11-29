@@ -544,8 +544,8 @@ func TestHandler_CredentialOK(t *testing.T) {
 	}
 }
 
-// A caller that must not block on a prompt — git prune-dead, asking for a
-// Forgejo credential it can live without — says so, and the host helper
+// A caller that must not block on a prompt — one that sets GCM_INTERACTIVE=never
+// for a credential it can live without — says so, and the host helper
 // hears it; every other request keeps the host's normal behaviour, prompts
 // included, so a first clone can still ask for the password.
 func TestHandler_CredentialForwardsNoPrompt(t *testing.T) {

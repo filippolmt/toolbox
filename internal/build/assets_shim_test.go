@@ -62,7 +62,7 @@ func TestShimPathsMatchGoConstants(t *testing.T) {
 
 // The credential shim asks the host helpers not to prompt exactly when the
 // caller set GCM_INTERACTIVE to one of the values Git Credential Manager reads
-// as "never" — git prune-dead does — and sends the request it always did
+// as "never", and sends the request it always did
 // otherwise, so an ordinary clone can still prompt. The shim runs for real,
 // against a stand-in transport that records the payload it would POST.
 func TestCredentialShimSendsNoPromptOnlyWhenGCMMustNotPrompt(t *testing.T) {
