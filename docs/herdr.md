@@ -53,11 +53,11 @@ A second `toolbox herdr` on a running Herdr Core Shell says the Shell is already
 
 The Shell has no terminal of its own, so nothing tells you about a new runtime image while it runs. `toolbox herdr` is where you find out: when the running Shell is behind, it offers to replace it (a [Detached Shell Refresh](../CONTEXT.md#detached-shell-refresh), [ADR 0026](adr/0026-a-running-herdr-core-shell-is-refreshed-on-offer.md)). Behind means the local image store holds a newer image than the one the Shell was created from (a pull another session made, or a local `toolbox build`), or the registry holds a newer one than the store. The registry is checked through the same probe cache the update banner uses, and asked only when that cache is cold.
 
-Before the question it lists what a replacement would end: agents, language servers, anything else running in the Shell's terminals. Empty terminals, herdr-core's own processes and the proximo watcher are not listed. Answer `y` or `n`; an unanswered countdown answers yes when nothing is listed and no otherwise, so walking away never ends an agent. `ctrl+c` abandons the command.
+Before the question it lists what a replacement would end: agents, language servers, anything else running in the Shell's terminals. Empty terminals, herdr-core's own processes and the proximo watcher are not listed. When the process table cannot be read it says so, and the countdown answers no. Answer `y` or `n`; an unanswered countdown answers yes when nothing is listed and no otherwise, so walking away never ends an agent. `ctrl+c` abandons the command.
 
 On `y`, the newer image is pulled first: a pull that fails leaves the running Shell as it was. Then the Shell is replaced on its own workspace, still detached, with its state volume, and the machine is updated so herdr.app reaches it again. On `n` nothing changes.
 
-There is no offer without a tty (a script, a login item), and none from `toolbox herdr shell`, which does not register the machine. `pull: never` and `TOOLBOX_NO_UPDATE_CHECK` skip the registry check only: a store newer than the Shell is still offered.
+There is no offer without a tty (a script, a login item), and none from `toolbox herdr shell`, which does not register the machine. `pull: never` and `TOOLBOX_NO_UPDATE_CHECK` skip the registry check only: a store newer than the Shell is still offered. `pull: always` pulls at every `toolbox herdr` on a running Shell, before the comparison, as it does at every shell start.
 
 ## Stop
 

@@ -54,6 +54,8 @@ const (
 type Running struct {
 	// ContainerDigest is the repo digest read off the running container.
 	ContainerDigest string
+	// ContainerImageID is the ID of the image it runs, when that is the base.
+	ContainerImageID string
 	// Casualties are the processes a replacement would end.
 	Casualties []string
 	// Quiescent is true when nothing outside the Shell's baseline would end.
@@ -117,10 +119,11 @@ func (s *Session) PrepareStart(ctx context.Context, kind StartKind, running Runn
 	case StartRefresh:
 		reason = imageplan.ReasonRefresh
 		observed = imageplan.Running{
-			ContainerDigest: running.ContainerDigest,
-			Casualties:      running.Casualties,
-			Quiescent:       running.Quiescent,
-			SkipRegistry:    s.in.NoUpdateCheck,
+			ContainerDigest:  running.ContainerDigest,
+			ContainerImageID: running.ContainerImageID,
+			Casualties:       running.Casualties,
+			Quiescent:        running.Quiescent,
+			SkipRegistry:     s.in.NoUpdateCheck,
 		}
 	}
 	outcome := syncImage(ctx, s.cli, s.in.Image, s.in.StateDir, reason, observed)

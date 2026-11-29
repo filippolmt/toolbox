@@ -6,8 +6,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/moby/moby/client"
 
 	"github.com/filippolmt/toolbox/internal/sessionplan"
 	"github.com/filippolmt/toolbox/internal/ui"
@@ -33,6 +36,7 @@ func TestSyncRefreshOffersOnEitherComparison(t *testing.T) {
 		remote    string
 		warm      string
 		running   Running
+		storeID   string // the store image's ID, when the case compares IDs
 		tty       bool
 		answer    func(*asked) prompt
 		pullFails bool
@@ -117,6 +121,18 @@ func TestSyncRefreshOffersOnEitherComparison(t *testing.T) {
 			want: OutcomeUnsettled,
 		},
 		{
+			name: "a second local build is offered by image ID", policy: "auto",
+			repoDgst: "", remote: remote, storeID: "sha256:build2", running: Running{ContainerImageID: "sha256:build1"},
+			tty: true, answer: askedYes,
+			wantAsked: 1, wantElapsed: ui.ElapsedNo, want: OutcomeAccepted,
+		},
+		{
+			name: "the same image by ID is not behind, whatever the digests say", policy: "auto",
+			container: old, repoDgst: local, remote: local, storeID: "sha256:same", running: Running{ContainerImageID: "sha256:same"},
+			tty: true, answer: askedYes,
+			wantProbes: 1, want: OutcomeCurrent,
+		},
+		{
 			name: "a local build ahead of a registry container is offered", policy: "auto",
 			container: local, repoDgst: "", remote: remote, tty: true, answer: askedYes,
 			wantAsked: 1, wantElapsed: ui.ElapsedNo, want: OutcomeAccepted,
@@ -124,6 +140,14 @@ func TestSyncRefreshOffersOnEitherComparison(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mock := storeWith(t, tc.repoDgst, tc.remote)
+			if tc.storeID != "" {
+				inspect := mock.inspectFn
+				mock.inspectFn = func(ctx context.Context, ref string) (client.ImageInspectResult, error) {
+					res, err := inspect(ctx, ref)
+					res.ID = tc.storeID
+					return res, err
+				}
+			}
 			if tc.pullFails {
 				mock.pullFn = func() (io.ReadCloser, error) { return nil, errors.New("offline") }
 			}
@@ -187,5 +211,42 @@ func TestSyncRefreshFromTheCacheLeavesTheAttemptStampAlone(t *testing.T) {
 	}
 	if !info.ModTime().Equal(past) {
 		t.Errorf("attempt stamp moved to %v, want it left at %v", info.ModTime(), past)
+	}
+}
+
+// What a replacement would end is printed above the question; a process table
+// that could not be read says so rather than looking like a Shell with
+// nothing to lose.
+func TestSyncRefreshPrintsTheCasualtiesBeforeTheQuestion(t *testing.T) {
+	const (
+		old   = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+		local = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	)
+	for _, tc := range []struct {
+		name    string
+		running Running
+		want    string
+		absent  string
+	}{
+		{"agents listed", Running{Casualties: []string{"claude"}}, "claude", "Could not read"},
+		{"unreadable table", Running{}, "Could not read", "Replacing the Shell would end"},
+		{"quiescent", Running{Quiescent: true}, "", "Could not read"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var put asked
+			withPrompt(t, true, askedNo(&put))
+			running := tc.running
+			running.ContainerDigest = old
+			out := captureStderr(t, func() {
+				Sync(context.Background(), storeWith(t, local, local).docker(), sessionplan.Image{Ref: "ghcr.io/example:latest", PullPolicy: "never"},
+					t.TempDir(), ReasonRefresh, running)
+			})
+			if put.times != 1 {
+				t.Fatalf("asked %d times, want once", put.times)
+			}
+			if !strings.Contains(out, tc.want) || strings.Contains(out, tc.absent) {
+				t.Errorf("output %q: want %q, not %q", out, tc.want, tc.absent)
+			}
+		})
 	}
 }

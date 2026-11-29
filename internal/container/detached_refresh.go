@@ -2,7 +2,7 @@ package container
 
 import (
 	"context"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/moby/moby/api/types/container"
@@ -28,6 +28,11 @@ func offersRefresh(plan *sessionplan.SessionPlan, op runplan.Op) bool {
 // never replaces a Shell nobody could look into.
 func observeRunning(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, inspect container.InspectResponse, op runplan.Op) imagefreshness.Running {
 	running := imagefreshness.Running{ContainerDigest: createdImageDigest(plan, inspect, op)}
+	if inspect.Config != nil && inspect.Config.Image == plan.Image.Ref {
+		// Created from the base, not a `:local` overlay: its image ID is
+		// comparable with the store's.
+		running.ContainerImageID = inspect.Image
+	}
 	top, err := cli.ContainerTop(ctx, plan.ContainerName, client.ContainerTopOptions{})
 	if err != nil {
 		return running
@@ -37,20 +42,20 @@ func observeRunning(ctx context.Context, cli client.APIClient, plan *sessionplan
 }
 
 // detachedBaseline is what an idle Herdr Core Shell carries besides its
-// shells: tini, the entrypoint, herdr-core's serve, hold and connect, the
-// proximo hosts watcher and the `docker events` child it reconnects. The
-// watcher's `sleep` and the Herdr TUI server (`herdr`) are baseline by their
-// parent instead, see baselineProcess.
+// shells: tini, the entrypoint, herdr-core's serve, hold and connect, and the
+// proximo hosts watcher. The watcher's `sleep` and the Herdr TUI server
+// (`herdr`) are baseline by their parent instead, see detachedCasualties.
 //
 // Unlike reloadBaseline this one steers a decision: the countdown's default
 // answer. A person still answers, and the list is printed above the question,
 // so a stale entry costs a default, never a container nobody chose to end.
 var detachedBaseline = map[string]bool{
-	"tini":          true,
-	"entrypoint":    true,
-	"herdr-core":    true,
-	"proximo-hosts": true,
-	"docker events": true,
+	"tini":               true,
+	"entrypoint":         true,
+	"herdr-core serve":   true,
+	"herdr-core hold":    true,
+	"herdr-core connect": true,
+	"proximo-hosts":      true,
 }
 
 // detachedCasualties reduces a ContainerTop result to the processes a
@@ -63,84 +68,97 @@ var detachedBaseline = map[string]bool{
 // casualty is a child that is listed. A table without the PID, PPID and
 // command columns yields no list and not quiescent.
 func detachedCasualties(titles []string, processes [][]string) ([]string, bool) {
-	col, pidCol, ppidCol := commandColumn(titles), titleColumn(titles, "PID"), titleColumn(titles, "PPID")
-	if col < 0 || pidCol < 0 || ppidCol < 0 {
+	tree, ok := readProcessTree(titles, processes)
+	if !ok {
 		return nil, false
 	}
-	type proc struct {
-		ppid   string
-		fields []string
+	var cmds []string
+	for _, pid := range tree.order {
+		if !tree.baseline(pid) && !tree.isShell(pid) {
+			cmds = append(cmds, strings.Join(tree.procs[pid].fields, " "))
+		}
 	}
-	procs := map[string]proc{}
-	children := map[string][]string{}
-	var order []string
+	out := tallyCasualties(cmds)
+	return out, len(out) == 0
+}
+
+// processTree is a ContainerTop table by PID, with each process's children
+// and the memoised baseline verdicts.
+type processTree struct {
+	procs    map[string]topProcess
+	children map[string][]string
+	order    []string
+	memo     map[string]bool
+}
+
+type topProcess struct {
+	ppid   string
+	fields []string
+}
+
+// readProcessTree indexes a ContainerTop table by PID; false when it lacks
+// the PID, PPID or command column.
+func readProcessTree(titles []string, processes [][]string) (processTree, bool) {
+	col, pidCol, ppidCol := commandColumn(titles), titleColumn(titles, "PID"), titleColumn(titles, "PPID")
+	if col < 0 || pidCol < 0 || ppidCol < 0 {
+		return processTree{}, false
+	}
+	t := processTree{procs: map[string]topProcess{}, children: map[string][]string{}, memo: map[string]bool{}}
+	width := max(col, pidCol, ppidCol)
 	for _, p := range processes {
-		if col >= len(p) || pidCol >= len(p) || ppidCol >= len(p) {
+		if width >= len(p) {
 			continue
 		}
-		pid := strings.TrimSpace(p[pidCol])
-		fields := strings.Fields(p[col])
+		pid, fields := strings.TrimSpace(p[pidCol]), strings.Fields(p[col])
 		if pid == "" || len(fields) == 0 {
 			continue
 		}
 		ppid := strings.TrimSpace(p[ppidCol])
-		procs[pid] = proc{ppid: ppid, fields: fields}
-		children[ppid] = append(children[ppid], pid)
-		order = append(order, pid)
+		t.procs[pid] = topProcess{ppid: ppid, fields: fields}
+		t.children[ppid] = append(t.children[ppid], pid)
+		t.order = append(t.order, pid)
 	}
-
-	// baselineKey names a script by the script and `sh -c` by the shell, so
-	// only a shell running as itself keys to an interpreter.
-	isShell := func(pid string) bool { return scriptInterpreters[baselineKey(procs[pid].fields)] }
-	memo := map[string]bool{}
-	var baseline func(pid string) bool
-	baseline = func(pid string) bool {
-		if v, ok := memo[pid]; ok {
-			return v
-		}
-		memo[pid] = false // a cycle in a corrupt table is not baseline
-		p := procs[pid]
-		parent, hasParent := procs[p.ppid]
-		key := baselineKey(p.fields)
-		var v bool
-		switch {
-		case isShell(pid):
-			v = true
-			for _, c := range children[pid] {
-				if !baseline(c) {
-					v = false
-				}
-			}
-		case key == "sleep":
-			v = hasParent && baselineKey(parent.fields) == "proximo-hosts"
-		case key == "herdr":
-			// The TUI server runs daemonised; a `herdr` a terminal shell runs is
-			// a client someone has open.
-			v = !hasParent || !isShell(p.ppid)
-		default:
-			v = detachedBaseline[key]
-		}
-		memo[pid] = v
-		return v
-	}
-
-	counts := map[string]int{}
-	var out []string
-	for _, pid := range order {
-		if baseline(pid) || isShell(pid) {
-			continue
-		}
-		line := cutTo(strings.Join(procs[pid].fields, " "), casualtyLineMax)
-		if counts[line] == 0 {
-			out = append(out, line)
-		}
-		counts[line]++
-	}
-	sort.Strings(out)
-	return countCasualties(out, counts), len(out) == 0
+	return t, true
 }
 
-// titleColumn locates a ContainerTop column by its exact title.
+// isShell: baselineKey names a script by the script and `sh -c` by the shell,
+// so only a shell running as itself keys to an interpreter.
+func (t processTree) isShell(pid string) bool {
+	return scriptInterpreters[baselineKey(t.procs[pid].fields)]
+}
+
+func (t processTree) baseline(pid string) bool {
+	if v, ok := t.memo[pid]; ok {
+		return v
+	}
+	t.memo[pid] = false // a cycle in a corrupt table is not baseline
+	v := t.judge(pid)
+	t.memo[pid] = v
+	return v
+}
+
+// judge is one process's baseline verdict, see detachedBaseline.
+func (t processTree) judge(pid string) bool {
+	p := t.procs[pid]
+	parent, hasParent := t.procs[p.ppid]
+	switch key := baselineKey(p.fields); {
+	case t.isShell(pid):
+		return !slices.ContainsFunc(t.children[pid], func(c string) bool { return !t.baseline(c) })
+	case key == "sleep":
+		return hasParent && baselineKey(parent.fields) == "proximo-hosts"
+	case key == "herdr":
+		// The TUI server runs daemonised; a `herdr` a terminal shell runs is a
+		// client someone has open.
+		return !hasParent || !t.isShell(p.ppid)
+	case key == "herdr-core" && len(p.fields) > 1:
+		return detachedBaseline[key+" "+p.fields[1]]
+	default:
+		return detachedBaseline[key]
+	}
+}
+
+// titleColumn locates a ContainerTop column by its title, ignoring case and
+// padding as commandColumn does.
 func titleColumn(titles []string, want string) int {
 	for i, t := range titles {
 		if strings.EqualFold(strings.TrimSpace(t), want) {

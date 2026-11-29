@@ -6,6 +6,7 @@ package container
 // other answer keeps, and what Image Freshness is told about the Shell.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -184,6 +185,38 @@ func TestShellDetachedJoinWithoutTheSwitchOffersNothing(t *testing.T) {
 	}
 	if len(*refreshes) != 0 || slices.Contains(mock.calls, "ContainerTop") || slices.Contains(mock.calls, "ContainerRemove") {
 		t.Errorf("a plan without RefreshOnJoin reached the refresh: %d offers, calls %v", len(*refreshes), mock.calls)
+	}
+}
+
+// The image ID is comparable with the store's only when the Shell runs the
+// base: a `:local` overlay's ID never equals it.
+func TestShellDetachedRefreshObservesTheImageIDOfABaseShellOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name, created, wantID string
+	}{
+		{"base", "", "sha256:base-image"},
+		{"overlay", "toolbox:local", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, restore := stubExecShell()
+			defer restore()
+			mock, _ := refreshMock("herdr1")
+			plan := refreshPlan(t)
+			created := cmp.Or(tc.created, plan.Image.Ref)
+			mock.inspectFn = func(context.Context, string) (container.InspectResponse, error) {
+				inspect := runningDetached("herdr1")
+				inspect.Image, inspect.Config.Image = "sha256:base-image", created
+				return inspect, nil
+			}
+			stubRefresh(t, mock, imagefreshness.Proceed)
+
+			if _, err := Shell(context.Background(), mock, plan); err != nil {
+				t.Fatalf("Shell() error: %v", err)
+			}
+			if lastRunning.ContainerImageID != tc.wantID {
+				t.Errorf("ContainerImageID = %q, want %q", lastRunning.ContainerImageID, tc.wantID)
+			}
+		})
 	}
 }
 

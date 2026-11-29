@@ -109,6 +109,11 @@ type Running struct {
 	// off the container. Empty means unknown, and an unknown baseline is never
 	// behind.
 	ContainerDigest string
+	// ContainerImageID is the ID of the image the container runs, set only
+	// when that image is the base (no `:local` overlay). It is the comparison
+	// a local build needs: a `toolbox build` carries no repo digest, so two in
+	// a row look alike by digest and differ by ID.
+	ContainerImageID string
 	// Casualties are the processes the replacement would end, printed before
 	// the question.
 	Casualties []string
@@ -366,7 +371,9 @@ func Sync(ctx context.Context, cli imageSource, image sessionplan.Image, stateDi
 // container's digest, always evaluated, and the registry against the store,
 // read from the probe cache when warm and probed when cold. `never`, a
 // SkipRegistry and a locally built store skip the registry half only.
-// `always` pulls first, as on every other reason, and then compares.
+// `always` pulls first, as on every other reason, and then compares. The
+// store half compares image IDs when the container runs the base, so a local
+// build is seen every time; with an overlay it compares repo digests.
 //
 // Without a tty nothing is probed and nothing offered. A yes on a registry
 // ahead is honoured only by a pull that landed: one that failed leaves the
@@ -376,18 +383,8 @@ func syncRefresh(ctx context.Context, cli imageSource, image sessionplan.Image, 
 	if !askable() {
 		return OutcomeUnsettled
 	}
-	var registryAhead, probedCurrent bool
-	switch {
-	case image.PullPolicy == config.PullAlways:
-		probedCurrent = forcePull(ctx, cli, image.Ref, stateDir)
-	case image.PullPolicy != config.PullNever && !running.SkipRegistry:
-		store := imageprefetch.AheadOfStore(ctx, cli, image.Ref, stateDir)
-		registryAhead = store.Known && store.Ahead
-		probedCurrent = store.Known && !store.Ahead && store.Probed
-	}
-	local, present := imageref.LocalRepoDigest(ctx, cli, image.Ref)
-	storeAhead := present && running.ContainerDigest != "" && local != running.ContainerDigest
-	if !registryAhead && !storeAhead {
+	registryAhead, probedCurrent := registryAgainstStore(ctx, cli, image, stateDir, running.SkipRegistry)
+	if !registryAhead && !storeAheadOfContainer(ctx, cli, image.Ref, running) {
 		return settleSync(probedCurrent)
 	}
 
@@ -395,12 +392,7 @@ func syncRefresh(ctx context.Context, cli imageSource, image sessionplan.Image, 
 	if running.Quiescent {
 		ask.elapsed = ui.ElapsedYes
 	}
-	if len(running.Casualties) > 0 {
-		ui.Info("Replacing the Shell would end:")
-		for _, c := range running.Casualties {
-			ui.Info("  " + c)
-		}
-	}
+	printCasualties(running)
 	yes, interrupted := confirm(ask.question, promptWindow, ask.elapsed)
 	switch {
 	case interrupted:
@@ -412,6 +404,50 @@ func syncRefresh(ctx context.Context, cli imageSource, image sessionplan.Image, 
 		return OutcomeUnsettled
 	}
 	return OutcomeAccepted
+}
+
+// registryAgainstStore is the refresh's registry half: whether the registry
+// is ahead of the store, and whether a live probe or pull just proved the
+// store current. `always` pulls instead of comparing; `never` and skip do
+// nothing.
+func registryAgainstStore(ctx context.Context, cli imageSource, image sessionplan.Image, stateDir string, skip bool) (ahead, provedCurrent bool) {
+	switch {
+	case image.PullPolicy == config.PullAlways:
+		return false, forcePull(ctx, cli, image.Ref, stateDir)
+	case image.PullPolicy == config.PullNever || skip:
+		return false, false
+	}
+	store := imageprefetch.AheadOfStore(ctx, cli, image.Ref, stateDir)
+	return store.Known && store.Ahead, store.Known && !store.Ahead && store.Probed
+}
+
+// storeAheadOfContainer is the refresh's local half: image IDs when the
+// container runs the base, repo digests otherwise. A store that cannot be
+// read, or an unknown container digest, is never ahead.
+func storeAheadOfContainer(ctx context.Context, cli imageSource, ref string, running Running) bool {
+	res, err := cli.ImageInspect(ctx, ref)
+	switch {
+	case err != nil:
+		return false
+	case running.ContainerImageID != "":
+		return res.ID != running.ContainerImageID
+	}
+	return running.ContainerDigest != "" && imageref.RepoDigest(ref, res.RepoDigests) != running.ContainerDigest
+}
+
+// printCasualties shows what a replacement would end, above the question.
+func printCasualties(running Running) {
+	switch {
+	case len(running.Casualties) > 0:
+		ui.Info("Replacing the Shell would end:")
+		for _, c := range running.Casualties {
+			ui.Info("  " + c)
+		}
+	case !running.Quiescent:
+		// Nothing listed and not quiescent: the process table could not be
+		// read, which must not look like a Shell with nothing to lose.
+		ui.Info("Could not read what replacing the Shell would end: the countdown answers no.")
+	}
 }
 
 // Ensure guarantees the image referenced by `image.Ref` exists in the

@@ -117,16 +117,22 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 			joined := err == nil && res.Container.State != nil && res.Container.State.Running && runplan.IsDetached(res.Container)
 			return func() error {
 				// A Shell a Detached Shell Refresh replaced is one this run
-				// created: no join report, and its machine is updated.
-				created := !joined
+				// created: no join report, and its machine is updated. A
+				// re-read that fails proves neither, so it says nothing and
+				// leaves the binary probe to decide the machine.
+				replaced, unread := false, false
 				if joined {
 					after, err := cli.ContainerInspect(ctx, plan.ContainerName, client.ContainerInspectOptions{})
-					created = err == nil && after.Container.ID != res.Container.ID
+					replaced, unread = err == nil && after.Container.ID != res.Container.ID, err != nil
 				}
-				if !created && res.Container.Config != nil {
-					reportHerdrJoin(cmd.OutOrStdout(), plan, res.Container.Config.Env)
+				w := cmd.OutOrStdout()
+				switch {
+				case replaced:
+					reportHerdrReplaced(w, plan)
+				case joined && !unread && res.Container.Config != nil:
+					reportHerdrJoin(w, plan, res.Container.Config.Env)
 				}
-				return addHerdrMachine(ctx, cli, plan.ContainerName, created, cmd.OutOrStdout())
+				return addHerdrMachine(ctx, cli, plan.ContainerName, !joined || replaced, w)
 			}, nil
 		},
 	})
@@ -145,6 +151,15 @@ func reportHerdrJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []st
 	_, _ = fmt.Fprintln(w, ".")
 	if sessionplan.EnvValue(runningEnv, sessionplan.HerdrMachineEnv) == "" {
 		_, _ = fmt.Fprintf(w, "It predates hc-host (it has no %s): toolbox herdr stop, then toolbox herdr, to reach the host's agents from it.\n", sessionplan.HerdrMachineEnv)
+	}
+}
+
+// reportHerdrReplaced says a Detached Shell Refresh kept the workspace when the
+// command asked for another one.
+func reportHerdrReplaced(w io.Writer, plan *sessionplan.SessionPlan) {
+	served := sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv)
+	if want := plan.RequestedWorkspace; want != "" && want != served {
+		_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s was replaced on its workspace %s; to mount %s, toolbox herdr stop first.\n", plan.ContainerName, served, want)
 	}
 }
 

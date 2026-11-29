@@ -103,6 +103,29 @@ func prepareFreshness(ctx context.Context, cli client.APIClient, freshness fresh
 	return directive
 }
 
+// stopAfterOffer reports whether the session ends at the start-up refresh's
+// answer.
+//
+// A ctrl+c at the start-up prompt ends it with an error. The prompt has
+// already re-raised the signal raw mode swallowed, but the answer is reported
+// rather than left to the signal alone: whether cmd's signal context has
+// cancelled yet is a matter of scheduling, and a session must not be built in
+// the window where it has not.
+//
+// A Detached Shell Refresh not taken ends it too: it is the join joinDetached
+// deferred, with no overlay build, nothing started, nothing to attach.
+func stopAfterOffer(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan,
+	inspect container.InspectResponse, op runplan.Op, directive imagefreshness.Directive) (bool, error) {
+	switch {
+	case directive == imagefreshness.Interrupt:
+		return true, errors.New("interrupted")
+	case offersRefresh(plan, op) && directive != imagefreshness.Replace:
+		warnReattachMismatch(ctx, cli, plan, inspect, op)
+		return true, nil
+	}
+	return false, nil
+}
+
 // replaceForRefresh honours a yes given on the start branch, by destroying the
 // stopped container the question was about so the create that follows can take
 // its name and its place. Nothing new is needed to finish the job: the create
@@ -376,20 +399,8 @@ func Shell(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionP
 	// decision and retains any live-probe provenance for the later attachment;
 	// container sees only the directive it must honour.
 	directive := prepareFreshness(ctx, cli, freshness, plan, inspect, op)
-	if directive == imagefreshness.Interrupt {
-		// A ctrl+c at the start-up prompt. The prompt has already re-raised
-		// the signal raw mode swallowed, but the answer is reported rather
-		// than left to the signal alone: whether cmd's signal context has
-		// cancelled yet is a matter of scheduling, and a session must not be
-		// built in the window where it has not.
-		return nil, errors.New("interrupted")
-	}
-
-	// A Detached Shell Refresh not taken is the join joinDetached deferred:
-	// no overlay build, nothing started, nothing to attach.
-	if offersRefresh(plan, op) && directive != imagefreshness.Replace {
-		warnReattachMismatch(ctx, cli, plan, inspect, op)
-		return nil, nil
+	if done, stopErr := stopAfterOffer(ctx, cli, plan, inspect, op, directive); done {
+		return nil, stopErr
 	}
 
 	// Local overlay: when ~/.toolbox/Dockerfile exists, build a derived

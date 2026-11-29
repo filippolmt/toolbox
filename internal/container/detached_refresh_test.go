@@ -71,6 +71,17 @@ func TestDetachedCasualtiesCountsTheSleepOnlyUnderTheWatcher(t *testing.T) {
 	}
 }
 
+// herdr-core's baseline is its serve, hold and connect; anything else it runs
+// is listed.
+func TestDetachedCasualtiesKnowsHerdrCoresOwnProcessesOnly(t *testing.T) {
+	titles, procs := herdrCoreTop(false)
+	procs = append(procs, []string{"501", "7000", "942", "0", "01:38", "?", "00:00:00", "/home/toolbox/.local/bin/herdr-core run make test"})
+	got, quiescent := detachedCasualties(titles, procs)
+	if !slices.Equal(got, []string{"/home/toolbox/.local/bin/herdr-core run make test"}) || quiescent {
+		t.Errorf("casualties %q, quiescent %v; want the run listed and not quiescent", got, quiescent)
+	}
+}
+
 func TestDetachedCasualtiesWithoutTheColumnsIsNotQuiescent(t *testing.T) {
 	_, procs := herdrCoreTop(false)
 	if _, quiescent := detachedCasualties([]string{"PID", "CMD"}, procs); quiescent {

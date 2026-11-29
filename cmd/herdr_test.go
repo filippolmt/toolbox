@@ -364,6 +364,35 @@ func TestHerdrRefreshAcceptedUpdatesTheMachineWithoutAJoinReport(t *testing.T) {
 	}
 }
 
+// An accepted refresh keeps the running Shell's workspace and says so when the
+// command asked for another one.
+func TestHerdrRefreshAcceptedReportsTheWorkspaceItKept(t *testing.T) {
+	herdrHarness(t, fakeHerdrCore{machines: toolboxMachine})
+	running, other := sessionWorkspace(t, "src"), sessionWorkspace(t, "other")
+	replaced := false
+	newDockerClient = func() (client.APIClient, error) {
+		return replacingDaemon{runningOrcaDaemon: runningOrcaDaemon{workspace: running}, replaced: &replaced}, nil
+	}
+	var attached *sessionplan.SessionPlan
+	shellFn = func(_ context.Context, _ client.APIClient, p *sessionplan.SessionPlan) (*reload.From, error) {
+		attached, replaced = p, true
+		return nil, nil
+	}
+	var out bytes.Buffer
+	herdrCmd.SetOut(&out)
+	t.Cleanup(func() { herdrCmd.SetOut(nil) })
+
+	if err := runHerdr(herdrCmd, []string{other}); err != nil {
+		t.Fatalf("runHerdr: %v", err)
+	}
+	if got := sessionplan.EnvValue(attached.Env, sessionplan.HostWorkspaceEnv); got != running {
+		t.Errorf("replacement planned on %q, want the running Shell's %q", got, running)
+	}
+	if want := "replaced on its workspace " + running + "; to mount " + other; !strings.Contains(out.String(), want) {
+		t.Errorf("output %q lacks %q", out.String(), want)
+	}
+}
+
 // joinHerdr runs `toolbox herdr args` against a running Herdr Core Shell on
 // running, through the real attach, and returns what it printed.
 func joinHerdr(t *testing.T, running string, args []string, env ...string) string {

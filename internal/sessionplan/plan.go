@@ -380,10 +380,10 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 		ReclaimImages:      in.Cfg.ImageReclaim == nil || *in.Cfg.ImageReclaim,
 		PidMode:            peerPidMode(in.Peer),
 		ReloadFrom:         in.ReloadFrom,
-		Detached:           orcaDetached(in) || (in.HerdrCore && !in.HerdrAttach),
+		Detached:           orcaDetached(in) || herdrDetached(in),
 		ProbeHostPorts:     orca,
 		DataVolume:         single.volume,
-		RefreshOnJoin:      in.HerdrCore && !in.HerdrAttach,
+		RefreshOnJoin:      herdrDetached(in),
 		RequestedWorkspace: single.requested,
 	}, nil
 }

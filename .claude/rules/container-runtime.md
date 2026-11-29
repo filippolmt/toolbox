@@ -201,7 +201,8 @@ them.
   Freshness (`StartRefresh`) to `imageplan.Sync` with `ReasonRefresh`: the
   store against the container's digest always, the registry against the store
   through `AheadOfStore` unless `pull: never`, `TOOLBOX_NO_UPDATE_CHECK` or
-  no tty. Its unanswered window answers yes only on a quiescent Shell, and a
+  no tty; the store half compares image IDs when the Shell runs the base, so
+  a local build is seen every time. Its unanswered window answers yes only on a quiescent Shell, and a
   failed `ContainerTop` is not quiescent. A yes is honoured as `Replace`
   after the pull, the overlay and the pre-flight; the second read removes the
   Shell asked about and keeps one another run put there. A decline neither
@@ -210,9 +211,13 @@ them.
   `TestPlanHerdrCoreKeepsTheRunningShellsWorkspace`,
   `TestSyncRefreshOffersOnEitherComparison`,
   `TestSyncRefreshFromTheCacheLeavesTheAttemptStampAlone`,
+  `TestSyncRefreshPrintsTheCasualtiesBeforeTheQuestion`,
   `TestPrepareStartTranslatesSettlementIntoLifecycleDirective`,
   `TestDetachedCasualtiesListsWhatAReplacementWouldEnd`,
   `TestDetachedCasualtiesOfAnIdleShellAreNone`,
+  `TestDetachedCasualtiesKnowsHerdrCoresOwnProcessesOnly`,
+  `TestShellDetachedRefreshObservesTheImageIDOfABaseShellOnly`,
+  `TestHerdrRefreshAcceptedReportsTheWorkspaceItKept`,
   `TestShellDetachedRefreshYesReplacesTheShellDetached`,
   `TestShellDetachedRefreshNotTakenJoinsTheShellUntouched`,
   `TestShellDetachedRefreshKeepsTheShellWhenTheOverlayCannotBuild`,
