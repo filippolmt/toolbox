@@ -65,7 +65,7 @@ There is no offer without a tty (a script, a login item), and none from `toolbox
 toolbox herdr stop
 ```
 
-removes the Herdr Core Shell. With none running it exits 0 without a word. herdr-core's state (terminal records, saved screens) stays on the volume `toolbox-herdr-data`, so the next start restores the spaces. The machine stays registered on the host; the next `toolbox herdr` creates a new container and updates the machine, which installs `hc` in it again.
+removes the Herdr Core Shell. With none running it exits 0 without a word. herdr-core's state (terminal records, saved screens) stays on the volume `toolbox-herdr-data`, so the next start restores the spaces, with shells in place of the programs that were running ([Recreate](#recreate)). The machine stays registered on the host; the next `toolbox herdr` creates a new container and updates the machine, which installs `hc` in it again.
 
 ## Profiles
 
@@ -158,6 +158,8 @@ herdr-core is not a sandbox: whoever reaches its socket controls its terminals. 
 ## Recreate
 
 An image update or a [Session Reload](session-reload.md) recreates the container. Running programs end; the spaces come back from the state volume with fresh shells. The `hc` herdr-core installed lives in the container's writable layer and is gone too. When `toolbox herdr` itself created the new container (an [image update](#image-updates) taken at its offer), it updates the machine, which installs `hc` again. A Session Reload (or a refresh taken by `toolbox herdr shell`) recreates the Shell outside `toolbox herdr`: until the next `toolbox herdr`, which sees the binary missing and updates the machine, herdr.app cannot reach it. Run `toolbox herdr` once after such a recreate.
+
+A `toolbox herdr stop` ends the running programs the same way: the next `toolbox herdr` creates a new container. In either case herdr-core treats them as lost. A kept terminal, which is how herdr.app opens terminals, comes back with a shell under its last saved screen, and herdr-core never reruns the program, just as after a reboot of a host running herdr-core natively. An agent that was running comes back as that shell: resume its conversation by hand, picking it from the list (`claude --resume`, `codex resume`), since several terminals can share one directory and `claude --continue` or `codex resume --last` takes that directory's latest conversation. The Herdr TUI's own restore of an agent's conversation does not reach herdr-core's terminals.
 
 ## Remove the machine
 
