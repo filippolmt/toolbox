@@ -301,3 +301,16 @@ func TestGlabInitOwnsItsAuthenticatedHosts(t *testing.T) {
 		}
 	}
 }
+
+// TestEntrypointResetsCredentialOwnersBeforeTheInitSequence: ownership is
+// recomputed at every start (ActionStart re-runs the entrypoint), so a CLI
+// logged out since the last start owns nothing. The reset sits above the Init
+// Sequence, whose scripts record owners in parallel.
+func TestEntrypointResetsCredentialOwnersBeforeTheInitSequence(t *testing.T) {
+	text := readAsset(t, "entrypoint.sh")
+	reset := strings.Index(text, "rm -f "+credentialOwners)
+	initSeq := strings.Index(text, `bash "$f"`)
+	if reset < 0 || initSeq < 0 || reset > initSeq {
+		t.Errorf("entrypoint: owned-host reset at %d, Init Sequence at %d; want the reset of %s first", reset, initSeq, credentialOwners)
+	}
+}
