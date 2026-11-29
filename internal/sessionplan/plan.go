@@ -315,7 +315,7 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 		// Handed down, not re-resolved: the mount stage, projection marker and
 		// trust env below read the same gate.
 		Proximo: in.Proximo,
-		Session: single.session,
+		Session: single.sessionMounts(),
 	})
 	if err != nil {
 		return nil, err
@@ -342,8 +342,8 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 		extraEnv = orcaEnv(in.OrcaVersion)
 	}
 	if in.HerdrCore {
-		extraEnv = append(extraEnv, HerdrMachineEnv+"="+HerdrMachineName(single.container), "XDG_RUNTIME_DIR="+single.runtimeDir)
-		single.migration.Source = bindSource(mp.Binds, HerdrCoreStateTarget)
+		extraEnv = append(extraEnv, HerdrMachineEnv+"="+HerdrMachineName(single.container), "XDG_RUNTIME_DIR="+single.herdr.runtimeDir)
+		single.herdr.migration.Source = mp.SessionSources[0]
 	}
 	if v := single.volume; v.Name != "" {
 		// A session input appended after the Mount Plan, like the peer socket
@@ -392,8 +392,8 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 		Detached:           orcaDetached(in) || herdrDetached(in),
 		ProbeHostPorts:     orca,
 		DataVolume:         single.volume,
-		RuntimeDir:         single.runtimeDir,
-		Migration:          single.migration,
+		RuntimeDir:         single.herdr.runtimeDir,
+		Migration:          single.herdr.migration,
 		RefreshOnJoin:      herdrDetached(in),
 		RequestedWorkspace: single.requested,
 	}, nil
@@ -999,14 +999,4 @@ func shellEnv(workspace, workingDir string) []string {
 		"CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX=" + workspaceSlug(workspace),
 		"HERDR_SESSION=" + ContainerNameFor(workspace, ""),
 	}
-}
-
-// bindSource is the host source of the last bind at target, "" when none.
-func bindSource(binds []mountplan.Bind, target string) string {
-	for i := len(binds) - 1; i >= 0; i-- {
-		if binds[i].Target == target {
-			return binds[i].Source
-		}
-	}
-	return ""
 }

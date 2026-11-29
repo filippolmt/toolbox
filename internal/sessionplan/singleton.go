@@ -30,6 +30,9 @@ type singletonNameSet struct {
 	// equals a singleton Shell's name (`toolbox-<base>-data-init` is the
 	// Shell of a Profile named data-init).
 	init string
+	// migrate is the copier that moves a retired volume onto its bind,
+	// `<volume>_migrate`, underscored for the same reason.
+	migrate string
 }
 
 // singletonNames names the Shell `toolbox-<base>`, or `toolbox-<base>-<profile>`.
@@ -46,7 +49,7 @@ func singletonNames(shell config.SingletonShell, profile *mountplan.Profile) (si
 		suffix = "-" + suffix
 	}
 	volume := ContainerNamePrefix + shell.Base + "-data" + suffix
-	return singletonNameSet{container: ContainerNamePrefix + shell.Base + suffix, volume: volume, init: volume + "_init"}, nil
+	return singletonNameSet{container: ContainerNamePrefix + shell.Base + suffix, volume: volume, init: volume + "_init", migrate: volume + "_migrate"}, nil
 }
 
 // singletonWorkspace is the dir argument when given, else the configured key
@@ -88,8 +91,8 @@ type DataVolume struct {
 // copies onto the bind that replaced it, removing the volume only once the
 // copy succeeded.
 type VolumeMigration struct {
-	// Volume is the retired volume, Container the one-shot copier (named like
-	// the volume's initialiser, see singletonNameSet).
+	// Volume is the retired volume, Container the one-shot copier (see
+	// singletonNameSet).
 	Volume, Container string
 	// Source is the replacing bind's host path.
 	Source string
@@ -102,11 +105,8 @@ type singleton struct {
 	container string
 	// volume is the Orca Shell's data volume.
 	volume DataVolume
-	// session, runtimeDir and migration are the Herdr Core Shell's state bind,
-	// socket dir and retired state volume.
-	session    []config.Mount
-	runtimeDir string
-	migration  VolumeMigration
+	// herdr is the Herdr Core Shell's state.
+	herdr herdrCoreState
 	// requested is the workspace the command asked for, when it is not the
 	// one planned (a running Herdr Core Shell keeps its own).
 	requested string
@@ -140,12 +140,31 @@ func singletonInputs(in *PlanInput) (singleton, error) {
 			return singleton{}, err
 		}
 		return singleton{
-			container:  n.container,
-			session:    []config.Mount{herdrCoreStateMount},
-			runtimeDir: HerdrCoreRuntimeDir,
-			migration:  VolumeMigration{Volume: n.volume, Container: n.volume + "_migrate"},
-			requested:  requested,
+			container: n.container,
+			herdr: herdrCoreState{
+				mount:      herdrCoreStateMount,
+				runtimeDir: HerdrCoreRuntimeDir,
+				migration:  VolumeMigration{Volume: n.volume, Container: n.migrate},
+			},
+			requested: requested,
 		}, nil
 	}
 	return singleton{}, nil
+}
+
+// herdrCoreState is where a Herdr Core Shell keeps herdr-core's state: the
+// bind (a mountplan session mount), the runtime dir its sockets go to, and
+// the retired volume to migrate onto the bind. Zero for every other session.
+type herdrCoreState struct {
+	mount      config.Mount
+	runtimeDir string
+	migration  VolumeMigration
+}
+
+// sessionMounts is what the Shell asks the Mount Plan for beyond the defaults.
+func (s singleton) sessionMounts() []config.Mount {
+	if s.herdr.mount.Target == "" {
+		return nil
+	}
+	return []config.Mount{s.herdr.mount}
 }
