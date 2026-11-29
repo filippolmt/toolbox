@@ -5,7 +5,8 @@ set -euo pipefail
 . /usr/local/lib/toolbox/agent-topology-lib.sh
 
 # gh startup integration, gated on `command -v gh` so an INSTALL_GH=false
-# image exits silently. Reports credential state and installs gh's official
+# image exits silently. Reports credential state, makes gh the Credential
+# Owner of its authenticated hosts, and installs gh's official
 # agent skill: the copy the Dockerfile baked from the cli/cli tag of the bundled
 # gh (toolbox monitoring guidance appended), synced into every active skill
 # root only where it differs — no network, no rewrite on every start.
@@ -28,5 +29,26 @@ elif gh auth token >/dev/null 2>&1; then
 else
     echo "  gh: not configured"
 fi
+
+# Credential Owner (CONTEXT.md): every host gh reports as authenticated — its
+# active account answers — gets `gh auth git-credential` as git's helper, so a
+# scope added with `gh auth refresh` reaches `git push`, and is recorded as
+# owned so the bridge shim stands back for it on get, store and erase. Absolute
+# gh path for git under a scrubbed PATH (`brew tap`, see 60-glab.sh). Same
+# discipline as 60-glab.sh: system gitconfig only, under the gitconfig lock
+# (init.d scripts run in parallel), and the owned-host state is written under
+# that same lock, only after the helper landed. Non-fatal: a failed
+# registration leaves the host on the bridge.
+_gh_bin=$(command -v gh)
+_gh_hosts=$(gh auth status --json hosts \
+    --jq '.hosts | to_entries[] | select(any(.value[]; .active and .state == "success")) | .key' \
+    2>/dev/null) || _gh_hosts=""
+for _gh_host in ${_gh_hosts}; do
+    sudo flock /tmp/toolbox-gitconfig.lock sh -c '
+        git config --system "credential.https://$1.helper" "!$2 auth git-credential" &&
+        { grep -qxF -- "$1" "$3" 2>/dev/null || printf "%s\n" "$1" >>"$3"; }
+    ' _ "${_gh_host}" "${_gh_bin}" /etc/toolbox/credential-owners ||
+        echo "toolbox: gh credential helper for ${_gh_host} failed (non-fatal — ${_gh_host} stays on the git credential bridge)"
+done
 
 toolbox_sync_skill gh || true

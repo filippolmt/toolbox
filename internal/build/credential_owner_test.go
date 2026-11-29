@@ -146,3 +146,128 @@ func TestCredentialShimStandsBackForACredentialOwnerHost(t *testing.T) {
 		t.Errorf("unowned host: bridge ops %q, want %q", got, want)
 	}
 }
+
+// credentialOwnerInit runs one forge CLI's Init Sequence script with a fake
+// CLI and sudo on PATH, real git and flock, and a temp system gitconfig and
+// owned-host state. It returns the system gitconfig and the state file.
+type credentialOwnerInit struct {
+	dir, bin, gitconfig, owners, script string
+}
+
+func newCredentialOwnerInit(t *testing.T, script, cli, fakeCLI string) credentialOwnerInit {
+	t.Helper()
+	requireTools(t, "git", "flock", "jq")
+	dir := t.TempDir()
+	f := credentialOwnerInit{
+		dir:       dir,
+		bin:       filepath.Join(dir, "bin"),
+		gitconfig: filepath.Join(dir, "gitconfig"),
+		owners:    filepath.Join(dir, "credential-owners"),
+		script:    filepath.Join(dir, filepath.Base(script)),
+	}
+	if err := os.Mkdir(f.bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestExecutable(t, filepath.Join(f.bin, cli), fakeCLI)
+	writeTestExecutable(t, filepath.Join(f.bin, "sudo"), "#!/bin/sh\nexec \"$@\"\n")
+	for _, tool := range []string{"git", "flock", "jq"} {
+		p, _ := exec.LookPath(tool)
+		if err := os.Symlink(p, filepath.Join(f.bin, tool)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := withCredentialOwners(t, script, readAsset(t, script), f.owners)
+	writeTestExecutable(t, f.script, string(wireAgentTopologyForTest(t, dir, []byte(body))))
+	wireBakedSkillsForTest(t, dir, filepath.Join(dir, "baked"))
+	return f
+}
+
+func (f credentialOwnerInit) run(t *testing.T, env ...string) string {
+	t.Helper()
+	home := filepath.Join(f.dir, "home")
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("/bin/bash", f.script)
+	cmd.Dir = f.dir
+	cmd.Env = append([]string{"HOME=" + home, "PATH=" + f.bin + ":/usr/bin:/bin", "GIT_CONFIG_SYSTEM=" + f.gitconfig}, env...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("run %s: %v\n%s", f.script, err, out)
+	}
+	return string(out)
+}
+
+// helpers lists the per-host credential helpers in the system gitconfig.
+func (f credentialOwnerInit) helpers(t *testing.T) []string {
+	t.Helper()
+	cmd := exec.Command("git", "config", "--system", "--get-regexp", `^credential\..*\.helper$`)
+	cmd.Dir = f.dir
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_SYSTEM="+f.gitconfig)
+	out, _ := cmd.Output() // exit 1: no match
+	if s := strings.TrimSpace(string(out)); s != "" {
+		return strings.Split(s, "\n")
+	}
+	return nil
+}
+
+func (f credentialOwnerInit) owned(t *testing.T) []string {
+	t.Helper()
+	b, err := os.ReadFile(f.owners)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := strings.TrimSpace(string(b)); s != "" {
+		return strings.Split(s, "\n")
+	}
+	return nil
+}
+
+// fakeGh answers `gh auth status --json hosts --jq <expr>` from $GH_HOSTS_JSON
+// through real jq, as gh's own --jq does, and plain `gh auth status` from
+// $GH_OK.
+const fakeGh = `#!/bin/sh
+if [ "$1 $2 $3 $4 $5" = "auth status --json hosts --jq" ]; then
+    printf '%s' "$GH_HOSTS_JSON" | jq -r "$6"
+    exit
+fi
+[ "$*" = "auth status" ] && [ -n "$GH_OK" ] && exit 0
+exit 1
+`
+
+// TestGhInitOwnsItsAuthenticatedHosts: every host gh reports as authenticated
+// gets gh's helper, by absolute path, and is recorded as owned; a host whose
+// active account fails stays on the bridge. A second start changes nothing.
+func TestGhInitOwnsItsAuthenticatedHosts(t *testing.T) {
+	f := newCredentialOwnerInit(t, "init.d/02-gh.sh", "gh", fakeGh)
+	hosts := `GH_HOSTS_JSON={"hosts":{
+		"github.com":[{"state":"success","active":true,"host":"github.com"}],
+		"ghe.example.internal":[{"state":"success","active":false},{"state":"error","active":true}]}}`
+	want := []string{"credential.https://github.com.helper !" + filepath.Join(f.bin, "gh") + " auth git-credential"}
+	for range 2 {
+		f.run(t, hosts, "GH_OK=")
+		if got := f.helpers(t); strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("helpers %q, want %q", got, want)
+		}
+		if got := f.owned(t); strings.Join(got, ",") != "github.com" {
+			t.Errorf("owned %q, want [github.com]", got)
+		}
+	}
+}
+
+// TestGhInitOwnsNothingUnauthenticated: no gh login, no helper, no owned host.
+func TestGhInitOwnsNothingUnauthenticated(t *testing.T) {
+	f := newCredentialOwnerInit(t, "init.d/02-gh.sh", "gh", fakeGh)
+	if out := f.run(t, `GH_HOSTS_JSON={"hosts":{}}`, "GH_OK="); !strings.Contains(out, "gh: not configured") {
+		t.Errorf("report %q, want gh: not configured", out)
+	}
+	if got := f.helpers(t); got != nil {
+		t.Errorf("helpers %q, want none", got)
+	}
+	if got := f.owned(t); got != nil {
+		t.Errorf("owned %q, want none", got)
+	}
+}
