@@ -1875,7 +1875,11 @@ re-appends a keychain helper name the image aliases to the bridge. A CLI
 token would then be written into the host keychain on every successful push
 and the host's own entry erased on every rejection. "Owner" names the
 property that has to hold — one source of truth per host, on all three
-operations — rather than a helper order the host config can undo.
+operations — rather than a helper order the host config can undo. Owned by
+`toolbox_own_credential_hosts` in `bin/agent-topology-lib.sh`, called by
+`init.d/02-gh.sh` and `init.d/60-glab.sh`; the state file
+`/etc/toolbox/credential-owners`, cleared by `entrypoint.sh`; read by
+`bin/git-credential-toolbox`.
 
 ### Sound Handoff
 

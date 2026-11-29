@@ -135,6 +135,8 @@ Mount semantics: when a key is listed in `inherit_host_auth`, the default `~/.to
 
 Image hooks: with `inherit_host_auth: [claude]` the container's `~/.claude` is the host's, so the hooks the image wires into `settings.json` on every start — Atuin's history capture, Worktrunk's activity markers, the [agent guardrails](internals/image-build.md#agent-guardrails) — land in the host's file too and point at paths only the image has. Claude Code run on the host reports such a hook as failed and carries on; it does not block the tool call.
 
+git credentials: `inherit_host_auth: [gh]` on macOS, where gh keeps the token in the host keychain and the mounted `~/.config/gh` holds none, leaves `gh` unauthenticated in the container, so github.com stays on the git credential bridge instead of gh becoming its [Credential Owner](../CONTEXT.md#credential-owner).
+
 Pre-stat check: `inherit_host_auth: [<key>]` requires the host source path to exist at config-load time. If it does not, `toolbox shell` fails with a clear error pointing at the missing path — silent soft-skip would have left the container with no credential mount at all (worse than failing loud).
 
 Codex instructions: setting `developer_instructions` in your own `~/.codex/config.toml` (inherited or not) drops the image's agent instructions; copy across the lines you want to keep. → [agent instructions](internals/image-build.md#agent-instructions)
