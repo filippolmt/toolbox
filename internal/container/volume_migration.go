@@ -49,7 +49,10 @@ func migrateVolume(ctx context.Context, cli client.APIClient, base sessionplan.I
 		User:       dockeridentity.Resolve(nil).UserSpec,
 		Entrypoint: []string{"sh", "-c"},
 		// Through a file, not a pipe: sh has no pipefail, and a failed read
-		// would otherwise report success.
+		// would otherwise report success. GNU tar skips every socket on create
+		// ("socket ignored", exit 0); the exclude only silences that for
+		// herdr-core's own. TestMigrateVolumeMovesFilesAndLeavesSocketsBehind
+		// pins both, with a socket of another name.
 		Cmd: []string{"set -e; tar -C /from --exclude='*.sock' -cf /tmp/state.tar .; tar -C /to -xf /tmp/state.tar"},
 	}, []string{m.Volume + ":/from:ro", m.Source + ":/to"}, m.Volume+" copier", migrationCopyTimeout)
 	if err != nil {
