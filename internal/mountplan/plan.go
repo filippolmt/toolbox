@@ -15,8 +15,10 @@
 package mountplan
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/filippolmt/toolbox/internal/config"
 	"github.com/filippolmt/toolbox/internal/fsx"
@@ -76,6 +78,12 @@ type PlanInput struct {
 	// process — the plan says which home it planned against, and a test names
 	// one rather than rewriting $HOME for the whole binary.
 	Host fsx.Host
+	// Session holds the session's own mounts: under the mounts root like a
+	// default (a profile's root, else mounts_root, else ~/.toolbox), created
+	// and resolved like one, but outside the merge, so no `mounts:` entry can
+	// name, retarget or disable them. One that cannot bind fails the plan:
+	// unlike a default, the session that asked for it has no fallback.
+	Session []config.Mount
 	// Proximo is the resolved Proximo Availability Gate for this invocation:
 	// the decision plus the host CA path it was decided against, derived once
 	// by the caller (proximo.Resolve) and read here rather than re-derived —
@@ -118,6 +126,13 @@ func Plan(in PlanInput) (Result, error) {
 		warnings = append(warnings, "legacy proximo route discovery requires the docker-sock mount; upgrade proximo and run 'toolbox stop' to recreate the container, or re-enable docker-sock")
 	}
 
+	sessionBinds, sessionWarnings := resolveAll(applyMountsRoot(in.Session, mountsRoot(in.Cfg, in.Profile), nil), in.Host.Home)
+	if len(sessionBinds) != len(in.Session) {
+		return Result{}, fmt.Errorf("session mount: %s", strings.Join(sessionWarnings, "; "))
+	}
+	binds = append(binds, sessionBinds...)
+	warnings = append(warnings, sessionWarnings...)
+
 	// The peer socket mount joins the set after resolveAll: its source is a
 	// named volume, so there is no host path to expand, create or stat, and
 	// nothing that could turn it into a soft skip.
@@ -153,10 +168,7 @@ func Plan(in PlanInput) (Result, error) {
 func Merge(host fsx.Host, cfg *config.Config, profile *Profile, gate proximo.Gate) ([]config.Mount, error) {
 	// A profile retargets to its own root and wins over a config-level
 	// mounts_root for this invocation; without one, the config value applies.
-	root := cfg.MountsRoot
-	if profile != nil {
-		root = profile.Root()
-	}
+	root := mountsRoot(cfg, profile)
 	shared := profile.EffectiveShare()
 	if err := config.ValidateMountsRoot(root); err != nil {
 		return nil, err
@@ -227,11 +239,16 @@ func OverlayDockerfilePath(host fsx.Host, cfg *config.Config, profile *Profile) 
 	if err := host.Validate(); err != nil {
 		return "", err
 	}
-	root := cfg.MountsRoot
+	return filepath.Clean(host.Expand(mountsRootJoin(mountsRoot(cfg, profile), "Dockerfile"))), nil
+}
+
+// mountsRoot is the root ~/.toolbox sources retarget to for this invocation:
+// a profile's own wins over a config-level mounts_root; "" keeps ~/.toolbox.
+func mountsRoot(cfg *config.Config, profile *Profile) string {
 	if r := profile.Root(); r != "" {
-		root = r
+		return r
 	}
-	return filepath.Clean(host.Expand(mountsRootJoin(root, "Dockerfile"))), nil
+	return cfg.MountsRoot
 }
 
 // StateDirPath returns the resolved host path of the toolbox state mount —

@@ -343,3 +343,60 @@ func TestStateDirPath(t *testing.T) {
 		})
 	}
 }
+
+// TestPlanSessionMounts: a session mount hangs off the same mounts root as the
+// defaults (a profile's own, else mounts_root, else ~/.toolbox), is created
+// when missing, and stays out of the merge, so no `mounts:` entry can name it.
+// One that cannot bind fails the plan instead of becoming a soft skip: the
+// session it belongs to has no fallback for it.
+func TestPlanSessionMounts(t *testing.T) {
+	session := []config.Mount{{Name: "app-state", Source: "~/.toolbox/app-state", Target: "/home/toolbox/.local/state/app", CreateIfMissing: true}}
+	for _, tc := range []struct {
+		label   string
+		cfg     *config.Config
+		profile *Profile
+		want    string
+	}{
+		{"default root", &config.Config{}, nil, ".toolbox/app-state"},
+		{"mounts_root", &config.Config{MountsRoot: "~/alt"}, nil, "alt/app-state"},
+		{"profile", &config.Config{MountsRoot: "~/alt"}, &Profile{Name: "work"}, ".toolbox/profiles/work/app-state"},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			home := t.TempDir()
+			workspace := filepath.Join(home, "proj")
+			if err := os.MkdirAll(workspace, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			result, err := Plan(PlanInput{Host: fsx.Host{Home: home}, Cfg: tc.cfg, Workspace: workspace, Profile: tc.profile, Session: session})
+			if err != nil {
+				t.Fatalf("Plan: %v", err)
+			}
+			want, err := filepath.EvalSymlinks(filepath.Join(home, tc.want))
+			if err != nil {
+				t.Fatalf("session mount source not created: %v", err)
+			}
+			if b := (Bind{Source: want, Target: session[0].Target, Mode: "rw"}); !slices.Contains(result.Binds, b) {
+				t.Errorf("Binds = %v, want %v", result.Binds, b)
+			}
+		})
+	}
+
+	t.Run("patch cannot name it", func(t *testing.T) {
+		home := t.TempDir()
+		cfg := &config.Config{Mounts: []config.Mount{{Name: "app-state", Disabled: true}}}
+		if _, err := Plan(PlanInput{Host: fsx.Host{Home: home}, Cfg: cfg, Workspace: home, Session: session}); err == nil {
+			t.Error("Plan accepted a mounts: patch naming a session mount")
+		}
+	})
+
+	t.Run("unbindable fails the plan", func(t *testing.T) {
+		home := t.TempDir()
+		// A file where the root directory should be: MkdirAll cannot create the source.
+		if err := os.WriteFile(filepath.Join(home, ".toolbox"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Plan(PlanInput{Host: fsx.Host{Home: home}, Cfg: &config.Config{}, Workspace: home, Session: session}); err == nil {
+			t.Error("Plan returned nil with a session mount it could not create")
+		}
+	})
+}
