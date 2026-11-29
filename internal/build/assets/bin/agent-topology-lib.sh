@@ -102,24 +102,36 @@ _toolbox_sync_skill_into() {
 toolbox_credential_owners=/etc/toolbox/credential-owners
 
 # toolbox_own_credential_hosts BIN HOST... makes the forge CLI at BIN (gh,
-# glab) the Credential Owner of each HOST: git's helper for it becomes
-# `BIN auth git-credential`, by absolute path so it runs under a scrubbed PATH
-# (`brew tap`), and the host is recorded as owned, so the bridge shim stands
-# back for it on get, store and erase. System gitconfig only (the host
-# ~/.gitconfig is a RW host mount), under the gitconfig lock: Init Sequence
-# scripts run in parallel, and both CLIs write the same state file. The lock
-# file is NOT /etc/gitconfig.lock, git's own lockfile name. Non-fatal: a host
-# that fails is reported and stays on the bridge.
+# glab) the Credential Owner of exactly the HOSTs: git's helper for each
+# becomes `BIN auth git-credential`, by absolute path so it runs under a
+# scrubbed PATH (`brew tap`), and the host is recorded as owned, so the bridge
+# shim stands back for it on get, store and erase. A helper line of BIN's for a
+# host not listed — logged out since the last start — is removed: unowned, it
+# would fan store and erase out to the bridge. Other helpers are never touched.
+# System gitconfig only (the host ~/.gitconfig is a RW host mount), under the
+# gitconfig lock: Init Sequence scripts run in parallel, and both CLIs write
+# the same state file. The lock file is NOT /etc/gitconfig.lock, git's own
+# lockfile name. Non-fatal: a host that fails is reported and stays on the
+# bridge.
 toolbox_own_credential_hosts() {
-    local bin="$1" host
-    shift
-    for host in "$@"; do
-        sudo flock /tmp/toolbox-gitconfig.lock sh -c '
-            git config --system "credential.https://$1.helper" "!$2 auth git-credential" &&
-            { grep -qxF -- "$1" "$3" 2>/dev/null || printf "%s\n" "$1" >>"$3"; }
-        ' _ "$host" "$bin" "$toolbox_credential_owners" ||
-            echo "toolbox: ${bin##*/} credential helper for $host failed (non-fatal — $host stays on the git credential bridge; SSH remotes via the RO ~/.ssh mount still work)"
-    done
+    sudo flock /tmp/toolbox-gitconfig.lock sh -c '
+        cli=${1##*/} helper="!$1 auth git-credential" owners=$2
+        shift 2
+        git config --system --get-regexp "^credential\..*\.helper\$" 2>/dev/null |
+            while read -r key value; do
+                host=${key#credential.https://} host=${host%.helper}
+                [ "$value" = "$helper" ] || continue
+                case " $* " in *" $host "*) continue ;; esac
+                git config --system --fixed-value --unset-all "$key" "$helper" ||
+                    echo "toolbox: $cli credential helper for $host not removed (non-fatal)"
+            done
+        for host in "$@"; do
+            git config --system "credential.https://$host.helper" "$helper" &&
+                { grep -qxF -- "$host" "$owners" 2>/dev/null || printf "%s\n" "$host" >>"$owners"; } ||
+                echo "toolbox: $cli credential helper for $host failed (non-fatal — $host stays on the git credential bridge; SSH remotes via the RO ~/.ssh mount still work)"
+        done
+    ' _ "$1" "$toolbox_credential_owners" "${@:2}" ||
+        echo "toolbox: ${1##*/} credential helpers not updated (non-fatal — its hosts stay on the git credential bridge)"
 }
 
 toolbox_with_claude_settings_lock() {

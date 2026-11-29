@@ -214,6 +214,20 @@ func (f credentialOwnerInit) helpers(t *testing.T) []string {
 	return nil
 }
 
+// allHelpers lists every credential helper in the system gitconfig, the
+// global one included.
+func (f credentialOwnerInit) allHelpers(t *testing.T) []string {
+	t.Helper()
+	cmd := exec.Command("git", "config", "--system", "--get-regexp", `^credential\.(.*\.)?helper$`)
+	cmd.Dir = f.dir
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_SYSTEM="+f.gitconfig)
+	out, _ := cmd.Output() // exit 1: no match
+	if s := strings.TrimSpace(string(out)); s != "" {
+		return strings.Split(s, "\n")
+	}
+	return nil
+}
+
 func (f credentialOwnerInit) owned(t *testing.T) []string {
 	t.Helper()
 	b, err := os.ReadFile(f.owners)
@@ -272,6 +286,46 @@ func TestGhInitOwnsNothingUnauthenticated(t *testing.T) {
 	}
 	if got := f.owned(t); got != nil {
 		t.Errorf("owned %q, want none", got)
+	}
+}
+
+// TestForgeInitDropsTheHelperOfAHostLoggedOutOf: a restart (ActionStart
+// re-runs the entrypoint, which clears the owned-host record) after a logout
+// leaves no CLI helper for that host, so it does not keep a helper while
+// unowned and fan out to the bridge. Helpers that are not the CLI's are kept.
+func TestForgeInitDropsTheHelperOfAHostLoggedOutOf(t *testing.T) {
+	foreign := "credential.helper !/usr/local/bin/git-credential-toolbox\n" +
+		"credential.https://forge.example.internal.helper !/opt/other-helper"
+	for _, tc := range []struct {
+		script, cli, fake, host string
+		loggedIn, loggedOut     []string
+	}{
+		{"init.d/02-gh.sh", "gh", fakeGh, "github.com",
+			[]string{`GH_HOSTS_JSON={"hosts":{"github.com":[{"state":"success","active":true}]}}`, "GH_OK=1"},
+			[]string{`GH_HOSTS_JSON={"hosts":{}}`, "GH_OK="}},
+		{"init.d/60-glab.sh", "glab", fakeGlab, "gitlab.com",
+			[]string{"GLAB_BROKEN="},
+			[]string{"GLAB_BROKEN=gitlab.com"}},
+	} {
+		t.Run(tc.cli, func(t *testing.T) {
+			f := newCredentialOwnerInit(t, tc.script, tc.cli, tc.fake)
+			writeTestExecutable(t, filepath.Join(f.bin, "yq"), "#!/bin/sh\necho gitlab.com\n")
+			writeFile(t, filepath.Join(f.dir, "home", ".config", "glab-cli", "config.yml"), "hosts: {}\n")
+			writeFile(t, f.gitconfig, "[credential]\n\thelper = \"!/usr/local/bin/git-credential-toolbox\"\n"+
+				"[credential \"https://forge.example.internal\"]\n\thelper = \"!/opt/other-helper\"\n")
+			f.run(t, tc.loggedIn...)
+			if got := f.owned(t); strings.Join(got, ",") != tc.host {
+				t.Fatalf("logged in: owned %q, want [%s]", got, tc.host)
+			}
+			_ = os.Remove(f.owners) // the entrypoint's reset
+			f.run(t, tc.loggedOut...)
+			if got := strings.Join(f.allHelpers(t), "\n"); got != foreign {
+				t.Errorf("logged out: helpers\n%s\nwant only\n%s", got, foreign)
+			}
+			if got := f.owned(t); got != nil {
+				t.Errorf("logged out: owned %q, want none", got)
+			}
+		})
 	}
 }
 
