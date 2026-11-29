@@ -74,7 +74,8 @@ same behaviour with nothing to write and no approval prompt:
   is copied in from the main worktree; whatever the repository lists in its
   `.worktreeinclude` is copied too (nothing without one); then `wt step prune`
   removes the worktrees and branches already in the local default branch,
-  skipping any with uncommitted changes, locked, or younger than a day.
+  skipping any with uncommitted changes, locked, or younger than its
+  `--min-age`.
 - **Commit messages** for `wt step commit` and `wt merge` come from the bundled
   Claude Code. They need a Claude login.
 
