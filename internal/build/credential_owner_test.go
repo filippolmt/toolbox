@@ -329,6 +329,23 @@ func TestForgeInitDropsTheHelperOfAHostLoggedOutOf(t *testing.T) {
 	}
 }
 
+// TestForgeInitLeavesAHostItCannotRecordOnTheBridge: a helper whose
+// owned-host record fails to land is taken back, so the host stays on the
+// bridge instead of keeping an unowned helper that fans out to it.
+func TestForgeInitLeavesAHostItCannotRecordOnTheBridge(t *testing.T) {
+	f := newCredentialOwnerInit(t, "init.d/02-gh.sh", "gh", fakeGh)
+	if err := os.Mkdir(f.owners, 0o755); err != nil { // an unwritable record
+		t.Fatal(err)
+	}
+	out := f.run(t, `GH_HOSTS_JSON={"hosts":{"github.com":[{"state":"success","active":true}]}}`, "GH_OK=1")
+	if got := f.helpers(t); got != nil {
+		t.Errorf("helpers %q, want none", got)
+	}
+	if !strings.Contains(out, "github.com stays on the git credential bridge") {
+		t.Errorf("report %q, want the github.com failure", out)
+	}
+}
+
 // fakeGlab answers `glab auth status [--hostname h]`: every host but those in
 // $GLAB_BROKEN authenticates.
 const fakeGlab = `#!/bin/sh

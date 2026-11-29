@@ -125,10 +125,15 @@ toolbox_own_credential_hosts() {
                 git config --system --fixed-value --unset-all "$key" "$helper" ||
                     echo "toolbox: $cli credential helper for $host not removed (non-fatal)"
             done
+        # A helper whose record fails is taken back: registered but unowned, the
+        # host would fan store and erase out to the bridge.
         for host in "$@"; do
-            git config --system "credential.https://$host.helper" "$helper" &&
-                { grep -qxF -- "$host" "$owners" 2>/dev/null || printf "%s\n" "$host" >>"$owners"; } ||
-                echo "toolbox: $cli credential helper for $host failed (non-fatal — $host stays on the git credential bridge; SSH remotes via the RO ~/.ssh mount still work)"
+            key="credential.https://$host.helper"
+            git config --system "$key" "$helper" || { echo "toolbox: $cli credential helper for $host failed (non-fatal — $host stays on the git credential bridge; SSH remotes via the RO ~/.ssh mount still work)"; continue; }
+            grep -qxF -- "$host" "$owners" 2>/dev/null || printf "%s\n" "$host" >>"$owners" || {
+                git config --system --fixed-value --unset-all "$key" "$helper"
+                echo "toolbox: $cli credential owner record for $host failed (non-fatal — $host stays on the git credential bridge; SSH remotes via the RO ~/.ssh mount still work)"
+            }
         done
     ' _ "$1" "$toolbox_credential_owners" "${@:2}" ||
         echo "toolbox: ${1##*/} credential helpers not updated (non-fatal — its hosts stay on the git credential bridge)"
