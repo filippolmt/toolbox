@@ -143,6 +143,8 @@ Or pull the latest image:
 docker pull ghcr.io/filippolmt/toolbox:latest
 ```
 
+A running Herdr Core Shell stays on its image until the next `toolbox herdr`, which offers to replace it ([image updates](docs/herdr.md#image-updates)).
+
 After a new image, run `toolbox-refresh` inside each repo you opted in to graphify, codegraph or playwright-cli: their per-repo installs follow the bundled versions only when asked.
 
 ## License

@@ -1,6 +1,7 @@
 package sessionplan
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/filippolmt/toolbox/internal/config"
@@ -37,7 +38,26 @@ func herdrCoreNames(profile *mountplan.Profile) (singletonNameSet, error) {
 	return singletonNames(config.HerdrCoreShell, profile)
 }
 
-// herdrCoreWorkspace is the dir argument when given, else herdr_workspace.
-func herdrCoreWorkspace(in PlanInput) (string, error) {
-	return singletonWorkspace(in, config.HerdrCoreShell, in.Cfg.HerdrWorkspace)
+// herdrDetached is `toolbox herdr`: the Herdr Core Shell started detached,
+// which is also the one plan that offers a Detached Shell Refresh on join.
+func herdrDetached(in PlanInput) bool { return in.HerdrCore && !in.HerdrAttach }
+
+// herdrCoreWorkspaces returns the workspace the Shell is planned on and the
+// one the command requested: the dir argument when given, else
+// herdr_workspace. A running Shell's own (HerdrRunning) wins the plan, so a
+// join or a Detached Shell Refresh never retargets it; the request is still
+// checked, and returned for the mismatch report.
+func herdrCoreWorkspaces(in PlanInput) (planned, requested string, err error) {
+	requestedOrNoneRunning := in.Workspace != "" || in.Cfg.HerdrWorkspace != "" || in.HerdrRunning == ""
+	if requestedOrNoneRunning {
+		if requested, err = singletonWorkspace(in, config.HerdrCoreShell, in.Cfg.HerdrWorkspace); err != nil {
+			return "", "", err
+		}
+	}
+	if in.HerdrRunning == "" {
+		return requested, requested, nil
+	}
+	in.Workspace = in.HerdrRunning
+	planned, err = singletonWorkspace(in, config.HerdrCoreShell, "")
+	return planned, cmp.Or(requested, planned), err
 }

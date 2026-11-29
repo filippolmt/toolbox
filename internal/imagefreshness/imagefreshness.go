@@ -21,8 +21,8 @@ type imageSource interface {
 	ImagePull(context.Context, string, client.ImagePullOptions) (client.ImagePullResponse, error)
 }
 
-var syncImage = func(ctx context.Context, cli imageSource, image sessionplan.Image, stateDir string, reason imageplan.Reason) imageplan.Outcome {
-	return imageplan.Sync(ctx, cli, image, stateDir, reason)
+var syncImage = func(ctx context.Context, cli imageSource, image sessionplan.Image, stateDir string, reason imageplan.Reason, running imageplan.Running) imageplan.Outcome {
+	return imageplan.Sync(ctx, cli, image, stateDir, reason, running)
 }
 
 // Input contains the session facts that remain stable across preparation and
@@ -44,7 +44,23 @@ const (
 	StartStopped
 	// StartRunning means the existing container must be kept.
 	StartRunning
+	// StartRefresh means a running Detached Shell whose plan may offer a
+	// Detached Shell Refresh: it is kept unless the developer says yes.
+	StartRefresh
 )
+
+// Running is what the container lifecycle observed of the running container
+// a StartRefresh is about. Zero for every other kind.
+type Running struct {
+	// ContainerDigest is the repo digest read off the running container.
+	ContainerDigest string
+	// ContainerImageID is the ID of the image it runs, when that is the base.
+	ContainerImageID string
+	// Casualties are the processes a replacement would end.
+	Casualties []string
+	// Quiescent is true when nothing outside the Shell's baseline would end.
+	Quiescent bool
+}
 
 // Directive tells the container lifecycle how to honour the start-up
 // settlement without exposing the freshness protocol behind it.
@@ -57,7 +73,8 @@ const (
 	Postpone
 	// Interrupt abandons the session start.
 	Interrupt
-	// Replace recreates the stopped container before attachment.
+	// Replace recreates the stopped container, or on StartRefresh the
+	// running Detached Shell, before attachment.
 	Replace
 )
 
@@ -77,7 +94,7 @@ func New(cli imageSource, in Input) *Session {
 // PrepareReload refreshes and proves the base image before a reload may
 // destroy its current container.
 func (s *Session) PrepareReload(ctx context.Context) error {
-	syncImage(ctx, s.cli, s.in.Image, s.in.StateDir, imageplan.ReasonReload)
+	syncImage(ctx, s.cli, s.in.Image, s.in.StateDir, imageplan.ReasonReload, imageplan.Running{})
 	if err := imageplan.Ensure(ctx, s.cli, s.in.Image); err != nil {
 		return err
 	}
@@ -86,24 +103,41 @@ func (s *Session) PrepareReload(ctx context.Context) error {
 }
 
 // PrepareStart settles the synchronous start-up refresh for the observed
-// container state.
-func (s *Session) PrepareStart(ctx context.Context, kind StartKind) Directive {
+// container state. running is read on StartRefresh alone.
+//
+// A declined Detached Shell Refresh proceeds rather than postpones: the
+// postponement arms an Idle Reload, a precmd trigger no Detached Shell has.
+func (s *Session) PrepareStart(ctx context.Context, kind StartKind, running Running) Directive {
 	if s.reloadPrepared || kind == StartRunning {
 		return Proceed
 	}
 	reason := imageplan.ReasonCreate
-	if kind == StartStopped {
+	var observed imageplan.Running
+	switch kind {
+	case StartStopped:
 		reason = imageplan.ReasonStart
+	case StartRefresh:
+		reason = imageplan.ReasonRefresh
+		observed = imageplan.Running{
+			ContainerDigest:  running.ContainerDigest,
+			ContainerImageID: running.ContainerImageID,
+			Casualties:       running.Casualties,
+			Quiescent:        running.Quiescent,
+			SkipRegistry:     s.in.NoUpdateCheck,
+		}
 	}
-	outcome := syncImage(ctx, s.cli, s.in.Image, s.in.StateDir, reason)
+	outcome := syncImage(ctx, s.cli, s.in.Image, s.in.StateDir, reason, observed)
 	s.startSynced = outcome.Synced()
 	switch outcome {
 	case imageplan.OutcomeDeclined:
+		if kind == StartRefresh {
+			return Proceed
+		}
 		return Postpone
 	case imageplan.OutcomeInterrupted:
 		return Interrupt
 	case imageplan.OutcomeAccepted:
-		if kind == StartStopped {
+		if kind == StartStopped || kind == StartRefresh {
 			return Replace
 		}
 	}

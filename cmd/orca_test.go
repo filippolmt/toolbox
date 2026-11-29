@@ -317,6 +317,12 @@ func (d runningOrcaDaemon) ContainerInspect(context.Context, string, client.Cont
 	}}, nil
 }
 
+// ContainerTop answers nothing: a Detached Shell Refresh's look at the
+// process table finds no Shell to call quiescent.
+func (runningOrcaDaemon) ContainerTop(context.Context, string, client.ContainerTopOptions) (client.ContainerTopResult, error) {
+	return client.ContainerTopResult{}, errors.New("no process table")
+}
+
 // The terminal is planned as the Orca Shell it joins — its version and
 // workspace, not a detached start — and a Session Reload from it re-enters
 // `toolbox orca shell` with the profile, so the recreate restarts the server.

@@ -21,16 +21,19 @@ func TestPrepareStartTranslatesSettlementIntoLifecycleDirective(t *testing.T) {
 		{name: "decline postpones", kind: StartCreate, outcome: imageplan.OutcomeDeclined, want: Postpone},
 		{name: "interrupt stops", kind: StartCreate, outcome: imageplan.OutcomeInterrupted, want: Interrupt},
 		{name: "current proceeds", kind: StartCreate, outcome: imageplan.OutcomeCurrent, want: Proceed},
+		{name: "refresh acceptance replaces", kind: StartRefresh, outcome: imageplan.OutcomeAccepted, want: Replace},
+		{name: "refresh decline proceeds without postponing", kind: StartRefresh, outcome: imageplan.OutcomeDeclined, want: Proceed},
+		{name: "refresh interrupt stops", kind: StartRefresh, outcome: imageplan.OutcomeInterrupted, want: Interrupt},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			old := syncImage
-			syncImage = func(context.Context, imageSource, sessionplan.Image, string, imageplan.Reason) imageplan.Outcome {
+			syncImage = func(context.Context, imageSource, sessionplan.Image, string, imageplan.Reason, imageplan.Running) imageplan.Outcome {
 				return tc.outcome
 			}
 			t.Cleanup(func() { syncImage = old })
 
 			session := New(&dockertest.Fake{}, Input{})
-			if got := session.PrepareStart(t.Context(), tc.kind); got != tc.want {
+			if got := session.PrepareStart(t.Context(), tc.kind, Running{}); got != tc.want {
 				t.Errorf("PrepareStart() = %v, want %v", got, tc.want)
 			}
 		})

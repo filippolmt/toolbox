@@ -94,7 +94,36 @@ const (
 	// reload adopts what the store holds, and the background prefetch is what
 	// advanced it.
 	ReasonReload
+	// ReasonRefresh: a Detached Shell Refresh, joining a running Detached
+	// Shell that a yes replaces. Unlike every other reason it is also asked
+	// when only the store is ahead of the container, and its unanswered window
+	// follows the Shell's quiescence (Running.Quiescent). → CONTEXT.md,
+	// Detached Shell Refresh.
+	ReasonRefresh
 )
+
+// Running is what the caller observed of the running container a
+// ReasonRefresh is about. Zero for every other reason.
+type Running struct {
+	// ContainerDigest is the repo digest the container was created from, read
+	// off the container. Empty means unknown, and an unknown baseline is never
+	// behind.
+	ContainerDigest string
+	// ContainerImageID is the ID of the image the container runs, set only
+	// when that image is the base (no `:local` overlay). It is the comparison
+	// a local build needs: a `toolbox build` carries no repo digest, so two in
+	// a row look alike by digest and differ by ID.
+	ContainerImageID string
+	// Casualties are the processes the replacement would end, printed before
+	// the question.
+	Casualties []string
+	// Quiescent is true when nothing outside the Shell's baseline would end:
+	// the only case an unanswered window may answer yes.
+	Quiescent bool
+	// SkipRegistry is TOOLBOX_NO_UPDATE_CHECK: no registry probe, though a
+	// store ahead of the container is still offered.
+	SkipRegistry bool
+}
 
 // offer is one reason's whole side of the conversation: how the question is
 // put, what an unanswered window answers, and what a decline says out loud.
@@ -123,6 +152,13 @@ type offer struct {
 // that spends nothing but time — including the zero value, which must never be
 // handed the wording, or the default, of the one that destroys something.
 func (r Reason) offer() offer {
+	if r == ReasonRefresh {
+		return offer{
+			question:  "A newer runtime image is available. Replace the running Shell on it?",
+			elapsed:   ui.ElapsedNo,
+			postponed: "Keeping the running Shell as it is.",
+		}
+	}
 	if r == ReasonStart {
 		return offer{
 			question:  "A newer runtime image is available. Recreate this container on it?",
@@ -259,7 +295,10 @@ func settleSync(synced bool) Outcome {
 //
 // Best-effort throughout: every failure path leaves the caller with the local
 // image and Ensure with the last word.
-func Sync(ctx context.Context, cli imageSource, image sessionplan.Image, stateDir string, reason Reason) Outcome {
+func Sync(ctx context.Context, cli imageSource, image sessionplan.Image, stateDir string, reason Reason, running Running) Outcome {
+	if reason == ReasonRefresh {
+		return syncRefresh(ctx, cli, image, stateDir, running)
+	}
 	switch image.PullPolicy {
 	case config.PullNever:
 		return OutcomeUnsettled
@@ -325,6 +364,90 @@ func Sync(ctx context.Context, cli imageSource, image sessionplan.Image, stateDi
 		return OutcomeAccepted
 	}
 	return OutcomeUnsettled
+}
+
+// syncRefresh is ReasonRefresh's tree, its own because "behind" is two
+// comparisons here, the pair the Image Prefetch names: the store against the
+// container's digest, always evaluated, and the registry against the store,
+// read from the probe cache when warm and probed when cold. `never`, a
+// SkipRegistry and a locally built store skip the registry half only.
+// `always` pulls first, as on every other reason, and then compares. The
+// store half compares image IDs when the container runs the base, so a local
+// build is seen every time; with an overlay it compares repo digests.
+//
+// Without a tty nothing is probed and nothing offered. A yes on a registry
+// ahead is honoured only by a pull that landed: one that failed leaves the
+// developer on the running Shell. A store already ahead of the container
+// needs no pull, so the yes alone is the acceptance.
+func syncRefresh(ctx context.Context, cli imageSource, image sessionplan.Image, stateDir string, running Running) Outcome {
+	if !askable() {
+		return OutcomeUnsettled
+	}
+	registryAhead, probedCurrent := registryAgainstStore(ctx, cli, image, stateDir, running.SkipRegistry)
+	if !registryAhead && !storeAheadOfContainer(ctx, cli, image.Ref, running) {
+		return settleSync(probedCurrent)
+	}
+
+	ask := ReasonRefresh.offer()
+	if running.Quiescent {
+		ask.elapsed = ui.ElapsedYes
+	}
+	printCasualties(running)
+	yes, interrupted := confirm(ask.question, promptWindow, ask.elapsed)
+	switch {
+	case interrupted:
+		return OutcomeInterrupted
+	case !yes:
+		ui.Info(ask.postponed)
+		return OutcomeDeclined
+	case registryAhead && !forcePull(ctx, cli, image.Ref, stateDir):
+		return OutcomeUnsettled
+	}
+	return OutcomeAccepted
+}
+
+// registryAgainstStore is the refresh's registry half: whether the registry
+// is ahead of the store, and whether a live probe or pull just proved the
+// store current. `always` pulls instead of comparing; `never` and skip do
+// nothing.
+func registryAgainstStore(ctx context.Context, cli imageSource, image sessionplan.Image, stateDir string, skip bool) (ahead, provedCurrent bool) {
+	switch {
+	case image.PullPolicy == config.PullAlways:
+		return false, forcePull(ctx, cli, image.Ref, stateDir)
+	case image.PullPolicy == config.PullNever || skip:
+		return false, false
+	}
+	store := imageprefetch.AheadOfStore(ctx, cli, image.Ref, stateDir)
+	return store.Known && store.Ahead, store.Known && !store.Ahead && store.Probed
+}
+
+// storeAheadOfContainer is the refresh's local half: image IDs when the
+// container runs the base, repo digests otherwise. A store that cannot be
+// read, or an unknown container digest, is never ahead.
+func storeAheadOfContainer(ctx context.Context, cli imageSource, ref string, running Running) bool {
+	res, err := cli.ImageInspect(ctx, ref)
+	switch {
+	case err != nil:
+		return false
+	case running.ContainerImageID != "":
+		return res.ID != running.ContainerImageID
+	}
+	return running.ContainerDigest != "" && imageref.RepoDigest(ref, res.RepoDigests) != running.ContainerDigest
+}
+
+// printCasualties shows what a replacement would end, above the question.
+func printCasualties(running Running) {
+	switch {
+	case len(running.Casualties) > 0:
+		ui.Info("Replacing the Shell would end:")
+		for _, c := range running.Casualties {
+			ui.Info("  " + c)
+		}
+	case !running.Quiescent:
+		// Nothing listed and not quiescent: the process table could not be
+		// read, which must not look like a Shell with nothing to lose.
+		ui.Info("Could not read what replacing the Shell would end: the countdown answers no.")
+	}
 }
 
 // Ensure guarantees the image referenced by `image.Ref` exists in the

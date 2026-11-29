@@ -172,7 +172,9 @@ func reloadCasualties(ctx context.Context, cli client.APIClient, name string, se
 //
 // It does not need to be right, only honest. Because the list is informational
 // a stale entry costs one noisy line and never a wrong decision — the same
-// drift a gate could not have tolerated.
+// drift a gate could not have tolerated. That holds for the reload alone: the
+// Detached Shell Refresh's detachedBaseline steers a default answer, with a
+// person still answering.
 var reloadBaseline = map[string]bool{
 	"tini":          true,
 	"socat":         true,
@@ -222,13 +224,7 @@ func filterCasualties(titles []string, processes [][]string, sessionCmd []string
 	mainShell := strings.Join(sessionCmd, " ")
 	mainShellSeen := false
 
-	// A tab per pane and a watcher per project make identical command lines
-	// the common case, and the same line eight times says nothing eight times.
-	// Counted on the cut line rather than the full one, because the cut line
-	// is what the developer reads: two watchdogs whose argv diverges past the
-	// cut would otherwise print as two identical lines carrying no count.
-	counts := map[string]int{}
-	var out []string
+	var cmds []string
 	for _, p := range processes {
 		if col >= len(p) {
 			continue
@@ -244,6 +240,23 @@ func filterCasualties(titles []string, processes [][]string, sessionCmd []string
 		if reloadBaseline[baselineKey(strings.Fields(cmd))] {
 			continue
 		}
+		cmds = append(cmds, cmd)
+	}
+	return tallyCasualties(cmds)
+}
+
+// tallyCasualties renders command lines as the casualty list: cut, sorted,
+// and one line per distinct cut line with its count.
+//
+// A tab per pane and a watcher per project make identical command lines
+// the common case, and the same line eight times says nothing eight times.
+// Counted on the cut line rather than the full one, because the cut line
+// is what the developer reads: two watchdogs whose argv diverges past the
+// cut would otherwise print as two identical lines carrying no count.
+func tallyCasualties(cmds []string) []string {
+	counts := map[string]int{}
+	var out []string
+	for _, cmd := range cmds {
 		line := cutTo(cmd, casualtyLineMax)
 		if counts[line] == 0 {
 			out = append(out, line)

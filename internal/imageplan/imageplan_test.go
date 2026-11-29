@@ -105,7 +105,7 @@ func TestSyncPullPolicyOnAReload(t *testing.T) {
 			Sync(context.Background(), mock.docker(), sessionplan.Image{
 				Ref:        "ghcr.io/example:latest",
 				PullPolicy: tt.policy,
-			}, t.TempDir(), ReasonReload) // a state dir of its own isolates the TTL marker
+			}, t.TempDir(), ReasonReload, Running{}) // a state dir of its own isolates the TTL marker
 			if mock.docker().ImagePullCalls() != tt.wantPulls {
 				t.Errorf("policy %q: ImagePull called %d times, want %d", tt.policy, mock.docker().ImagePullCalls(), tt.wantPulls)
 			}
@@ -363,7 +363,7 @@ func TestSyncAsksBeforeSpendingTheDevelopersTime(t *testing.T) {
 			got := Sync(context.Background(), mock.docker(), sessionplan.Image{
 				Ref:        "ghcr.io/example:latest",
 				PullPolicy: tc.policy,
-			}, stateDir, tc.reason)
+			}, stateDir, tc.reason, Running{})
 
 			if got != tc.want {
 				t.Errorf("Sync() = %+v, want %+v", got, tc.want)
@@ -396,7 +396,7 @@ func TestSyncStaysSilentWhenTheProbeFails(t *testing.T) {
 	got := Sync(context.Background(), mock.docker(), sessionplan.Image{
 		Ref:        "ghcr.io/example:latest",
 		PullPolicy: "auto",
-	}, t.TempDir(), ReasonCreate)
+	}, t.TempDir(), ReasonCreate, Running{})
 
 	if got != OutcomeUnsettled {
 		t.Errorf("Sync() = %+v, want OutcomeUnsettled", got)
@@ -425,7 +425,7 @@ func TestSyncOnAReloadNeverAsks(t *testing.T) {
 	got := Sync(context.Background(), mock.docker(), sessionplan.Image{
 		Ref:        "ghcr.io/example:latest",
 		PullPolicy: "auto",
-	}, t.TempDir(), ReasonReload)
+	}, t.TempDir(), ReasonReload, Running{})
 
 	if put.times != 0 {
 		t.Errorf("the reload put the question %d times, want 0 — its premise is that the move was already asked for", put.times)

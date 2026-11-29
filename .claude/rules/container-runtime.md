@@ -156,9 +156,11 @@ them.
   switch (`HerdrAttach` only drops `Detached` for `toolbox herdr shell`), and
   `sessionplan.Plan` derives the name, the per-Profile state volume bind at
   `sessionplan.HerdrCoreStateTarget` (never the Host Share: herdr-core's
-  sockets live there), the workspace (`dir`, else `herdr_workspace`; `cmd`
-  hands in a running Shell's own) and `Detached`. A run on a running Shell
-  joins it without a create and reports a workspace mismatch. The container
+  sockets live there), the workspace (`dir`, else `herdr_workspace`; a
+  running Shell's own, which `cmd` hands in as `HerdrRunning`, is planned
+  instead, the request kept for the report), `Detached` and `RefreshOnJoin`.
+  A run on a running Shell joins it and reports a workspace mismatch, and
+  creates only on an accepted Detached Shell Refresh (below). The container
   edge initialises the volume like the Orca data volume. The host's herdr-core is
   reached only through the `herdrcore.Host` seam, and the `--via` line only
   from `herdrcore.Via` on the planned container name: hc runs it as an sh
@@ -191,6 +193,43 @@ them.
   `TestHerdrShellWithoutAShellPointsAtToolboxHerdr` and
   `TestHerdrStopWithoutAHerdrCoreShellIsQuiet`. →
   [Herdr Core Shell](../../CONTEXT.md#herdr-core-shell)
+
+- **A Detached Shell Refresh is offered, never taken:** only a plan carrying
+  `RefreshOnJoin` (`toolbox herdr`, never `HerdrAttach` or the Orca Shell)
+  leaves `joinDetached` for the image work on a running Detached Shell; every
+  other detached join returns before it. The decision goes through Image
+  Freshness (`StartRefresh`) to `imageplan.Sync` with `ReasonRefresh`: the
+  store against the container's digest always, the registry against the store
+  through `AheadOfStore` unless `pull: never`, `TOOLBOX_NO_UPDATE_CHECK` or
+  no tty; the store half compares image IDs when the Shell runs the base, so
+  a local build is seen every time. Its unanswered window answers yes only
+  on a quiescent Shell, and a failed `ContainerTop` is not quiescent. A yes
+  is honoured as `Replace` after the pull, the overlay and the pre-flight;
+  the second read removes the Shell asked about and keeps one another run
+  put there. A decline neither postpones nor recreates. `toolbox herdr`
+  treats a replaced Shell as one it created. Pinned by
+  `TestPlanHerdrAttachOffersNoRefresh`,
+  `TestPlanHerdrCoreKeepsTheRunningShellsWorkspace`,
+  `TestSyncRefreshOffersOnEitherComparison`,
+  `TestSyncRefreshFromTheCacheLeavesTheAttemptStampAlone`,
+  `TestSyncRefreshPrintsTheCasualtiesBeforeTheQuestion`,
+  `TestPrepareStartTranslatesSettlementIntoLifecycleDirective`,
+  `TestDetachedCasualtiesListsWhatAReplacementWouldEnd`,
+  `TestDetachedCasualtiesOfAnIdleShellAreNone`,
+  `TestDetachedCasualtiesKnowsHerdrCoresOwnProcessesOnly`,
+  `TestShellDetachedRefreshObservesTheImageIDOfABaseShellOnly`,
+  `TestHerdrRefreshAcceptedReportsTheWorkspaceItKept`,
+  `TestHerdrUnreadableRereadPrintsNoJoinReport`,
+  `TestShellDetachedRefreshYesReplacesTheShellDetached`,
+  `TestShellDetachedRefreshNotTakenJoinsTheShellUntouched`,
+  `TestShellDetachedRefreshKeepsTheShellWhenTheOverlayCannotBuild`,
+  `TestShellDetachedRefreshKeepsAShellReplacedWhileTheQuestionStood`,
+  `TestShellDetachedJoinWithoutTheSwitchOffersNothing`,
+  `TestShellDetachedRefreshObservesQuiescence`,
+  `TestShellDetachedRefreshPullsBuildsAndPreflightsBeforeTheTeardown` and
+  `TestHerdrRefreshAcceptedUpdatesTheMachineWithoutAJoinReport`. →
+  [Detached Shell Refresh](../../CONTEXT.md#detached-shell-refresh),
+  [ADR 0026](../../docs/adr/0026-a-running-herdr-core-shell-is-refreshed-on-offer.md)
 
 - **Other create invariants:** codex always gets `seccomp=unconfined`; container
   hostname equals the validated container name; session containers use

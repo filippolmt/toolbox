@@ -320,6 +320,119 @@ func TestHerdrWithoutHCKeepsTheShellAndPrintsTheAddCommand(t *testing.T) {
 	}
 }
 
+// replacingDaemon is a running Herdr Core Shell that a Detached Shell Refresh
+// replaces: every read after *replaced finds the new container's ID.
+type replacingDaemon struct {
+	runningOrcaDaemon
+	replaced *bool
+}
+
+func (d replacingDaemon) ContainerInspect(ctx context.Context, name string, o client.ContainerInspectOptions) (client.ContainerInspectResult, error) {
+	res, err := d.runningOrcaDaemon.ContainerInspect(ctx, name, o)
+	if *d.replaced {
+		res.Container.ID = "herdr2"
+	}
+	return res, err
+}
+
+// A Shell a Detached Shell Refresh replaced is one this run created: the
+// known machine is updated, which installs hc again, and no "already running"
+// line describes a Shell that is gone.
+func TestHerdrRefreshAcceptedUpdatesTheMachineWithoutAJoinReport(t *testing.T) {
+	_, calls := herdrHarness(t, fakeHerdrCore{machines: toolboxMachine})
+	ws := sessionWorkspace(t, "src")
+	replaced := false
+	newDockerClient = func() (client.APIClient, error) {
+		return replacingDaemon{runningOrcaDaemon: runningOrcaDaemon{workspace: ws}, replaced: &replaced}, nil
+	}
+	shellFn = func(context.Context, client.APIClient, *sessionplan.SessionPlan) (*reload.From, error) {
+		replaced = true
+		return nil, nil
+	}
+	var out bytes.Buffer
+	herdrCmd.SetOut(&out)
+	t.Cleanup(func() { herdrCmd.SetOut(nil) })
+
+	if err := runHerdr(herdrCmd, nil); err != nil {
+		t.Fatalf("runHerdr: %v", err)
+	}
+	if want := []string{"ls", "update toolbox"}; !slices.Equal(*calls, want) {
+		t.Errorf("herdr-core calls %q, want %q", *calls, want)
+	}
+	if strings.Contains(out.String(), "already running") {
+		t.Errorf("output %q reports a join of the Shell it replaced", out.String())
+	}
+}
+
+// An accepted refresh keeps the running Shell's workspace and says so when the
+// command asked for another one.
+func TestHerdrRefreshAcceptedReportsTheWorkspaceItKept(t *testing.T) {
+	herdrHarness(t, fakeHerdrCore{machines: toolboxMachine})
+	running, other := sessionWorkspace(t, "src"), sessionWorkspace(t, "other")
+	replaced := false
+	newDockerClient = func() (client.APIClient, error) {
+		return replacingDaemon{runningOrcaDaemon: runningOrcaDaemon{workspace: running}, replaced: &replaced}, nil
+	}
+	var attached *sessionplan.SessionPlan
+	shellFn = func(_ context.Context, _ client.APIClient, p *sessionplan.SessionPlan) (*reload.From, error) {
+		attached, replaced = p, true
+		return nil, nil
+	}
+	var out bytes.Buffer
+	herdrCmd.SetOut(&out)
+	t.Cleanup(func() { herdrCmd.SetOut(nil) })
+
+	if err := runHerdr(herdrCmd, []string{other}); err != nil {
+		t.Fatalf("runHerdr: %v", err)
+	}
+	if got := sessionplan.EnvValue(attached.Env, sessionplan.HostWorkspaceEnv); got != running {
+		t.Errorf("replacement planned on %q, want the running Shell's %q", got, running)
+	}
+	if want := "replaced on its workspace " + running + "; to mount " + other; !strings.Contains(out.String(), want) {
+		t.Errorf("output %q lacks %q", out.String(), want)
+	}
+}
+
+// unreadableAfterDaemon is a running Herdr Core Shell whose re-read after the
+// session fails: whether it was replaced is unknown.
+type unreadableAfterDaemon struct {
+	runningOrcaDaemon
+	sessionRan *bool
+}
+
+func (d unreadableAfterDaemon) ContainerInspect(ctx context.Context, name string, o client.ContainerInspectOptions) (client.ContainerInspectResult, error) {
+	if *d.sessionRan {
+		return client.ContainerInspectResult{}, errors.New("daemon unreachable")
+	}
+	return d.runningOrcaDaemon.ContainerInspect(ctx, name, o)
+}
+
+// A re-read that fails after the session proves neither a join nor a
+// replacement, so no "already running" line describes a Shell that may be
+// gone.
+func TestHerdrUnreadableRereadPrintsNoJoinReport(t *testing.T) {
+	herdrHarness(t, fakeHerdrCore{noHC: true})
+	ws := sessionWorkspace(t, "src")
+	ran := false
+	newDockerClient = func() (client.APIClient, error) {
+		return unreadableAfterDaemon{runningOrcaDaemon: runningOrcaDaemon{workspace: ws}, sessionRan: &ran}, nil
+	}
+	shellFn = func(context.Context, client.APIClient, *sessionplan.SessionPlan) (*reload.From, error) {
+		ran = true
+		return nil, nil
+	}
+	var out bytes.Buffer
+	herdrCmd.SetOut(&out)
+	t.Cleanup(func() { herdrCmd.SetOut(nil) })
+
+	if err := runHerdr(herdrCmd, nil); err != nil {
+		t.Fatalf("runHerdr: %v", err)
+	}
+	if strings.Contains(out.String(), "already running") {
+		t.Errorf("output %q reports a join the re-read could not confirm", out.String())
+	}
+}
+
 // joinHerdr runs `toolbox herdr args` against a running Herdr Core Shell on
 // running, through the real attach, and returns what it printed.
 func joinHerdr(t *testing.T, running string, args []string, env ...string) string {

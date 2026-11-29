@@ -749,7 +749,9 @@ start-now-fetch-behind: the interactive default is justified by the work that
 follows the wait, and a script has no work that follows), a *running*
 container is never asked about (`op.Action == ActionConnect` — Docker cannot
 swap the image under it, and replacing it would end whatever else is attached;
-the [Idle Reload](#idle-reload) is the accepted answer there), and a
+the [Idle Reload](#idle-reload) is the accepted answer there; a running
+Herdr Core Shell joined by `toolbox herdr` is the one exception, see
+[Detached Shell Refresh](#detached-shell-refresh)), and a
 [Session Reload](#session-reload) skips the act whole (it has already
 refreshed and proved the image, and the same path is what an unattended
 trigger walks). What is left — `auto`, image present, registry ahead, a tty,
@@ -2163,7 +2165,8 @@ and start the container with the `toolbox.detached=true` label
 create, so a detached plan that finds its name held by an unlabelled container
 fails and names the `toolbox stop` to run, rather than hand back a Shell the
 next terminal exit would remove; one already running with the label is left as
-it is, with no image work. [Teardown](#teardown) reads the label from the
+it is, with no image work, unless its plan carries `RefreshOnJoin`
+([Detached Shell Refresh](#detached-shell-refresh)). [Teardown](#teardown) reads the label from the
 inspect `OnShellExit` already performs and spares the container whether or not
 sibling execs remain; `runplan` owns the label, its one writer and its
 readers; `container.List` marks the row. The container keeps `AutoRemove`, so
@@ -2262,11 +2265,13 @@ herdr-core's state on the Shell's own named volume
 `toolbox-herdr-data-<profile>`, mounted at `sessionplan.HerdrCoreStateTarget`,
 created and initialised like the Orca data volume, surviving
 `toolbox herdr stop`), the workspace from the `dir` argument, else
-`herdr_workspace`, else the running Shell's own (the Orca Shell's check), and
-`Detached` unless `PlanInput.HerdrAttach` asks for a terminal
-(`toolbox herdr shell`). A `toolbox herdr` on a running Shell joins it: no
-create, its workspace reported, a different one requested reported as a
-mismatch. After the create, `toolbox herdr` registers the Shell with the
+`herdr_workspace` (the Orca Shell's check), with a running Shell's own
+(`PlanInput.HerdrRunning`) planned in their place and the request kept in
+`SessionPlan.RequestedWorkspace`, and `Detached` and `RefreshOnJoin` unless
+`PlanInput.HerdrAttach` asks for a terminal (`toolbox herdr shell`). A
+`toolbox herdr` on a running Shell joins it: its workspace reported, a
+different one requested reported as a mismatch, and no create unless a
+[Detached Shell Refresh](#detached-shell-refresh) is accepted. After the create, `toolbox herdr` registers the Shell with the
 host's herdr-core through the `herdrcore.Host` seam (adapter
 `herdrcore.CLI`) as the machine `toolbox` or `toolbox-<profile>`
 (`sessionplan.HerdrMachineName`), reached with `docker exec -i <container> sh -c`
@@ -2294,6 +2299,43 @@ machine per repository.
 Why the state is a volume: herdr-core keeps its sockets in its state
 directory when the container has no runtime directory, and a
 [Host Share](#host-share) bind refuses to `chmod` a socket.
+
+### Detached Shell Refresh
+
+The offer a [Herdr Core Shell](#herdr-core-shell)'s own start command makes,
+on a running Shell whose image is behind, to replace it with one on the newer
+image.
+
+Concretely: a `toolbox herdr` that joins a running Shell compares the image
+the container was created from with the local store (by image ID when it runs
+the base, so every local build counts; by repo digest under a `:local`
+overlay) and, through the [Image Prefetch](#image-prefetch)'s probe cache, the
+store with the registry.
+Behind on either, it lists what the recreate would end (`ContainerTop`, the
+[Session Reload](#session-reload)'s casualty look) and asks. The Shell is
+**quiescent** when nothing outside its baseline would end: tini, the
+entrypoint shell, herdr-core's own processes and connection, the proximo
+watcher, the Herdr TUI server, and terminal shells with no children. Quiescent,
+the default answer is yes; otherwise no. Everything that can fail (the pull)
+runs before the teardown, and the replacement counts as a container the run
+created, so the machine is updated and `hc` installed again. No tty, no probe
+and no offer, as for the [Start-up Refresh Prompt](#start-up-refresh-prompt).
+The pull policy (`pull: never`, `TOOLBOX_NO_UPDATE_CHECK`) silences the
+registry probe only: a store newer than the container, a local
+`toolbox build` included, is still offered. The replacement keeps the running
+Shell's workspace, never a different one the command was given. Only
+`toolbox herdr` offers it: `toolbox herdr shell` does not register the
+machine, so a recreate there would leave herdr.app unable to reach the Shell.
+Decision and alternatives:
+[ADR 0026](docs/adr/0026-a-running-herdr-core-shell-is-refreshed-on-offer.md).
+
+Why the term exists: a Detached Shell has no attached host process, so no
+Image Prefetch polls behind it and the [Idle Reload](#idle-reload), a `precmd`
+trigger in an attached shell, cannot reach it either; without this, a Shell
+left up for days stays on its image until a stop. It is an offer and not an
+automatic act because herdr-core keeps agents alive with nobody attached:
+only the person who typed the command can tell an idle agent from one worth
+keeping.
 
 ### Host Terminal Relay
 

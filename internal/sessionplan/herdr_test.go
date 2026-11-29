@@ -40,6 +40,9 @@ func TestPlanHerdrCoreShell(t *testing.T) {
 			if !plan.Detached {
 				t.Error("a Herdr Core Shell plan is not detached")
 			}
+			if !plan.RefreshOnJoin {
+				t.Error("toolbox herdr's plan does not offer a Detached Shell Refresh on join")
+			}
 			if plan.DataVolume.Name != tc.volume || plan.DataVolume.Init != tc.volume+"_init" {
 				t.Errorf("DataVolume.Name, .Init = %q, %q; want %q and its _init", plan.DataVolume.Name, plan.DataVolume.Init, tc.volume)
 			}
@@ -56,6 +59,53 @@ func TestPlanHerdrCoreShell(t *testing.T) {
 				t.Errorf("%s = %q, want %q", sessionplan.HerdrMachineEnv, got, tc.machine)
 			}
 		})
+	}
+}
+
+// TestPlanHerdrAttachOffersNoRefresh: `toolbox herdr shell` registers no
+// machine, so a recreate on its way in would cut herdr.app off the Shell.
+func TestPlanHerdrAttachOffersNoRefresh(t *testing.T) {
+	planHost, workspace := planWorkspace(t)
+	plan, err := sessionplan.Plan(sessionplan.PlanInput{Host: planHost, Cfg: testConfig(), Workspace: workspace,
+		HerdrCore: true, HerdrAttach: true})
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	if plan.RefreshOnJoin || plan.Detached {
+		t.Errorf("HerdrAttach plan: RefreshOnJoin %v, Detached %v; want neither", plan.RefreshOnJoin, plan.Detached)
+	}
+}
+
+// TestPlanHerdrCoreKeepsTheRunningShellsWorkspace: a running Shell's own
+// workspace is the one planned, whatever the command requested, so neither a
+// join nor a Detached Shell Refresh retargets it; the request is still checked
+// and kept for the mismatch report.
+func TestPlanHerdrCoreKeepsTheRunningShellsWorkspace(t *testing.T) {
+	planHost, running := planWorkspace(t)
+	other := planHost.Join("other")
+	if err := mkdirAll(t, other); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ label, dir, wantRequested string }{
+		{"no request", "", running},
+		{"same request", running, running},
+		{"other request", other, other},
+	} {
+		plan, err := sessionplan.Plan(sessionplan.PlanInput{Host: planHost, Cfg: testConfig(), Workspace: tc.dir,
+			HerdrCore: true, HerdrRunning: running})
+		if err != nil {
+			t.Fatalf("%s: Plan: %v", tc.label, err)
+		}
+		if got := indexEnv(plan.Env)["TOOLBOX_HOST_WORKSPACE"]; got != running {
+			t.Errorf("%s: workspace = %q, want the running Shell's %q", tc.label, got, running)
+		}
+		if plan.RequestedWorkspace != tc.wantRequested {
+			t.Errorf("%s: RequestedWorkspace = %q, want %q", tc.label, plan.RequestedWorkspace, tc.wantRequested)
+		}
+	}
+	if _, err := sessionplan.Plan(sessionplan.PlanInput{Host: planHost, Cfg: testConfig(), Workspace: "relative",
+		HerdrCore: true, HerdrRunning: running}); err == nil {
+		t.Error("Plan accepted a relative requested workspace because a Shell is running")
 	}
 }
 
@@ -94,7 +144,8 @@ func TestPlanHerdrCoreRefusesHashShapedProfile(t *testing.T) {
 // TestPlanHerdrCoreWorkspace: the dir argument wins, herdr_workspace (tilde
 // expanded against the declared host) fills in, and with neither the error
 // names both remedies. The running Shell's own workspace reaches the plan as
-// the dir argument (cmd: TestHerdrJoinsARunningShellOnItsWorkspace).
+// HerdrRunning (TestPlanHerdrCoreKeepsTheRunningShellsWorkspace; cmd:
+// TestHerdrJoinsARunningShellOnItsWorkspace).
 func TestPlanHerdrCoreWorkspace(t *testing.T) {
 	planHost, argWorkspace := planWorkspace(t)
 	keyWorkspace := planHost.Join("src")

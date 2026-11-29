@@ -160,3 +160,37 @@ func TestShellReloadEnumeratesTheCasualtiesBeforeTheTeardown(t *testing.T) {
 		t.Errorf("casualties enumerated after the teardown, so the reload can only ever report an empty list: %v", mock.calls)
 	}
 }
+
+// A Detached Shell Refresh's yes removes a running Shell, so everything that
+// can still fail runs first: the pull (inside the refresh), the overlay build
+// and the port pre-flight. All three are placed against ContainerRemove.
+func TestShellDetachedRefreshPullsBuildsAndPreflightsBeforeTheTeardown(t *testing.T) {
+	_, restore := stubExecShell()
+	defer restore()
+	stubPrefetch(t)
+
+	mock, _ := refreshMock("herdr1")
+	// The fake records no ContainerList of its own: the pre-flight is placed by
+	// the entry its stub writes.
+	mock.listFn = func(context.Context, client.ContainerListOptions) ([]container.Summary, error) {
+		mock.record("ContainerList")
+		return nil, nil
+	}
+	refreshes := stubRefresh(t, mock, imagefreshness.Replace)
+	plan := refreshPlan(t)
+	withOverlay(t, plan)
+	plan.PortBindings = testPlan(t, testWorkspace(t), []string{"8877:8877"}).PortBindings
+
+	if _, err := Shell(context.Background(), mock, plan); err != nil {
+		t.Fatalf("Shell() error: %v", err)
+	}
+	if len(*refreshes) != 1 || slices.Contains((*refreshes)[0].before, "ContainerRemove") {
+		t.Fatalf("the refresh (and its pull) did not run before the teardown: %v", mock.calls)
+	}
+	order := func(call string) int { return slices.Index(mock.calls, call) }
+	for _, step := range []string{"ImageBuild", "ContainerList"} {
+		if order(step) < 0 || order(step) > order("ContainerRemove") {
+			t.Errorf("%s ran after the running Shell was removed (or never): %v", step, mock.calls)
+		}
+	}
+}

@@ -36,6 +36,9 @@ func TestPlanOrcaShell(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Plan: %v", err)
 			}
+			if plan.RefreshOnJoin {
+				t.Error("an Orca Shell plan offers a Detached Shell Refresh: the exception is the Herdr Core Shell's alone")
+			}
 			if plan.ContainerName != tc.name {
 				t.Errorf("ContainerName = %q, want %q", plan.ContainerName, tc.name)
 			}
