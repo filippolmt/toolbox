@@ -492,3 +492,32 @@ esac
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("smoke-one.sh runs one check from its single-quoted body, and only one", () => {
+  const dir = mkdtempSync(join(tmpdir(), "smoke-one-"));
+  try {
+    const smoke = join(dir, "smoke-test.sh");
+    writeFileSync(smoke, [
+      "docker run --rm img bash -c '",
+      "check_required() {",
+      '    local name="$1"; shift',
+      '    if output=$("$@" 2>&1); then echo "OK: ${name} — ${output}"; PASS=$((PASS+1)); else echo "FAILED: ${name}"; FAIL=$((FAIL+1)); fi',
+      "}",
+      // '"'"' closes and reopens the outer single quotes: the lifted body must keep them working.
+      `check_required "quoted" sh -c '"'"'printf "%s" ok'"'"'`,
+      "check_required \"broken\" false",
+      "check_required \"twice\" true",
+      "check_required \"twice\" true",
+      "'",
+    ].join("\n"));
+    const run = (name) => spawnSync(".github/scripts/smoke-one.sh", [name, smoke], { cwd: root, encoding: "utf8" });
+    const ok = run("quoted");
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(ok.stdout, /^OK: quoted/m);
+    assert.notEqual(run("broken").status, 0, "a failing check must fail the run");
+    assert.match(run("missing").stderr, /no check_\* line names "missing"/);
+    assert.match(run("twice").stderr, /more than one check names "twice"/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

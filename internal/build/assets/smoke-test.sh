@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# All code sits in main, called on the last line with an exit beside it: bash
+# parses a function whole before running it and the exit stops it reading on,
+# so editing this file during a long run cannot shift the offsets under the
+# running shell (TestSmokeTestIsParsedBeforeItRuns).
+main() {
 set -e
 
 IMAGE="${1:-ghcr.io/filippolmt/toolbox:latest}"
@@ -1393,3 +1398,6 @@ boot
 [ -s "$HOME/.claude/skills/gh/SKILL.md" ] && [ -s "$HOME/.agents/skills/herdr/SKILL.md" ] || { echo "FAILED: a deleted global skill did not come back at the next start"; exit 1; }
 echo "OK: global skills installed from the baked copies, untouched on a second start, restored after a delete"
 '
+}
+
+main "$@"; exit

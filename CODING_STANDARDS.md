@@ -27,6 +27,11 @@ together with the change it pins. Docs-only and pure-refactor commits are
 exempt. Review a late test by naming the commit pair and asking for that
 evidence when neither message carries it.
 
+A test or smoke check that names a path exercises that path: its red is that
+path broken, not a neighbouring one that passes too. A check named for the slow
+path whose fixture lets the fast path answer first pins the fast path. Ask
+which branch of the code under test the check reaches.
+
 ## Behaviour changes reach the user-facing docs
 
 A change a developer can observe — a new or removed command, a step that now

@@ -130,6 +130,14 @@ the development targets or their scripts. A renamed target or script also
 renames its citations: `TestCitedMakeTargetsAndScriptsExist` (`internal/devrules`)
 fails on any `make <target>` or `.github/scripts/` path the docs still cite.
 
+`make smoke-one CHECK="<check name>"` runs one smoke check against this
+container's tools, with no image build: the checks sit inside one single-quoted
+`docker run … bash -c '…'` body, and `.github/scripts/smoke-one.sh` lifts the
+`check_*` helpers and that one line into a body of their own. It reaches a
+one-line check whose tool is here too (`wt`, `git`, `gh`); a check built on a
+helper defined inside its body, or on files only the image carries, still needs
+`make test`, which stays the gate.
+
 ## Host facts
 
 A fact only the host shows (its LaunchAgent, its `hc`, a file under its home) comes from the developer, or, from a herdr.app terminal of the Herdr Core Shell once the host's bridge serves `/hc`, from an agent on the host: `hc-host ls` to find one, then `hc-host send <terminal> "<command to run and what to report>"`. The answer arrives in your terminal as a message. → [Agents on the host](../herdr.md#agents-on-the-host)
