@@ -1858,6 +1858,25 @@ in the vocabulary, so the next reader of that message looks for an open shell
 instead of for a `chmod`, and does not go hunting on Linux for a warning that
 host cannot produce.
 
+### Credential Owner
+
+The forge CLI (`gh`, `glab`) whose login answers git's HTTPS credential
+requests for a host it is authenticated to inside the container. For an
+owned host the git credential bridge stands back on every operation (`get`,
+`store`, `erase`); every other host keeps the bridge and the host keychain
+behind it. Ownership is decided at container start by the CLI's own Init
+Sequence script, from its live auth status.
+
+Why the term exists: the obvious fix — put the CLI's helper first, the way
+`gh auth setup-git` does with an empty `credential.<url>.helper` reset —
+does not exclude the bridge here. git hands `store` and `erase` to *every*
+helper on the list, and the host `~/.gitconfig`, read after the system file,
+re-appends a keychain helper name the image aliases to the bridge. A CLI
+token would then be written into the host keychain on every successful push
+and the host's own entry erased on every rejection. "Owner" names the
+property that has to hold — one source of truth per host, on all three
+operations — rather than a helper order the host config can undo.
+
 ### Sound Handoff
 
 The container→host transfer of a sound to play: the bridge's `/sound` route,

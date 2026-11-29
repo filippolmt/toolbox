@@ -114,9 +114,11 @@ See [bridge troubleshooting](bridge.md#troubleshooting) — the usual causes are
 
 ## `git push` is refused for a change under `.github/workflows/`
 
-**Symptom:** pushing a branch that touches a workflow fails with `refusing to allow an OAuth App to create or update workflow … without 'workflow' scope`, and `gh auth refresh -s workflow` in the container changes nothing.
+**Symptom:** pushing a branch that touches a workflow fails with `refusing to allow an OAuth App to create or update workflow … without 'workflow' scope`.
 
-**Cause:** git in the container does not use `gh`'s token. Its HTTPS credentials come from the [git credential bridge](bridge.md#git-credentials), which asks the **host** keychain — and the GitHub credential stored there is an older OAuth App token without the `workflow` scope. Refreshing `gh` upgrades a token git never reads.
+**With `gh` logged in inside the container**, `gh` is github.com's [Credential Owner](../CONTEXT.md#credential-owner): git pushes with `gh`'s token, so `gh auth refresh -h github.com -s workflow` is the fix. A login or refresh made mid-session takes effect at the next container start; until then, push through `gh` for one command, as below.
+
+**Cause, otherwise:** github.com is still on the [git credential bridge](bridge.md#git-credentials) — there is no `gh` login in the container, or `inherit_host_auth: [gh]` on macOS leaves the token in the host keychain, where the container's `gh auth status` cannot read it. The bridge asks the **host** keychain, and the GitHub credential stored there is an older OAuth App token without the `workflow` scope.
 
 **Fix, once, in the container:** give `gh` the scope (`gh auth refresh -h github.com -s workflow`), then push through it for this one command:
 
@@ -124,7 +126,7 @@ See [bridge troubleshooting](bridge.md#troubleshooting) — the usual causes are
 git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -u origin <branch>
 ```
 
-The empty `credential.helper=` clears the bridge for this invocation only.
+The empty `credential.helper=` clears the bridge for this invocation only. Logging `gh` in inside the container (`gh auth login`) makes this the default from the next start.
 
 **Fix, durable, on the host:** replace the stored credential with one that carries the scope. On the host, `gh auth refresh -h github.com -s workflow`, then drop the stale keychain entry (`printf 'protocol=https\nhost=github.com\n\n' | git credential reject`, or delete it in Keychain Access). The next push prompts in the container: answer with your GitHub username and, as password, the output of `gh auth token` on the host; the bridge stores it in the keychain for every later push. Prefer this over `gh auth setup-git` on the host: that writes a `github.com`-specific helper into `~/.gitconfig`, which the container mounts too, and its empty reset line takes the bridge out of the container's lookup for `github.com`.
 
