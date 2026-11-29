@@ -2,6 +2,7 @@ package container
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -65,7 +66,7 @@ func ensureOwnedVolume(ctx context.Context, cli client.APIClient, base sessionpl
 		// mode this whole subsystem is written to avoid. Removing it keeps the
 		// next shell on the same self-healing path. Like the initialiser's
 		// removal, it outlives a Ctrl-C under a deadline of its own.
-		rbCtx, rbCancel := context.WithTimeout(context.WithoutCancel(ctx), ownedVolumeInitTimeout)
+		rbCtx, rbCancel := context.WithTimeout(context.WithoutCancel(ctx), oneShotTimeout)
 		defer rbCancel()
 		if _, rmErr := cli.VolumeRemove(rbCtx, name, client.VolumeRemoveOptions{Force: true}); rmErr != nil {
 			return fmt.Errorf("%w — and %s could not be removed (%v), so every later shell would reuse it "+
@@ -76,10 +77,10 @@ func ensureOwnedVolume(ctx context.Context, cli client.APIClient, base sessionpl
 	return nil
 }
 
-// ownedVolumeInitTimeout bounds the initialiser, and on their own its removal
-// and the volume's rollback: a chown and chmod of an empty volume answer at
-// once, so one still running is a stuck daemon. Tests swap it.
-var ownedVolumeInitTimeout = time.Minute
+// oneShotTimeout bounds a one-shot container (runOneShot), and on their own
+// its removal and an owned volume's rollback: a chown and chmod of an empty
+// volume answer at once, so one still running is a stuck daemon. Tests swap it.
+var oneShotTimeout = time.Minute
 
 // initOwnedVolume chowns the freshly created volume to the host UID/GID
 // and tightens it to 0700, in a throwaway container that runs as root.
@@ -97,23 +98,45 @@ var ownedVolumeInitTimeout = time.Minute
 // never the `:local` overlay — the volume it initialises outlives any one
 // session, and see ensureAnchor for why the base is present locally by then.
 func initOwnedVolume(ctx context.Context, cli client.APIClient, base sessionplan.Image, v ownedVolume) error {
-	ctx, cancel := context.WithTimeout(ctx, ownedVolumeInitTimeout)
-	defer cancel()
 	target := v.target
 	// Resolve(nil) reads only os.Getuid/os.Getgid; GroupAdd is bind-derived and
 	// this container mounts nothing but the volume.
 	owner := dockeridentity.Resolve(nil).UserSpec
+	err := runOneShot(ctx, cli, v.initName, &container.Config{
+		Image:      base.Ref,
+		User:       "0:0",
+		Entrypoint: []string{"sh", "-c"},
+		Cmd:        []string{fmt.Sprintf("chown %s %s && chmod 0700 %s", owner, target, target)},
+	}, []string{v.name + ":" + target}, v.label+" initialiser")
+	switch {
+	case errors.Is(err, errOneShotExit):
+		return fmt.Errorf("%s initialiser %w: could not take ownership of %s", v.label, err, target)
+	case errors.Is(err, errOneShotInterrupted):
+		return fmt.Errorf("%s init %w", v.label, err)
+	}
+	return err
+}
+
+// errOneShotExit and errOneShotInterrupted are how runOneShot reports a
+// container that ran: bare, for the caller to say whose it was.
+var (
+	errOneShotExit        = errors.New("exited")
+	errOneShotInterrupted = errors.New("interrupted")
+)
+
+// runOneShot creates the throwaway container name from cfg with binds, runs it
+// to its exit under oneShotTimeout, and removes it. label names the container
+// in create, start and wait errors; a non-zero exit wraps errOneShotExit with
+// the status, a deadline or Ctrl-C errOneShotInterrupted.
+func runOneShot(ctx context.Context, cli client.APIClient, name string, cfg *container.Config, binds []string, label string) error {
+	ctx, cancel := context.WithTimeout(ctx, oneShotTimeout)
+	defer cancel()
 
 	created, err := cli.ContainerCreate(ctx, client.ContainerCreateOptions{
-		Name: v.initName,
-		Config: &container.Config{
-			Image:      base.Ref,
-			User:       "0:0",
-			Entrypoint: []string{"sh", "-c"},
-			Cmd:        []string{fmt.Sprintf("chown %s %s && chmod 0700 %s", owner, target, target)},
-		},
+		Name:   name,
+		Config: cfg,
 		HostConfig: &container.HostConfig{
-			Binds: []string{v.name + ":" + target},
+			Binds: binds,
 			// Not AutoRemove: the exit status is the only report this container
 			// produces, and the daemon may reap an auto-removed container before
 			// ContainerWait can read it.
@@ -121,16 +144,16 @@ func initOwnedVolume(ctx context.Context, cli client.APIClient, base sessionplan
 		},
 	})
 	if err != nil {
-		return fmt.Errorf("failed to create %s initialiser: %w", v.label, err)
+		return fmt.Errorf("failed to create %s: %w", label, err)
 	}
 	defer func() {
 		// WithoutCancel: a Ctrl-C reaches this defer through a cancelled ctx,
 		// and passing that straight on would leave the container alive — which
-		// keeps the volume in use, so the rollback in ensureOwnedVolume
-		// could not remove it either, and the name above would collide on the
-		// next shell. WithoutCancel drops the deadline too, so the removal
-		// takes one of its own: a stuck daemon must not hang the shell here.
-		rmCtx, rmCancel := context.WithTimeout(context.WithoutCancel(ctx), ownedVolumeInitTimeout)
+		// keeps its volume in use, so a caller's rollback could not remove it
+		// either, and the name above would collide on the next shell.
+		// WithoutCancel drops the deadline too, so the removal takes one of its
+		// own: a stuck daemon must not hang the shell here.
+		rmCtx, rmCancel := context.WithTimeout(context.WithoutCancel(ctx), oneShotTimeout)
 		defer rmCancel()
 		_, _ = cli.ContainerRemove(rmCtx, created.ID, client.ContainerRemoveOptions{Force: true})
 	}()
@@ -138,24 +161,24 @@ func initOwnedVolume(ctx context.Context, cli client.APIClient, base sessionplan
 	// Wait before Start: ContainerWait blocks until the daemon acknowledges the
 	// request, so subscribing first cannot miss the exit of a container this
 	// short-lived. next-exit, not not-running: a created container is already
-	// not running, so that wait answers 0 before the init runs, and the
-	// deferred force-remove then kills the chown, leaving the volume root-owned.
+	// not running, so that wait answers 0 before the command runs, and the
+	// deferred force-remove then kills it half-done.
 	wait := cli.ContainerWait(ctx, created.ID, client.ContainerWaitOptions{
 		Condition: container.WaitConditionNextExit,
 	})
 	if _, startErr := cli.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); startErr != nil {
-		return fmt.Errorf("failed to start %s initialiser: %w", v.label, startErr)
+		return fmt.Errorf("failed to start %s: %w", label, startErr)
 	}
 
 	select {
 	case waitErr := <-wait.Error:
-		return fmt.Errorf("failed to wait for %s initialiser: %w", v.label, waitErr)
+		return fmt.Errorf("failed to wait for %s: %w", label, waitErr)
 	case res := <-wait.Result:
 		if res.StatusCode != 0 {
-			return fmt.Errorf("%s initialiser exited %d: could not take ownership of %s", v.label, res.StatusCode, target)
+			return fmt.Errorf("%w %d", errOneShotExit, res.StatusCode)
 		}
 		return nil
 	case <-ctx.Done():
-		return fmt.Errorf("%s init interrupted: %w", v.label, ctx.Err())
+		return fmt.Errorf("%w: %w", errOneShotInterrupted, ctx.Err())
 	}
 }

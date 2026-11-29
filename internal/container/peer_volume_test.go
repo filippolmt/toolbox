@@ -265,8 +265,8 @@ func TestEnsurePeerSocketVolumeRemovesInitContainerAfterCancel(t *testing.T) {
 // the wait now lasts until the init exits, so an init that never exits must
 // not hold the session open on a caller context without one.
 func TestEnsureOwnedVolumeBoundsTheInitWait(t *testing.T) {
-	defer func(d time.Duration) { ownedVolumeInitTimeout = d }(ownedVolumeInitTimeout)
-	ownedVolumeInitTimeout = 10 * time.Millisecond
+	defer func(d time.Duration) { oneShotTimeout = d }(oneShotTimeout)
+	oneShotTimeout = 10 * time.Millisecond
 
 	mock := &mockClient{
 		volInspectFn: func(_ context.Context, v string) (client.VolumeInspectResult, error) {
@@ -294,8 +294,8 @@ func TestEnsureOwnedVolumeBoundsTheInitWait(t *testing.T) {
 // TestEnsureOwnedVolumeBoundsTheInitRemoval pins the deadline on the deferred
 // removal: it outlives a cancelled context on purpose, but not a stuck daemon.
 func TestEnsureOwnedVolumeBoundsTheInitRemoval(t *testing.T) {
-	defer func(d time.Duration) { ownedVolumeInitTimeout = d }(ownedVolumeInitTimeout)
-	ownedVolumeInitTimeout = 10 * time.Millisecond
+	defer func(d time.Duration) { oneShotTimeout = d }(oneShotTimeout)
+	oneShotTimeout = 10 * time.Millisecond
 
 	var removeErr error
 	mock := &mockClient{
@@ -325,8 +325,8 @@ func TestEnsureOwnedVolumeBoundsTheInitRemoval(t *testing.T) {
 // TestEnsureOwnedVolumeBoundsTheRollback pins the deadline on the rollback of a
 // failed init: a stuck daemon must not hang the shell on the volume removal.
 func TestEnsureOwnedVolumeBoundsTheRollback(t *testing.T) {
-	defer func(d time.Duration) { ownedVolumeInitTimeout = d }(ownedVolumeInitTimeout)
-	ownedVolumeInitTimeout = 10 * time.Millisecond
+	defer func(d time.Duration) { oneShotTimeout = d }(oneShotTimeout)
+	oneShotTimeout = 10 * time.Millisecond
 
 	var rollbackErr error
 	mock := &mockClient{
