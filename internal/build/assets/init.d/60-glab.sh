@@ -90,12 +90,20 @@ _glab_bin=$(command -v glab)
 # gitconfig can't race git's own <file>.lock. Lock file is NOT
 # /etc/gitconfig.lock (that name is git's internal lockfile).
 #
+# Each registered host is recorded as owned (Credential Owner, CONTEXT.md),
+# under the same lock and only after its helper landed, so the bridge shim
+# stands back for it on get, store and erase: git hands store and erase to
+# every helper on the list, and without the record a glab token would be
+# written into the host keychain, and a rejection would erase the host's entry.
+#
 # Empty _glab_authed simply skips the loop: no host authenticated, nothing to
 # register.
 for _glab_host in ${_glab_authed}; do
-    sudo flock /tmp/toolbox-gitconfig.lock \
-        git config --system "credential.https://${_glab_host}.helper" "!${_glab_bin} auth git-credential" || \
-        echo "toolbox: glab credential helper for ${_glab_host} failed (non-fatal — SSH remotes via the RO ~/.ssh mount still work)"
+    sudo flock /tmp/toolbox-gitconfig.lock sh -c '
+        git config --system "credential.https://$1.helper" "!$2 auth git-credential" &&
+        { grep -qxF -- "$1" "$3" 2>/dev/null || printf "%s\n" "$1" >>"$3"; }
+    ' _ "${_glab_host}" "${_glab_bin}" /etc/toolbox/credential-owners ||
+        echo "toolbox: glab credential helper for ${_glab_host} failed (non-fatal — ${_glab_host} stays on the git credential bridge; SSH remotes via the RO ~/.ssh mount still work)"
 done
 
 toolbox_sync_skill glab || true

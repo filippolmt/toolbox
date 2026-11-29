@@ -271,3 +271,33 @@ func TestGhInitOwnsNothingUnauthenticated(t *testing.T) {
 		t.Errorf("owned %q, want none", got)
 	}
 }
+
+// fakeGlab answers `glab auth status [--hostname h]`: every host but those in
+// $GLAB_BROKEN authenticates.
+const fakeGlab = `#!/bin/sh
+[ "$1 $2" = "auth status" ] || exit 1
+if [ "$3" = --hostname ]; then
+    case " $GLAB_BROKEN " in *" $4 "*) exit 1 ;; esac
+    exit 0
+fi
+[ -z "$GLAB_BROKEN" ]
+`
+
+// TestGlabInitOwnsItsAuthenticatedHosts: glab records as owned exactly the
+// hosts it registers its helper for, and a second start changes nothing.
+func TestGlabInitOwnsItsAuthenticatedHosts(t *testing.T) {
+	f := newCredentialOwnerInit(t, "init.d/60-glab.sh", "glab", fakeGlab)
+	// yq only lists the configured hosts here; the parse is not under test.
+	writeTestExecutable(t, filepath.Join(f.bin, "yq"), "#!/bin/sh\nprintf '%s\\n' gitlab.com gitlab.example.internal\n")
+	writeFile(t, filepath.Join(f.dir, "home", ".config", "glab-cli", "config.yml"), "hosts: {}\n")
+	glab := "!" + filepath.Join(f.bin, "glab") + " auth git-credential"
+	for range 2 {
+		f.run(t, "GLAB_BROKEN=gitlab.example.internal")
+		if got, want := strings.Join(f.helpers(t), "\n"), "credential.https://gitlab.com.helper "+glab; got != want {
+			t.Errorf("helpers %q, want %q", got, want)
+		}
+		if got := f.owned(t); strings.Join(got, ",") != "gitlab.com" {
+			t.Errorf("owned %q, want [gitlab.com]", got)
+		}
+	}
+}
