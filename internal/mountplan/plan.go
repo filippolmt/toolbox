@@ -58,6 +58,10 @@ type Result struct {
 	// merge resolves the proximo gate: a session that asked twice paid two
 	// proximo path queries spawn to describe one set of mounts.
 	StateDir string
+	// SessionSources is the resolved host source of each PlanInput.Session
+	// mount, in order: what the session asked for, read back without
+	// searching Binds for it.
+	SessionSources []string
 }
 
 // PlanInput is the full set of inputs to Plan. A struct rather than a
@@ -131,6 +135,10 @@ func Plan(in PlanInput) (Result, error) {
 		return Result{}, fmt.Errorf("session mount: %s", strings.Join(sessionWarnings, "; "))
 	}
 	binds = append(binds, sessionBinds...)
+	sessionSources := make([]string, len(sessionBinds))
+	for i, b := range sessionBinds {
+		sessionSources[i] = b.Source
+	}
 	warnings = append(warnings, sessionWarnings...)
 
 	// The peer socket mount joins the set after resolveAll: its source is a
@@ -148,7 +156,7 @@ func Plan(in PlanInput) (Result, error) {
 		workingDir = mirror
 	}
 
-	return Result{Binds: binds, Warnings: warnings, WorkingDir: workingDir, StateDir: stateDirIn(in.Host, merged)}, nil
+	return Result{Binds: binds, Warnings: warnings, WorkingDir: workingDir, StateDir: stateDirIn(in.Host, merged), SessionSources: sessionSources}, nil
 }
 
 // Merge returns the post-merge mount list (defaults retargeted by

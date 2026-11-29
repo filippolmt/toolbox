@@ -378,6 +378,9 @@ func TestPlanSessionMounts(t *testing.T) {
 			if b := (Bind{Source: want, Target: session[0].Target, Mode: "rw"}); !slices.Contains(result.Binds, b) {
 				t.Errorf("Binds = %v, want %v", result.Binds, b)
 			}
+			if !slices.Equal(result.SessionSources, []string{want}) {
+				t.Errorf("SessionSources = %v, want [%s]", result.SessionSources, want)
+			}
 		})
 	}
 
