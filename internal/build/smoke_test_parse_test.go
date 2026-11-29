@@ -23,7 +23,10 @@ func TestSmokeTestIsParsedBeforeItRuns(t *testing.T) {
 			code = append(code, line)
 		}
 	}
-	if len(code) < 3 || code[0] != "main() {" || code[len(code)-2] != "}" || code[len(code)-1] != `main "$@"; exit` {
+	if len(code) < 3 {
+		t.Fatalf("smoke-test.sh has %d code lines: expected `main() {` … `}` followed by `main \"$@\"; exit`", len(code))
+	}
+	if code[0] != "main() {" || code[len(code)-2] != "}" || code[len(code)-1] != `main "$@"; exit` {
 		t.Fatalf("smoke-test.sh must hold all of its code in `main() {` … `}` followed by `main \"$@\"; exit`; first code line %q, last %q",
 			code[0], code[len(code)-1])
 	}

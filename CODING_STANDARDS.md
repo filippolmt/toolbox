@@ -28,9 +28,9 @@ exempt. Review a late test by naming the commit pair and asking for that
 evidence when neither message carries it.
 
 A test or smoke check that names a path exercises that path: its red is that
-path broken, not a neighbouring one that passes too. A check named for squash
-merges that passes on a tree match, because nothing landed after the squash,
-pins the tree match. Ask which branch of the code under test the check reaches.
+path broken, not a neighbouring one that passes too. A check named for the slow
+path whose fixture lets the fast path answer first pins the fast path. Ask
+which branch of the code under test the check reaches.
 
 ## Behaviour changes reach the user-facing docs
 
