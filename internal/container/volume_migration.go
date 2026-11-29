@@ -76,7 +76,11 @@ func clearDir(dir string) error {
 	}
 	var errs []error
 	for _, e := range entries {
-		errs = append(errs, os.RemoveAll(filepath.Join(dir, e.Name())))
+		errs = append(errs, removeAll(filepath.Join(dir, e.Name())))
 	}
 	return errors.Join(errs...)
 }
+
+// removeAll is clearDir's removal. Tests swap it: root, which the test
+// container runs as, can remove any entry.
+var removeAll = os.RemoveAll
