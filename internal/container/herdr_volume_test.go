@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
@@ -240,5 +241,29 @@ func TestShellHerdrCoreShellSaysWhenItCannotClearAFailedCopy(t *testing.T) {
 	})
 	if !strings.Contains(out, "a partial copy may remain") || strings.Contains(out, "starts on empty state") {
 		t.Errorf("stderr = %q, want the uncleared copy named, not empty state claimed", out)
+	}
+}
+
+// The copy is bounded by its own deadline, not the ownership initialiser's:
+// a chown answers at once, a copy takes as long as there is state to move.
+// The initialiser's deadline is cut below the copy's duration here.
+func TestShellHerdrCoreShellCopyOutlivesTheInitialiserDeadline(t *testing.T) {
+	_, restore := stubExecShell()
+	defer restore()
+	defer func(d time.Duration) { oneShotTimeout = d }(oneShotTimeout)
+	oneShotTimeout = 10 * time.Millisecond
+	var r herdrMigrationMock
+	m := r.client(true, 0)
+	m.waitFn = func(_ context.Context, id string, _ client.ContainerWaitOptions) (int64, error) {
+		if strings.HasSuffix(id, "_migrate") {
+			time.Sleep(50 * time.Millisecond)
+		}
+		return 0, nil
+	}
+	if _, err := Shell(context.Background(), m, herdrPlan(t)); err != nil {
+		t.Fatalf("Shell: %v", err)
+	}
+	if want := []string{testHerdrVolume}; !slices.Equal(r.removed, want) {
+		t.Errorf("removed %v, want %v: the copy was cut off by the initialiser's deadline", r.removed, want)
 	}
 }

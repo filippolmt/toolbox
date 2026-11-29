@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
@@ -49,7 +50,7 @@ func migrateVolume(ctx context.Context, cli client.APIClient, base sessionplan.I
 		// Through a file, not a pipe: sh has no pipefail, and a failed read
 		// would otherwise report success.
 		Cmd: []string{"set -e; tar -C /from --exclude='*.sock' -cf /tmp/state.tar .; tar -C /to -xf /tmp/state.tar"},
-	}, []string{m.Volume + ":/from:ro", m.Source + ":/to"}, m.Volume+" copier", oneShotTimeout)
+	}, []string{m.Volume + ":/from:ro", m.Source + ":/to"}, m.Volume+" copier", migrationCopyTimeout)
 	if err != nil {
 		// The bind was empty above: clearing it again keeps herdr-core off a
 		// partial copy, so it starts on empty state unless the clear fails too.
@@ -65,6 +66,12 @@ func migrateVolume(ctx context.Context, cli client.APIClient, base sessionplan.I
 		ui.Warning("moved " + m.Volume + " to " + m.Source + " but could not remove it (" + err.Error() + "): remove it with `docker volume rm " + m.Volume + "`")
 	}
 }
+
+// migrationCopyTimeout bounds the copier. A copy takes as long as there is
+// state to move, over a Host Share that can be slow, so it is not held to the
+// initialiser's deadline; it is generous because cutting a copy short only
+// costs a retry by hand, while a hung daemon still ends.
+var migrationCopyTimeout = 10 * time.Minute
 
 // clearDir removes what dir holds, keeping dir itself (it is a bind source).
 // It tries every entry, so one it cannot remove leaves no more behind than
