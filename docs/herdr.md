@@ -47,7 +47,17 @@ It attaches a terminal to the running Herdr Core Shell, on its workspace; `exit`
 
 ## Run it again
 
-A second `toolbox herdr` on a running Herdr Core Shell creates nothing: it says the Shell is already running and on which workspace. With no `dir` argument and no `herdr_workspace`, that workspace stands in. A `dir` argument or `herdr_workspace` that differs from it is not applied: the Shell keeps its own, and the report says so; `toolbox herdr stop` first to mount another.
+A second `toolbox herdr` on a running Herdr Core Shell says the Shell is already running and on which workspace. The Shell keeps that workspace: a `dir` argument or `herdr_workspace` that differs from it is not applied, and the report says so; `toolbox herdr stop` first to mount another.
+
+### Image updates
+
+The Shell has no terminal of its own, so nothing tells you about a new runtime image while it runs. `toolbox herdr` is where you find out: when the running Shell is behind, it offers to replace it (a [Detached Shell Refresh](../CONTEXT.md#detached-shell-refresh), [ADR 0026](adr/0026-a-running-herdr-core-shell-is-refreshed-on-offer.md)). Behind means the local image store holds a newer image than the one the Shell was created from (a pull another session made, or a local `toolbox build`), or the registry holds a newer one than the store. The registry is checked through the same probe cache the update banner uses, and asked only when that cache is cold.
+
+Before the question it lists what a replacement would end: agents, language servers, anything else running in the Shell's terminals. Empty terminals, herdr-core's own processes and the proximo watcher are not listed. Answer `y` or `n`; an unanswered countdown answers yes when nothing is listed and no otherwise, so walking away never ends an agent. `ctrl+c` abandons the command.
+
+On `y`, the newer image is pulled first: a pull that fails leaves the running Shell as it was. Then the Shell is replaced on its own workspace, still detached, with its state volume, and the machine is updated so herdr.app reaches it again. On `n` nothing changes.
+
+There is no offer without a tty (a script, a login item), and none from `toolbox herdr shell`, which does not register the machine. `pull: never` and `TOOLBOX_NO_UPDATE_CHECK` skip the registry check only: a store newer than the Shell is still offered.
 
 ## Stop
 
@@ -147,7 +157,7 @@ herdr-core is not a sandbox: whoever reaches its socket controls its terminals. 
 
 ## Recreate
 
-An image update or a [Session Reload](session-reload.md) recreates the container. Running programs end; the spaces come back from the state volume with fresh shells. The `hc` herdr-core installed lives in the container's writable layer and is gone too. When `toolbox herdr` itself created the new container (an image update taken at its start), it updates the machine, which installs `hc` again. A Session Reload (or a refresh taken by `toolbox herdr shell`) recreates the Shell outside `toolbox herdr`: until the next `toolbox herdr`, which sees the binary missing and updates the machine, herdr.app cannot reach it. Run `toolbox herdr` once after such a recreate.
+An image update or a [Session Reload](session-reload.md) recreates the container. Running programs end; the spaces come back from the state volume with fresh shells. The `hc` herdr-core installed lives in the container's writable layer and is gone too. When `toolbox herdr` itself created the new container (an [image update](#image-updates) taken at its offer), it updates the machine, which installs `hc` again. A Session Reload (or a refresh taken by `toolbox herdr shell`) recreates the Shell outside `toolbox herdr`: until the next `toolbox herdr`, which sees the binary missing and updates the machine, herdr.app cannot reach it. Run `toolbox herdr` once after such a recreate.
 
 ## Remove the machine
 

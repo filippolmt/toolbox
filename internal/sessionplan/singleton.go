@@ -89,6 +89,9 @@ type DataVolume struct {
 type singleton struct {
 	container string
 	volume    DataVolume
+	// requested is the workspace the command asked for, when it is not the
+	// one planned (a running Herdr Core Shell keeps its own).
+	requested string
 }
 
 func (n singletonNameSet) with(target, label string) singleton {
@@ -114,10 +117,13 @@ func singletonInputs(in *PlanInput) (singleton, error) {
 		if err != nil {
 			return singleton{}, err
 		}
-		if in.Workspace, err = herdrCoreWorkspace(*in); err != nil {
+		var requested string
+		if in.Workspace, requested, err = herdrCoreWorkspaces(*in); err != nil {
 			return singleton{}, err
 		}
-		return n.with(HerdrCoreStateTarget, "herdr-core state volume"), nil
+		s := n.with(HerdrCoreStateTarget, "herdr-core state volume")
+		s.requested = requested
+		return s, nil
 	}
 	return singleton{}, nil
 }

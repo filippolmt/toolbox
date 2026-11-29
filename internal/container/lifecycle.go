@@ -52,7 +52,7 @@ var execShellFn = execShell
 // whole session rather than splitting its synchronous and background halves.
 type freshnessSession interface {
 	PrepareReload(context.Context) error
-	PrepareStart(context.Context, imagefreshness.StartKind) imagefreshness.Directive
+	PrepareStart(context.Context, imagefreshness.StartKind, imagefreshness.Running) imagefreshness.Directive
 	Ensure(context.Context, sessionplan.Image) error
 	Replaced()
 	Attach(context.Context, string) func()
@@ -81,15 +81,20 @@ var reclaimImages = func(ctx context.Context, cli client.APIClient, in imagerecl
 // an unwritable state mount costs the postponement, not the shell, and a
 // stamp older than the container it names is inert by construction, so
 // nothing has to clear it.
-func prepareFreshness(ctx context.Context, freshness freshnessSession, plan *sessionplan.SessionPlan, op runplan.Op) imagefreshness.Directive {
+func prepareFreshness(ctx context.Context, cli client.APIClient, freshness freshnessSession, plan *sessionplan.SessionPlan,
+	inspect container.InspectResponse, op runplan.Op) imagefreshness.Directive {
 	kind := imagefreshness.StartCreate
-	switch op.Action {
-	case runplan.ActionStart:
+	var running imagefreshness.Running
+	switch {
+	case offersRefresh(plan, op):
+		kind = imagefreshness.StartRefresh
+		running = observeRunning(ctx, cli, plan, inspect, op)
+	case op.Action == runplan.ActionStart:
 		kind = imagefreshness.StartStopped
-	case runplan.ActionConnect:
+	case op.Action == runplan.ActionConnect:
 		kind = imagefreshness.StartRunning
 	}
-	directive := freshness.PrepareStart(ctx, kind)
+	directive := freshness.PrepareStart(ctx, kind, running)
 	if directive == imagefreshness.Postpone && plan.StateDir != "" {
 		if err := reload.TouchDeclined(plan.StateDir, plan.ContainerName); err != nil {
 			ui.Warning("start-up refresh: cannot record the postponement: " + err.Error())
@@ -150,14 +155,20 @@ func replaceForRefresh(ctx context.Context, cli client.APIClient, freshness fres
 		ui.Warning("start-up refresh: cannot re-read " + plan.ContainerName + " before replacing it (" +
 			computeErr.Error() + ") — starting it as it is")
 		return asked, askedOp, nil
-	case fresh.Action == runplan.ActionConnect:
+	case fresh.Action == runplan.ActionConnect && askedOp.Action == runplan.ActionConnect && fresh.ExistingID != askedOp.ExistingID:
+		// A Detached Shell Refresh whose Shell another run replaced while the
+		// question stood: the yes was about a container that is gone.
+		ui.Warning("start-up refresh: " + plan.ContainerName + " was replaced while the question stood — keeping the new one")
+		return res.Container, fresh, nil
+	case fresh.Action == runplan.ActionConnect && askedOp.Action != runplan.ActionConnect:
 		ui.Warning("start-up refresh: another shell started " + plan.ContainerName +
 			" while the question stood — keeping it, and this session joins it")
 		return res.Container, fresh, nil
 	default:
-		// Still stopped — kept, or being reaped — or already gone. What the
+		// Still stopped — kept, or being reaped — or already gone, or the very
+		// running Detached Shell a Detached Shell Refresh asked about. What the
 		// re-read found goes by its own ID, as in removeReaped.
-		if fresh.Action == runplan.ActionStart {
+		if fresh.Action != runplan.ActionCreate {
 			ui.Info("Recreating container " + plan.ContainerName + " on the newer image...")
 		}
 		if id := cmp.Or(fresh.ExistingID, fresh.Reaped); id != "" {
@@ -364,7 +375,7 @@ func Shell(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionP
 	// State the observed branch to Image Freshness. It owns the synchronous
 	// decision and retains any live-probe provenance for the later attachment;
 	// container sees only the directive it must honour.
-	directive := prepareFreshness(ctx, freshness, plan, op)
+	directive := prepareFreshness(ctx, cli, freshness, plan, inspect, op)
 	if directive == imagefreshness.Interrupt {
 		// A ctrl+c at the start-up prompt. The prompt has already re-raised
 		// the signal raw mode swallowed, but the answer is reported rather
@@ -372,6 +383,13 @@ func Shell(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionP
 		// cancelled yet is a matter of scheduling, and a session must not be
 		// built in the window where it has not.
 		return nil, errors.New("interrupted")
+	}
+
+	// A Detached Shell Refresh not taken is the join joinDetached deferred:
+	// no overlay build, nothing started, nothing to attach.
+	if offersRefresh(plan, op) && directive != imagefreshness.Replace {
+		warnReattachMismatch(ctx, cli, plan, inspect, op)
+		return nil, nil
 	}
 
 	// Local overlay: when ~/.toolbox/Dockerfile exists, build a derived
@@ -485,7 +503,9 @@ func joinDetached(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 	if !runplan.IsDetached(inspect) {
 		return false, fmt.Errorf("container %s exists and is not detached: run toolbox stop %s first", plan.ContainerName, plan.ContainerName)
 	}
-	if op.Action != runplan.ActionConnect {
+	if op.Action != runplan.ActionConnect || offersRefresh(plan, op) {
+		// A plan that may offer a Detached Shell Refresh goes on to the image
+		// work, which joins it when the offer is not taken.
 		return false, nil
 	}
 	warnReattachMismatch(ctx, cli, plan, inspect, op)

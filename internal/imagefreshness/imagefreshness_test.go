@@ -56,7 +56,7 @@ func TestPrepareStartDoesNotRepeatAReloadPreparation(t *testing.T) {
 	if err := session.PrepareReload(t.Context()); err != nil {
 		t.Fatalf("PrepareReload() error: %v", err)
 	}
-	if got := session.PrepareStart(t.Context(), imagefreshness.StartCreate); got != imagefreshness.Proceed {
+	if got := session.PrepareStart(t.Context(), imagefreshness.StartCreate, imagefreshness.Running{}); got != imagefreshness.Proceed {
 		t.Fatalf("PrepareStart() = %v, want Proceed", got)
 	}
 	if got := fake.ImagePullCalls(); got != 1 {
@@ -142,7 +142,7 @@ func TestAttachReusesTheStartSync(t *testing.T) {
 			CLIVersion: "dev",
 		})
 
-		if got := session.PrepareStart(t.Context(), imagefreshness.StartCreate); got != imagefreshness.Proceed {
+		if got := session.PrepareStart(t.Context(), imagefreshness.StartCreate, imagefreshness.Running{}); got != imagefreshness.Proceed {
 			t.Fatalf("PrepareStart() = %v, want Proceed", got)
 		}
 		stop := session.Attach(t.Context(), testDigest)

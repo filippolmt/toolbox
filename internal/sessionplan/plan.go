@@ -100,6 +100,15 @@ type SessionPlan struct {
 	// address first, so a port a non-Docker host process holds fails naming
 	// it. Set for the Orca Shell, whose port is fixed.
 	ProbeHostPorts bool
+	// RefreshOnJoin lets the container edge offer a Detached Shell Refresh
+	// when it joins a running Detached Shell under this plan's name: set for
+	// `toolbox herdr` alone, never under HerdrAttach, which registers no
+	// machine. → CONTEXT.md, Detached Shell Refresh.
+	RefreshOnJoin bool
+	// RequestedWorkspace is the workspace the command asked for. It differs
+	// from the planned one only when a running Herdr Core Shell kept its own;
+	// empty for every other session.
+	RequestedWorkspace string
 	// DataVolume is a singleton Shell's data volume (the Orca Shell's data,
 	// the Herdr Core Shell's state), which Binds mounts at its Target; the
 	// container edge creates and initialises it before the create. Zero for
@@ -221,6 +230,10 @@ type PlanInput struct {
 	// HerdrAttach opens a terminal in the Herdr Core Shell (`toolbox herdr
 	// shell`) instead of starting it detached; the rest stays the Shell's.
 	HerdrAttach bool
+	// HerdrRunning is the running Herdr Core Shell's workspace, empty when none
+	// runs. It is the workspace planned, whatever Workspace requests: a join
+	// keeps it, and so does a Detached Shell Refresh's replacement.
+	HerdrRunning string
 }
 
 // containerName resolves the container name from the workspace path and the
@@ -350,26 +363,28 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 	workingDir := reloadWorkingDir(mp.WorkingDir, in.ReloadFrom)
 
 	return &SessionPlan{
-		Image:             Image{Ref: ref, PullPolicy: in.Cfg.Pull},
-		Binds:             binds,
-		Warnings:          mp.Warnings,
-		WorkingDir:        workingDir,
-		ExposedPorts:      exposed,
-		PortBindings:      bindings,
-		Env:               composeEnv(in, workspace, workingDir, uniqContainerPorts, slices.Concat(in.Proximo.Env(), agentHomeEnv(mp.Binds), reloadMarkerEnv(stateDir, name), extraEnv)),
-		ContainerName:     name,
-		Hostname:          name,
-		Cmd:               cmd,
-		SecurityOpt:       NestedSandboxSecurityOpt(in.Cfg),
-		ExtraHosts:        browserBridgeExtraHosts(in.Cfg),
-		OverlayDockerfile: overlayDockerfile,
-		StateDir:          stateDir,
-		ReclaimImages:     in.Cfg.ImageReclaim == nil || *in.Cfg.ImageReclaim,
-		PidMode:           peerPidMode(in.Peer),
-		ReloadFrom:        in.ReloadFrom,
-		Detached:          orcaDetached(in) || (in.HerdrCore && !in.HerdrAttach),
-		ProbeHostPorts:    orca,
-		DataVolume:        single.volume,
+		Image:              Image{Ref: ref, PullPolicy: in.Cfg.Pull},
+		Binds:              binds,
+		Warnings:           mp.Warnings,
+		WorkingDir:         workingDir,
+		ExposedPorts:       exposed,
+		PortBindings:       bindings,
+		Env:                composeEnv(in, workspace, workingDir, uniqContainerPorts, slices.Concat(in.Proximo.Env(), agentHomeEnv(mp.Binds), reloadMarkerEnv(stateDir, name), extraEnv)),
+		ContainerName:      name,
+		Hostname:           name,
+		Cmd:                cmd,
+		SecurityOpt:        NestedSandboxSecurityOpt(in.Cfg),
+		ExtraHosts:         browserBridgeExtraHosts(in.Cfg),
+		OverlayDockerfile:  overlayDockerfile,
+		StateDir:           stateDir,
+		ReclaimImages:      in.Cfg.ImageReclaim == nil || *in.Cfg.ImageReclaim,
+		PidMode:            peerPidMode(in.Peer),
+		ReloadFrom:         in.ReloadFrom,
+		Detached:           orcaDetached(in) || (in.HerdrCore && !in.HerdrAttach),
+		ProbeHostPorts:     orca,
+		DataVolume:         single.volume,
+		RefreshOnJoin:      in.HerdrCore && !in.HerdrAttach,
+		RequestedWorkspace: single.requested,
 	}, nil
 }
 

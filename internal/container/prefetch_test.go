@@ -28,7 +28,10 @@ const (
 
 var (
 	prepareStartOverride func(context.Context, imagefreshness.StartKind) imagefreshness.Directive
-	attachOverride       func(context.Context, imagefreshness.Input, string)
+	// lastRunning is what the latest PrepareStart was told of a running
+	// container (StartRefresh alone).
+	lastRunning    imagefreshness.Running
+	attachOverride func(context.Context, imagefreshness.Input, string)
 )
 
 type testFreshness struct {
@@ -44,11 +47,12 @@ func (f *testFreshness) PrepareReload(ctx context.Context) error {
 	f.reloadPrepared = true
 	return nil
 }
-func (f *testFreshness) PrepareStart(ctx context.Context, kind imagefreshness.StartKind) imagefreshness.Directive {
+func (f *testFreshness) PrepareStart(ctx context.Context, kind imagefreshness.StartKind, running imagefreshness.Running) imagefreshness.Directive {
+	lastRunning = running
 	if prepareStartOverride != nil && !f.reloadPrepared {
 		return prepareStartOverride(ctx, kind)
 	}
-	return f.real.PrepareStart(ctx, kind)
+	return f.real.PrepareStart(ctx, kind, running)
 }
 func (f *testFreshness) Ensure(ctx context.Context, image sessionplan.Image) error {
 	return f.real.Ensure(ctx, image)

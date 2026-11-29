@@ -44,8 +44,10 @@ printed.
 
 The workspace is the absolute dir argument, or the herdr_workspace config key,
 or else the running Herdr Core Shell's. One Herdr Core Shell per host and
---profile. On a running one the command creates nothing and reports its
-workspace. 'toolbox herdr shell' opens a terminal in it. The Herdr TUI
+--profile. On a running one the command reports its workspace, which it keeps,
+and creates nothing unless its image is behind: then it lists what a
+replacement would end and asks (a Detached Shell Refresh; no tty, no offer).
+'toolbox herdr shell' opens a terminal in it. The Herdr TUI
 ('herdr' inside a toolbox shell) is unrelated. See docs/herdr.md.`,
 	Args: usageArgs(cobra.MaximumNArgs(1)),
 	RunE: runHerdr,
@@ -100,19 +102,27 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 	if len(args) == 1 {
 		ws = args[0]
 	}
-	if ws == "" && cfg.HerdrWorkspace == "" {
-		// A running Herdr Core Shell supplies the workspace: it is joined.
-		if env, err := runningHerdrCoreShellOf(profile); err == nil {
-			ws = sessionplan.EnvValue(env, sessionplan.HostWorkspaceEnv)
-		}
+	// A running Herdr Core Shell keeps its workspace, joined or replaced by a
+	// Detached Shell Refresh; sessionplan plans on it and keeps the request
+	// for the mismatch report.
+	var running string
+	if env, err := runningHerdrCoreShellOf(profile); err == nil {
+		running = sessionplan.EnvValue(env, sessionplan.HostWorkspaceEnv)
 	}
 	warnIfNewProfile(hostBestEffort(), profile)
 	return startSession(sessionIntent{
-		Plan: sessionplan.PlanInput{Cfg: cfg, Workspace: ws, Profile: profile, HerdrCore: true},
+		Plan: sessionplan.PlanInput{Cfg: cfg, Workspace: ws, Profile: profile, HerdrCore: true, HerdrRunning: running},
 		Around: func(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan) (func() error, error) {
 			res, err := cli.ContainerInspect(ctx, plan.ContainerName, client.ContainerInspectOptions{})
-			created := err != nil || res.Container.State == nil || !res.Container.State.Running || !runplan.IsDetached(res.Container)
+			joined := err == nil && res.Container.State != nil && res.Container.State.Running && runplan.IsDetached(res.Container)
 			return func() error {
+				// A Shell a Detached Shell Refresh replaced is one this run
+				// created: no join report, and its machine is updated.
+				created := !joined
+				if joined {
+					after, err := cli.ContainerInspect(ctx, plan.ContainerName, client.ContainerInspectOptions{})
+					created = err == nil && after.Container.ID != res.Container.ID
+				}
 				if !created && res.Container.Config != nil {
 					reportHerdrJoin(cmd.OutOrStdout(), plan, res.Container.Config.Env)
 				}
@@ -129,7 +139,7 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 func reportHerdrJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []string) {
 	served := sessionplan.EnvValue(runningEnv, sessionplan.HostWorkspaceEnv)
 	_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s is already running on %s", plan.ContainerName, served)
-	if want := sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv); want != served {
+	if want := plan.RequestedWorkspace; want != "" && want != served {
 		_, _ = fmt.Fprintf(w, "; it keeps %s; to mount %s, toolbox herdr stop first", served, want)
 	}
 	_, _ = fmt.Fprintln(w, ".")
