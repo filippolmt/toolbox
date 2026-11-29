@@ -2,6 +2,7 @@ package sessionplan_test
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -12,9 +13,10 @@ import (
 )
 
 // TestPlanHerdrCoreShell pins what makes a plan the Herdr Core Shell: the
-// fixed name per Profile, herdr-core's state on the Shell's own named volume
-// at herdr-core's state home (its sockets cannot live on a Host Share bind),
-// and the detached create.
+// fixed name per Profile, herdr-core's state on a bind under the Profile's
+// mounts root, its sockets on a per-container runtime dir (a Host Share bind
+// cannot hold one), the retired state volume named for migration, and the
+// detached create.
 func TestPlanHerdrCoreShell(t *testing.T) {
 	planHost, workspace := planWorkspace(t)
 
@@ -23,10 +25,11 @@ func TestPlanHerdrCoreShell(t *testing.T) {
 		profile *mountplan.Profile
 		name    string
 		volume  string
+		state   string
 		machine string
 	}{
-		{"no profile", nil, "toolbox-herdr", "toolbox-herdr-data", "toolbox"},
-		{"profile", &mountplan.Profile{Name: "Work"}, "toolbox-herdr-work", "toolbox-herdr-data-work", "toolbox-work"},
+		{"no profile", nil, "toolbox-herdr", "toolbox-herdr-data", ".toolbox/herdr-core", "toolbox"},
+		{"profile", &mountplan.Profile{Name: "Work"}, "toolbox-herdr-work", "toolbox-herdr-data-work", ".toolbox/profiles/Work/herdr-core", "toolbox-work"},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			plan, err := sessionplan.Plan(sessionplan.PlanInput{Host: planHost, Cfg: testConfig(),
@@ -43,12 +46,24 @@ func TestPlanHerdrCoreShell(t *testing.T) {
 			if !plan.RefreshOnJoin {
 				t.Error("toolbox herdr's plan does not offer a Detached Shell Refresh on join")
 			}
-			if plan.DataVolume.Name != tc.volume || plan.DataVolume.Init != tc.volume+"_init" {
-				t.Errorf("DataVolume.Name, .Init = %q, %q; want %q and its _init", plan.DataVolume.Name, plan.DataVolume.Init, tc.volume)
+			if plan.DataVolume != (sessionplan.DataVolume{}) {
+				t.Errorf("DataVolume = %+v, want none: herdr-core's state is a bind", plan.DataVolume)
 			}
-			wantBind := mountplan.Bind{Source: tc.volume, Target: "/home/toolbox/.local/state/herdr-core", Mode: "rw"}
+			state, err := filepath.EvalSymlinks(planHost.Join(tc.state))
+			if err != nil {
+				t.Fatalf("state dir not created: %v", err)
+			}
+			wantBind := mountplan.Bind{Source: state, Target: "/home/toolbox/.local/state/herdr-core", Mode: "rw"}
 			if !slices.Contains(plan.Binds, wantBind) {
-				t.Errorf("Binds = %v, want the state volume bind %v", plan.Binds, wantBind)
+				t.Errorf("Binds = %v, want the state bind %v", plan.Binds, wantBind)
+			}
+			if plan.RuntimeDir == "" || indexEnv(plan.Env)["XDG_RUNTIME_DIR"] != plan.RuntimeDir {
+				t.Errorf("RuntimeDir = %q, XDG_RUNTIME_DIR = %q; want one runtime dir for herdr-core's sockets",
+					plan.RuntimeDir, indexEnv(plan.Env)["XDG_RUNTIME_DIR"])
+			}
+			wantMigration := sessionplan.VolumeMigration{Volume: tc.volume, Container: tc.volume + "_migrate", Source: state}
+			if plan.Migration != wantMigration {
+				t.Errorf("Migration = %+v, want %+v", plan.Migration, wantMigration)
 			}
 			if got := indexEnv(plan.Env)["TOOLBOX_HOST_WORKSPACE"]; got != workspace {
 				t.Errorf("workspace = %q, want the dir argument %q", got, workspace)
@@ -110,15 +125,18 @@ func TestPlanHerdrCoreKeepsTheRunningShellsWorkspace(t *testing.T) {
 }
 
 // TestPlanOrdinaryShellCarriesNoHerdrCore: an ordinary session has no
-// herdr-core state volume and is not detached.
+// herdr-core state bind, runtime dir or migration, and is not detached.
 func TestPlanOrdinaryShellCarriesNoHerdrCore(t *testing.T) {
 	planHost, workspace := planWorkspace(t)
 	plan, err := sessionplan.Plan(sessionplan.PlanInput{Host: planHost, Cfg: testConfig(), Workspace: workspace})
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
 	}
-	if plan.Detached || plan.DataVolume.Name != "" || plan.DataVolume.Init != "" {
-		t.Errorf("ordinary plan: detached %v, herdr-core volume %q, init %q", plan.Detached, plan.DataVolume.Name, plan.DataVolume.Init)
+	if plan.Detached || plan.DataVolume != (sessionplan.DataVolume{}) || plan.RuntimeDir != "" || plan.Migration != (sessionplan.VolumeMigration{}) {
+		t.Errorf("ordinary plan: detached %v, volume %+v, runtime dir %q, migration %+v", plan.Detached, plan.DataVolume, plan.RuntimeDir, plan.Migration)
+	}
+	if v, ok := indexEnv(plan.Env)["XDG_RUNTIME_DIR"]; ok {
+		t.Errorf("ordinary plan sets XDG_RUNTIME_DIR=%q with no runtime dir behind it", v)
 	}
 	if v, ok := indexEnv(plan.Env)[sessionplan.HerdrMachineEnv]; ok {
 		t.Errorf("ordinary plan sets %s=%q: hc-host would sign sends no reply can reach", sessionplan.HerdrMachineEnv, v)

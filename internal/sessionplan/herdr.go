@@ -12,10 +12,19 @@ import (
 // desktop app, one per host and Profile. → CONTEXT.md, Herdr Core Shell.
 
 // HerdrCoreStateTarget is herdr-core's Unix state home ($XDG_STATE_HOME
-// unset): where the Shell mounts its state volume. Off the Host Share on
-// purpose: herdr-core keeps its sockets there when no runtime directory
-// exists, and a Host Share bind cannot hold one.
+// unset): where the Shell binds its state from the mounts root. Plain files
+// only: the sockets herdr-core would otherwise keep there go to
+// HerdrCoreRuntimeDir, since a Host Share bind cannot hold one.
 const HerdrCoreStateTarget = "/home/toolbox/.local/state/herdr-core"
+
+// HerdrCoreRuntimeDir is the Shell's XDG_RUNTIME_DIR, a private tmpfs:
+// herdr-core puts its sockets there once it exists.
+const HerdrCoreRuntimeDir = "/run/toolbox"
+
+// herdrCoreStateMount is herdr-core's state, under the mounts root like every
+// toolbox-managed dir. herdr-core, not the Herdr TUI, whose state sits under
+// ~/.toolbox/herdr.
+var herdrCoreStateMount = config.Mount{Name: "herdr-core", Source: "~/.toolbox/herdr-core", Target: HerdrCoreStateTarget, CreateIfMissing: true}
 
 // HerdrMachineEnv carries, into the Herdr Core Shell, the machine the host's
 // hc reaches it as: the return address hc-host signs a Host Terminal Relay

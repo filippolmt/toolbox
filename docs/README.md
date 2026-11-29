@@ -69,6 +69,7 @@ sections.** Every `##` of a linked guide needs an entry
 - [Startup hooks](mounts.md#startup-hooks) — [Per-repo startup hooks](mounts.md#per-repo-startup-hooks)
 - [Shell customisation](mounts.md#shell-customisation)
 - [CA certificate trust](mounts.md#ca-certificate-trust)
+- [Docker volumes](mounts.md#docker-volumes)
 - [mounts CLI](mounts.md#mounts-cli)
 
 ## shells.md
@@ -147,6 +148,7 @@ sections.** Every `##` of a linked guide needs an entry
 - [Trust boundary](herdr.md#trust-boundary)
 - [Recreate](herdr.md#recreate)
 - [Remove the machine](herdr.md#remove-the-machine)
+- [Where the state lives](herdr.md#where-the-state-lives)
 
 ## mobile.md
 

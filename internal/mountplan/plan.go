@@ -15,8 +15,10 @@
 package mountplan
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/filippolmt/toolbox/internal/config"
 	"github.com/filippolmt/toolbox/internal/fsx"
@@ -56,6 +58,10 @@ type Result struct {
 	// merge resolves the proximo gate: a session that asked twice paid two
 	// proximo path queries spawn to describe one set of mounts.
 	StateDir string
+	// SessionSources is the resolved host source of each PlanInput.Session
+	// mount, by its Name: what the session asked for, read back without
+	// searching Binds for it.
+	SessionSources map[string]string
 }
 
 // PlanInput is the full set of inputs to Plan. A struct rather than a
@@ -76,6 +82,12 @@ type PlanInput struct {
 	// process — the plan says which home it planned against, and a test names
 	// one rather than rewriting $HOME for the whole binary.
 	Host fsx.Host
+	// Session holds the session's own mounts: under the mounts root like a
+	// default (a profile's root, else mounts_root, else ~/.toolbox), created
+	// and resolved like one, but outside the merge, so no `mounts:` entry can
+	// name, retarget or disable them. One that cannot bind fails the plan:
+	// unlike a default, the session that asked for it has no fallback.
+	Session []config.Mount
 	// Proximo is the resolved Proximo Availability Gate for this invocation:
 	// the decision plus the host CA path it was decided against, derived once
 	// by the caller (proximo.Resolve) and read here rather than re-derived —
@@ -118,6 +130,13 @@ func Plan(in PlanInput) (Result, error) {
 		warnings = append(warnings, "legacy proximo route discovery requires the docker-sock mount; upgrade proximo and run 'toolbox stop' to recreate the container, or re-enable docker-sock")
 	}
 
+	sessionBinds, sessionSources, sessionWarnings, err := resolveSession(in)
+	if err != nil {
+		return Result{}, err
+	}
+	binds = append(binds, sessionBinds...)
+	warnings = append(warnings, sessionWarnings...)
+
 	// The peer socket mount joins the set after resolveAll: its source is a
 	// named volume, so there is no host path to expand, create or stat, and
 	// nothing that could turn it into a soft skip.
@@ -133,7 +152,7 @@ func Plan(in PlanInput) (Result, error) {
 		workingDir = mirror
 	}
 
-	return Result{Binds: binds, Warnings: warnings, WorkingDir: workingDir, StateDir: stateDirIn(in.Host, merged)}, nil
+	return Result{Binds: binds, Warnings: warnings, WorkingDir: workingDir, StateDir: stateDirIn(in.Host, merged), SessionSources: sessionSources}, nil
 }
 
 // Merge returns the post-merge mount list (defaults retargeted by
@@ -153,10 +172,7 @@ func Plan(in PlanInput) (Result, error) {
 func Merge(host fsx.Host, cfg *config.Config, profile *Profile, gate proximo.Gate) ([]config.Mount, error) {
 	// A profile retargets to its own root and wins over a config-level
 	// mounts_root for this invocation; without one, the config value applies.
-	root := cfg.MountsRoot
-	if profile != nil {
-		root = profile.Root()
-	}
+	root := mountsRoot(cfg, profile)
 	shared := profile.EffectiveShare()
 	if err := config.ValidateMountsRoot(root); err != nil {
 		return nil, err
@@ -227,11 +243,16 @@ func OverlayDockerfilePath(host fsx.Host, cfg *config.Config, profile *Profile) 
 	if err := host.Validate(); err != nil {
 		return "", err
 	}
-	root := cfg.MountsRoot
+	return filepath.Clean(host.Expand(mountsRootJoin(mountsRoot(cfg, profile), "Dockerfile"))), nil
+}
+
+// mountsRoot is the root ~/.toolbox sources retarget to for this invocation:
+// a profile's own wins over a config-level mounts_root; "" keeps ~/.toolbox.
+func mountsRoot(cfg *config.Config, profile *Profile) string {
 	if r := profile.Root(); r != "" {
-		root = r
+		return r
 	}
-	return filepath.Clean(host.Expand(mountsRootJoin(root, "Dockerfile"))), nil
+	return cfg.MountsRoot
 }
 
 // StateDirPath returns the resolved host path of the toolbox state mount —
@@ -269,4 +290,27 @@ func stateDirIn(host fsx.Host, merged []config.Mount) string {
 		}
 	}
 	return ""
+}
+
+// resolveSession resolves in.Session under this invocation's mounts root and
+// keys each resolved source by its mount's Name. A name used twice, or a
+// mount that cannot bind, fails: the session has no fallback for either.
+func resolveSession(in PlanInput) (binds []Bind, sources map[string]string, warnings []string, err error) {
+	sources = make(map[string]string, len(in.Session))
+	for _, m := range in.Session {
+		if _, dup := sources[m.Name]; dup {
+			return nil, nil, nil, fmt.Errorf("session mount %q declared twice", m.Name)
+		}
+		sources[m.Name] = ""
+	}
+	binds, warnings = resolveAll(applyMountsRoot(in.Session, mountsRoot(in.Cfg, in.Profile), nil), in.Host.Home)
+	if len(binds) != len(in.Session) {
+		return nil, nil, nil, fmt.Errorf("session mount: %s", strings.Join(warnings, "; "))
+	}
+	// resolveAll keeps input order and, with every mount bound, yields one
+	// bind per mount: index i is in.Session[i].
+	for i, b := range binds {
+		sources[in.Session[i].Name] = b.Source
+	}
+	return binds, sources, warnings, nil
 }

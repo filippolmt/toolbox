@@ -109,11 +109,18 @@ type SessionPlan struct {
 	// from the planned one only when a running Herdr Core Shell kept its own;
 	// empty for every other session.
 	RequestedWorkspace string
-	// DataVolume is a singleton Shell's data volume (the Orca Shell's data,
-	// the Herdr Core Shell's state), which Binds mounts at its Target; the
-	// container edge creates and initialises it before the create. Zero for
-	// every other session.
+	// DataVolume is the Orca Shell's data volume, which Binds mounts at its
+	// Target; the container edge creates and initialises it before the
+	// create. Zero for every other session.
 	DataVolume DataVolume
+	// RuntimeDir is the container path the edge mounts a private tmpfs at,
+	// and XDG_RUNTIME_DIR names: the Herdr Core Shell's, where herdr-core
+	// puts its sockets once one exists. Empty for every other session.
+	RuntimeDir string
+	// Migration names the retired state volume the container edge moves onto
+	// the bind that replaced it, before the create. Zero for every session
+	// but the Herdr Core Shell.
+	Migration VolumeMigration
 	// PidMode is the docker --pid value. Empty for an ordinary session (the
 	// container gets its own PID namespace); `container:<anchor>` when the
 	// session opted into cross-container peer messaging, which is what makes
@@ -223,7 +230,7 @@ type PlanInput struct {
 	// Shell's, so a recreate on the way in restarts the server.
 	OrcaAttach bool
 	// HerdrCore makes this session the Herdr Core Shell (CONTEXT.md): it
-	// fixes the container name, mounts herdr-core's state volume, takes the
+	// fixes the container name, binds herdr-core's state, takes the
 	// workspace from herdr_workspace when Workspace is empty, and creates
 	// detached.
 	HerdrCore bool
@@ -308,6 +315,7 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 		// Handed down, not re-resolved: the mount stage, projection marker and
 		// trust env below read the same gate.
 		Proximo: in.Proximo,
+		Session: single.sessionMounts(),
 	})
 	if err != nil {
 		return nil, err
@@ -325,6 +333,8 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 	// second time, and rebuilding the gate would repeat its host queries.
 	stateDir := mp.StateDir
 	var extraEnv []string
+	var runtimeDir string
+	var migration VolumeMigration
 	binds := mp.Binds
 	if orca {
 		// The host reads the server log through the state mount.
@@ -334,7 +344,9 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 		extraEnv = orcaEnv(in.OrcaVersion)
 	}
 	if in.HerdrCore {
-		extraEnv = append(extraEnv, HerdrMachineEnv+"="+HerdrMachineName(single.container))
+		runtimeDir = HerdrCoreRuntimeDir
+		extraEnv = append(extraEnv, HerdrMachineEnv+"="+HerdrMachineName(single.container), "XDG_RUNTIME_DIR="+runtimeDir)
+		migration = single.herdr.migrationTo(mp.SessionSources[herdrCoreStateMount.Name])
 	}
 	if v := single.volume; v.Name != "" {
 		// A session input appended after the Mount Plan, like the peer socket
@@ -383,6 +395,8 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 		Detached:           orcaDetached(in) || herdrDetached(in),
 		ProbeHostPorts:     orca,
 		DataVolume:         single.volume,
+		RuntimeDir:         runtimeDir,
+		Migration:          migration,
 		RefreshOnJoin:      herdrDetached(in),
 		RequestedWorkspace: single.requested,
 	}, nil

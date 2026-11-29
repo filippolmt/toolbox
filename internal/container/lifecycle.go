@@ -800,11 +800,14 @@ func createAndStart(ctx context.Context, cli client.APIClient, plan *sessionplan
 	pidMode, planBinds := ensurePeerRuntime(ctx, cli, plan)
 
 	// Unlike peer messaging, no degrade: an Orca Shell without a writable data
-	// directory starts no server, a Herdr Core Shell no herdr-core.
+	// directory starts no server.
 	if v := dataVolume(plan); v.name != "" {
 		if err := ensureOwnedVolume(ctx, cli, plan.Image, v); err != nil {
 			return "", err
 		}
+	}
+	if m := plan.Migration; m.Volume != "" {
+		migrateVolume(ctx, cli, plan.Image, m)
 	}
 
 	// One pass, two slices: the daemon wants flattened specs (HostConfig.Binds
@@ -822,9 +825,13 @@ func createAndStart(ctx context.Context, cli client.APIClient, plan *sessionplan
 	// npm keeps npx's lock-protected exec trees under its cache root. Keep the
 	// download cache on the host bind, but put those trees on a stable local
 	// filesystem; an explicit child bind remains the developer's choice.
-	var tmpfs map[string]string
+	owner := "uid=" + strings.Replace(identity.UserSpec, ":", ",gid=", 1)
+	tmpfs := map[string]string{}
 	if slices.Contains(bindTargets, "/home/toolbox/.npm") && !slices.Contains(bindTargets, "/home/toolbox/.npm/_npx") {
-		tmpfs = map[string]string{"/home/toolbox/.npm/_npx": "rw,exec,uid=" + strings.Replace(identity.UserSpec, ":", ",gid=", 1) + ",mode=0700"}
+		tmpfs["/home/toolbox/.npm/_npx"] = "rw,exec," + owner + ",mode=0700"
+	}
+	if plan.RuntimeDir != "" {
+		tmpfs[plan.RuntimeDir] = "rw," + owner + ",mode=0700"
 	}
 
 	var labels map[string]string

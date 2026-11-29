@@ -211,7 +211,7 @@ Start the [Herdr Core Shell](../CONTEXT.md#herdr-core-shell): a detached contain
 | `--share <tools>` | Under `--profile`, as for `toolbox shell`. |
 | `--reregister` | Remove the machine from the host's herdr-core and add it again, reinstalling `hc` in the Shell. |
 
-`toolbox herdr stop [--profile <name>]` removes the Herdr Core Shell; its state volume stays. With none it exits 0 without a word.
+`toolbox herdr stop [--profile <name>]` removes the Herdr Core Shell; its state in `~/.toolbox/herdr-core` stays. With none it exits 0 without a word.
 
 `toolbox herdr shell [--profile <name>] [--share <tools>]` opens a terminal in the running Herdr Core Shell; with none running it points at `toolbox herdr` and creates nothing.
 

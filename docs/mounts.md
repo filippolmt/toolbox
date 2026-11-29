@@ -283,6 +283,18 @@ Details:
 - **Zero-config and idempotent.** An empty folder is a no-op. Re-shelling never duplicates store entries, and a malformed file is skipped best-effort without aborting boot.
 - **Coexists with proximo.** Both proximo's CA and the folder's CAs land in the same system bundle that `NODE_EXTRA_CA_CERTS` / `REQUESTS_CA_BUNDLE` reference.
 
+## Docker volumes
+
+Everything toolbox persists is a directory under `~/.toolbox`, except what has to hold a Unix socket: Docker Desktop's host file sharing cannot `chmod` one, so those directories are Docker volumes, listed by `docker volume ls`. `toolbox stop` and `toolbox stop --all` leave them in place.
+
+| Volume | Created by | Holds | Remove it |
+| --- | --- | --- | --- |
+| `toolbox-cc-socks` | the first shell with [peer messaging](configuration.md#peer_messaging) | live Claude Code inbox sockets, no data | with no peer-messaging shell running; the next one re-creates it |
+| `toolbox-orca-data`, `toolbox-orca-data-<profile>` | `toolbox orca` | Orca's data: pairing identity, paired devices, credentials ([details](orca.md#port-and-log)) | after `toolbox orca stop`; the desktop app must pair again |
+| `toolbox-herdr-data`, `toolbox-herdr-data-<profile>` | an older toolbox only | herdr-core's state before it moved to `~/.toolbox/herdr-core` | gone once the Shell is next created; one it kept is named then ([details](herdr.md#where-the-state-lives)) |
+
+Remove one with `docker volume rm <name>`. A volume a container still mounts is refused, never pulled from under it.
+
 ## mounts CLI
 
 `toolbox mounts` edits the `mounts:` list / `mounts_root:` key without hand-editing YAML, mapping 1:1 onto the merge semantics above — no new schema shapes:

@@ -17,7 +17,7 @@ The decision:
 and registers it with the host's herdr-core.** Like the Orca Shell
 ([ADR 0023](0023-orca-is-a-first-class-toolbox-command.md)), it is a
 session-planning concept: a herdr-core input on `sessionplan.PlanInput` fixes
-the name and the state volume and sets `Detached`
+the name and the state volume (a bind since #1637, see Consequences) and sets `Detached`
 ([ADR 0022](0022-shells-can-outlive-their-terminals.md)).
 
 **Transport: herdr-core's `--via`, with `docker exec -i <container> sh -c`.**
@@ -77,7 +77,14 @@ detached containers piling up.
 - The `--via` line reaches a host command run as an sh line, so it is built
   only from the planned container name.
 - A recreate (image update, Session Reload) loses the installed `hc` and ends
-  running programs; herdr-core's state volume keeps the terminal records, so
-  spaces come back with fresh shells.
+  running programs; herdr-core's state keeps the terminal records, so spaces
+  come back with fresh shells.
+- Amended (#1637): the state first lived on a named volume because of the
+  sockets. The Shell now sets `XDG_RUNTIME_DIR` to a private tmpfs, which
+  herdr-core honours, so its sockets live there and its state binds from
+  `~/.toolbox/herdr-core` like any toolbox-managed dir. The next time the
+  Shell is created, the volume's files are copied onto a bind holding no
+  state (Finder's `.DS_Store` aside) and the volume is removed; otherwise it
+  stays and a warning names it.
 - herdr-core is pre-1.0: its CLI flags may move. The version that matters is
   the host's `hc`, which the install copies.

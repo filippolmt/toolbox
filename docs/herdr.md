@@ -55,7 +55,7 @@ The Shell has no terminal of its own, so nothing tells you about a new runtime i
 
 Before the question it lists what a replacement would end: agents, language servers, anything else running in the Shell's terminals. Empty terminals, herdr-core's own processes and the proximo watcher are not listed. When the process table cannot be read it says so, and the countdown answers no. Answer `y` or `n`; an unanswered countdown answers yes when nothing is listed and no otherwise, so walking away never ends an agent. `ctrl+c` abandons the command.
 
-On `y`, the newer image is pulled first: a pull that fails leaves the running Shell as it was. Then the Shell is replaced on its own workspace, still detached, with its state volume, and the machine is updated so herdr.app reaches it again. On `n` nothing changes.
+On `y`, the newer image is pulled first: a pull that fails leaves the running Shell as it was. Then the Shell is replaced on its own workspace, still detached, with its state, and the machine is updated so herdr.app reaches it again. On `n` nothing changes.
 
 There is no offer without a tty (a script, a login item), and none from `toolbox herdr shell`, which does not register the machine. `pull: never` and `TOOLBOX_NO_UPDATE_CHECK` skip the registry check only: a store newer than the Shell is still offered. `pull: always` pulls at every `toolbox herdr` on a running Shell, before the comparison, as it does at every shell start.
 
@@ -65,11 +65,11 @@ There is no offer without a tty (a script, a login item), and none from `toolbox
 toolbox herdr stop
 ```
 
-removes the Herdr Core Shell. With none running it exits 0 without a word. herdr-core's state (terminal records, saved screens) stays on the volume `toolbox-herdr-data`, so the next start restores the spaces, with shells in place of the programs that were running ([Recreate](#recreate)). The machine stays registered on the host; the next `toolbox herdr` creates a new container and updates the machine, which installs `hc` in it again.
+removes the Herdr Core Shell. With none running it exits 0 without a word. herdr-core's state (terminal records, saved screens) stays in `~/.toolbox/herdr-core` (under `~/.toolbox/profiles/<name>/` with a profile, or your `mounts_root`), so the next start restores the spaces, with shells in place of the programs that were running ([Recreate](#recreate)). The machine stays registered on the host; the next `toolbox herdr` creates a new container and updates the machine, which installs `hc` in it again.
 
 ## Profiles
 
-`--profile work` runs a separate Herdr Core Shell, `toolbox-herdr-work`, with that profile's credentials, its own state volume `toolbox-herdr-data-work`, registered as the machine `toolbox-work`. A profile whose name, once sanitized, looks like a workspace hash (eight hex characters) is refused: `toolbox-herdr-<8hex>` is the container of a directory named `herdr`.
+`--profile work` runs a separate Herdr Core Shell, `toolbox-herdr-work`, with that profile's credentials, its own state in `~/.toolbox/profiles/work/herdr-core`, registered as the machine `toolbox-work`. A profile whose name, once sanitized, looks like a workspace hash (eight hex characters) is refused: `toolbox-herdr-<8hex>` is the container of a directory named `herdr`.
 
 ## Agents on the host
 
@@ -157,7 +157,7 @@ herdr-core is not a sandbox: whoever reaches its socket controls its terminals. 
 
 ## Recreate
 
-An image update or a [Session Reload](session-reload.md) recreates the container. Running programs end; the spaces come back from the state volume with fresh shells. The `hc` herdr-core installed lives in the container's writable layer and is gone too. When `toolbox herdr` itself created the new container (an [image update](#image-updates) taken at its offer), it updates the machine, which installs `hc` again. A Session Reload (or a refresh taken by `toolbox herdr shell`) recreates the Shell outside `toolbox herdr`: until the next `toolbox herdr`, which sees the binary missing and updates the machine, herdr.app cannot reach it. Run `toolbox herdr` once after such a recreate.
+An image update or a [Session Reload](session-reload.md) recreates the container. Running programs end; the spaces come back from the saved state with fresh shells. The `hc` herdr-core installed lives in the container's writable layer and is gone too. When `toolbox herdr` itself created the new container (an [image update](#image-updates) taken at its offer), it updates the machine, which installs `hc` again. A Session Reload (or a refresh taken by `toolbox herdr shell`) recreates the Shell outside `toolbox herdr`: until the next `toolbox herdr`, which sees the binary missing and updates the machine, herdr.app cannot reach it. Run `toolbox herdr` once after such a recreate.
 
 A `toolbox herdr stop` ends the running programs the same way: the next `toolbox herdr` creates a new container. In either case herdr-core treats them as lost. A kept terminal, which is how herdr.app opens terminals, comes back with a shell under its last saved screen, and herdr-core never reruns the program, just as after a reboot of a host running herdr-core natively. An agent that was running comes back as that shell: resume its conversation by hand, picking it from the list (`claude --resume`, `codex resume`), since several terminals can share one directory and `claude --continue` or `codex resume --last` takes that directory's latest conversation. The Herdr TUI's own restore of an agent's conversation does not reach herdr-core's terminals.
 
@@ -166,7 +166,13 @@ A `toolbox herdr stop` ends the running programs the same way: the next `toolbox
 ```sh
 toolbox herdr stop
 hc machine rm toolbox
-docker volume rm toolbox-herdr-data
+rm -rf ~/.toolbox/herdr-core
 ```
 
-`hc machine rm` makes the host's herdr-core forget the machine (`toolbox-<profile>` under a profile). Removing the volume drops the saved spaces; skip it to keep them for a later start.
+`hc machine rm` makes the host's herdr-core forget the machine (`toolbox-<profile>` under a profile). Removing the directory drops the saved spaces; skip it to keep them for a later start.
+
+## Where the state lives
+
+herdr-core's state is plain files in `~/.toolbox/herdr-core`, bound into the Shell at `~/.local/state/herdr-core`. Its sockets cannot live there, since Docker Desktop's host file sharing cannot hold a socket: the Shell sets `XDG_RUNTIME_DIR` to a private tmpfs, where herdr-core puts them, and they go with the container.
+
+Earlier toolbox versions kept the state on a Docker volume, `toolbox-herdr-data` (`toolbox-herdr-data-<profile>` per profile). The first time toolbox creates the Shell after the upgrade (a `toolbox herdr` after `toolbox herdr stop`, or an image update taken at its offer), it copies the volume into the directory and removes it. A Shell already running keeps the volume until then. When the directory already holds state, or the copy fails, the volume stays and `toolbox herdr` names it: remove it with `docker volume rm` once you no longer need it.

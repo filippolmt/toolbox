@@ -18,8 +18,8 @@ append workspace bind → append host-path mirror (when safe)`. Owned by
 `mountplan.Plan(PlanInput{Cfg, Workspace, Profile, …})`; pure merge
 inspection (no filesystem side-effects) is exposed as `mountplan.Merge(cfg)`.
 Session-shaped extras enter as `PlanInput` fields, never as a bind appended
-to a finished plan — each joins the merged list and goes through
-`resolveAll` with everything else. Mount provenance is
+to a finished plan — each goes through `resolveAll` like everything else,
+and a [Session Mount](#session-mount) does so outside the merged list. Mount provenance is
 part of the same seam: `mountplan.Classify(cfg) []ClassifiedMount` tags each
 merged entry with its `Origin` (default / patched / user / disabled,
 re-including defaults the merge dropped), and `mountplan.Names(cfg)` returns
@@ -36,6 +36,25 @@ spread across `internal/config` (defaults + merge + root retarget),
 (workspace + DooD-mirror append). Reading any one stage missed the
 others; tests stubbed each in isolation and bugs hid in the handoffs.
 The "Mount Plan" name turns one fragmented walk into one deep module.
+
+### Session Mount
+
+A directory a session itself asks the [Mount Plan](#mount-plan) for, beyond
+the defaults: rooted like a default (a Profile's root, else `mounts_root`,
+else `~/.toolbox`) and created when missing, but out of the user's reach,
+since no `mounts:` entry can name, retarget or disable it.
+_Avoid_: "default" for it; a default is what `mounts:` patches.
+
+Concretely: `mountplan.PlanInput.Session`, resolved after the merge;
+`mountplan.Result.SessionSources` hands back each one's host path. One that
+cannot bind fails the plan rather than becoming a soft skip. The
+[Herdr Core Shell](#herdr-core-shell)'s state is the one today.
+
+Why the term exists: a default row would land in every shell and bow to
+`mounts:`, while a Docker volume escapes `~/.toolbox` and every cleanup the
+developer already knows. A Shell that owns its state needs neither: a
+directory beside the defaults that only that Shell mounts, and that it can
+rely on being there.
 
 ### Tool Cache
 
@@ -2260,35 +2279,39 @@ Concretely: `sessionplan.PlanInput.HerdrCore` set is what makes a plan the
 Herdr Core Shell, and `sessionplan.Plan` derives the fixed name
 `toolbox-herdr` or `toolbox-herdr-<profile>`
 (`sessionplan.HerdrCoreContainerName`, a hash-shaped profile suffix refused),
-herdr-core's state on the Shell's own named volume
-(`SessionPlan.DataVolume`: `toolbox-herdr-data` or
-`toolbox-herdr-data-<profile>`, mounted at `sessionplan.HerdrCoreStateTarget`,
-created and initialised like the Orca data volume, surviving
-`toolbox herdr stop`), the workspace from the `dir` argument, else
-`herdr_workspace` (the Orca Shell's check), with a running Shell's own
-(`PlanInput.HerdrRunning`) planned in their place and the request kept in
-`SessionPlan.RequestedWorkspace`, and `Detached` and `RefreshOnJoin` unless
-`PlanInput.HerdrAttach` asks for a terminal (`toolbox herdr shell`). A
-`toolbox herdr` on a running Shell joins it: its workspace reported, a
-different one requested reported as a mismatch, and no create unless a
-[Detached Shell Refresh](#detached-shell-refresh) is accepted. After the create, `toolbox herdr` registers the Shell with the
-host's herdr-core through the `herdrcore.Host` seam (adapter
-`herdrcore.CLI`) as the machine `toolbox` or `toolbox-<profile>`
-(`sessionplan.HerdrMachineName`), reached with `docker exec -i <container> sh -c`
-(`herdrcore.Via`, built from the planned container name only) and
-`--install`, so herdr-core copies the host's own `hc` into the container's
-writable layer. A machine herdr-core already knows on the Shell's `--via`
-line is left alone on a running Shell that still holds herdr-core's binary
-(`herdrcore.Installed`), and updated (`hc machine update`, which reinstalls
-`hc`) on a container this run created or one a Session Reload recreated;
-`--reregister` removes and adds it. A machine of that name on another
-connection may be the developer's own: it is refused, untouched, unless
-`--reregister`. A Shell this run created that herdr-core cannot register, or
-whose machine is refused, is removed; without `hc` on the host the Shell stays
-and the `hc machine add` command is printed. No init script and no env gate:
-nothing runs herdr-core in the container until the host connects. Decision
-and alternatives:
-[ADR 0024](docs/adr/0024-herdr-core-runs-in-a-detached-shell-reached-by-docker-exec.md).
+herdr-core's state on a bind from `<mounts root>/herdr-core` at
+`sessionplan.HerdrCoreStateTarget` (a `mountplan.PlanInput.Session` mount: the
+Profile's root like any default, but beyond any `mounts:` entry), surviving
+`toolbox herdr stop`, its sockets on a private tmpfs at
+`sessionplan.HerdrCoreRuntimeDir`, named by `XDG_RUNTIME_DIR`
+(`SessionPlan.RuntimeDir`), the retired state volume `toolbox-herdr-data` or
+`toolbox-herdr-data-<profile>` named for migration (`SessionPlan.Migration`:
+copied onto a bind holding no state (Finder's `.DS_Store` aside), sockets left
+behind, and removed only once the copy succeeded), the workspace from the
+`dir` argument, else `herdr_workspace` (the Orca Shell's check), with a
+running Shell's own (`PlanInput.HerdrRunning`) planned in their place and the
+request kept in `SessionPlan.RequestedWorkspace`, and `Detached` and
+`RefreshOnJoin` unless `PlanInput.HerdrAttach` asks for a terminal (`toolbox
+herdr shell`). A `toolbox herdr` on a running Shell joins it: its workspace
+reported, a different one requested reported as a mismatch, and no create
+unless a [Detached Shell Refresh](#detached-shell-refresh) is accepted. After
+the create, `toolbox herdr` registers the Shell with the host's herdr-core
+through the `herdrcore.Host` seam (adapter `herdrcore.CLI`) as the machine
+`toolbox` or `toolbox-<profile>` (`sessionplan.HerdrMachineName`), reached
+with `docker exec -i <container> sh -c` (`herdrcore.Via`, built from the
+planned container name only) and `--install`, so herdr-core copies the host's
+own `hc` into the container's writable layer. A machine herdr-core already
+knows on the Shell's `--via` line is left alone on a running Shell that still
+holds herdr-core's binary (`herdrcore.Installed`), and updated (`hc machine
+update`, which reinstalls `hc`) on a container this run created or one a
+Session Reload recreated; `--reregister` removes and adds it. A machine of
+that name on another connection may be the developer's own: it is refused,
+untouched, unless `--reregister`. A Shell this run created that herdr-core
+cannot register, or whose machine is refused, is removed; without `hc` on the
+host the Shell stays and the `hc machine add` command is printed. No init
+script and no env gate: nothing runs herdr-core in the container until the
+host connects. Decision and alternatives: [ADR
+0024](docs/adr/0024-herdr-core-runs-in-a-detached-shell-reached-by-docker-exec.md).
 
 Why the term exists: herdr.app talks only to herdr-core, never to the TUI,
 so running its agents in a container needs a container that hosts
@@ -2296,9 +2319,14 @@ herdr-core, under a name the host's machine registration can point at. A
 fixed per-Profile singleton is that name; per-workspace Shells would mean one
 machine per repository.
 
-Why the state is a volume: herdr-core keeps its sockets in its state
-directory when the container has no runtime directory, and a
-[Host Share](#host-share) bind refuses to `chmod` a socket.
+Why the state is a bind with a runtime dir beside it: herdr-core keeps its
+sockets in its state directory when the container has no runtime directory,
+and a [Host Share](#host-share) bind refuses to `chmod` a socket. It honours
+`XDG_RUNTIME_DIR`, so a tmpfs there takes the sockets and leaves the state
+directory plain files, which a bind holds: one more dir under `~/.toolbox`
+instead of a Docker volume nothing listed or cleaned up. The state used to
+live on a volume for exactly that reason; the Orca Shell's still does,
+because Orca offers no way to move its sockets.
 
 ### Detached Shell Refresh
 
