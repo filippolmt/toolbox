@@ -125,7 +125,7 @@ func TestPlanHerdrCoreKeepsTheRunningShellsWorkspace(t *testing.T) {
 }
 
 // TestPlanOrdinaryShellCarriesNoHerdrCore: an ordinary session has no
-// herdr-core state volume and is not detached.
+// herdr-core state bind, runtime dir or migration, and is not detached.
 func TestPlanOrdinaryShellCarriesNoHerdrCore(t *testing.T) {
 	planHost, workspace := planWorkspace(t)
 	plan, err := sessionplan.Plan(sessionplan.PlanInput{Host: planHost, Cfg: testConfig(), Workspace: workspace})

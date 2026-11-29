@@ -142,9 +142,8 @@ func singletonInputs(in *PlanInput) (singleton, error) {
 		return singleton{
 			container: n.container,
 			herdr: herdrCoreState{
-				mount:      herdrCoreStateMount,
-				runtimeDir: HerdrCoreRuntimeDir,
-				migration:  VolumeMigration{Volume: n.volume, Container: n.migrate},
+				mount:     herdrCoreStateMount,
+				migration: VolumeMigration{Volume: n.volume, Container: n.migrate},
 			},
 			requested: requested,
 		}, nil
@@ -153,12 +152,11 @@ func singletonInputs(in *PlanInput) (singleton, error) {
 }
 
 // herdrCoreState is where a Herdr Core Shell keeps herdr-core's state: the
-// bind (a mountplan session mount), the runtime dir its sockets go to, and
-// the retired volume to migrate onto the bind. Zero for every other session.
+// bind (a mountplan session mount) and the retired volume to migrate onto it.
+// Zero for every other session.
 type herdrCoreState struct {
-	mount      config.Mount
-	runtimeDir string
-	migration  VolumeMigration
+	mount     config.Mount
+	migration VolumeMigration
 }
 
 // sessionMounts is what the Shell asks the Mount Plan for beyond the defaults.

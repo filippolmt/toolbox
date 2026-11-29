@@ -59,9 +59,9 @@ type Result struct {
 	// proximo path queries spawn to describe one set of mounts.
 	StateDir string
 	// SessionSources is the resolved host source of each PlanInput.Session
-	// mount, in order: what the session asked for, read back without
+	// mount, by its Name: what the session asked for, read back without
 	// searching Binds for it.
-	SessionSources []string
+	SessionSources map[string]string
 }
 
 // PlanInput is the full set of inputs to Plan. A struct rather than a
@@ -135,9 +135,9 @@ func Plan(in PlanInput) (Result, error) {
 		return Result{}, fmt.Errorf("session mount: %s", strings.Join(sessionWarnings, "; "))
 	}
 	binds = append(binds, sessionBinds...)
-	sessionSources := make([]string, len(sessionBinds))
+	sessionSources := make(map[string]string, len(sessionBinds))
 	for i, b := range sessionBinds {
-		sessionSources[i] = b.Source
+		sessionSources[in.Session[i].Name] = b.Source
 	}
 	warnings = append(warnings, sessionWarnings...)
 

@@ -333,6 +333,7 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 	// second time, and rebuilding the gate would repeat its host queries.
 	stateDir := mp.StateDir
 	var extraEnv []string
+	var runtimeDir string
 	binds := mp.Binds
 	if orca {
 		// The host reads the server log through the state mount.
@@ -342,8 +343,9 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 		extraEnv = orcaEnv(in.OrcaVersion)
 	}
 	if in.HerdrCore {
-		extraEnv = append(extraEnv, HerdrMachineEnv+"="+HerdrMachineName(single.container), "XDG_RUNTIME_DIR="+single.herdr.runtimeDir)
-		single.herdr.migration.Source = mp.SessionSources[0]
+		runtimeDir = HerdrCoreRuntimeDir
+		extraEnv = append(extraEnv, HerdrMachineEnv+"="+HerdrMachineName(single.container), "XDG_RUNTIME_DIR="+runtimeDir)
+		single.herdr.migration.Source = mp.SessionSources[herdrCoreStateMount.Name]
 	}
 	if v := single.volume; v.Name != "" {
 		// A session input appended after the Mount Plan, like the peer socket
@@ -392,7 +394,7 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 		Detached:           orcaDetached(in) || herdrDetached(in),
 		ProbeHostPorts:     orca,
 		DataVolume:         single.volume,
-		RuntimeDir:         single.herdr.runtimeDir,
+		RuntimeDir:         runtimeDir,
 		Migration:          single.herdr.migration,
 		RefreshOnJoin:      herdrDetached(in),
 		RequestedWorkspace: single.requested,
