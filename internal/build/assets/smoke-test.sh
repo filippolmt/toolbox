@@ -765,9 +765,10 @@ check_optional  "worktrunk shell integration" wt zsh -c '"'"'eval "$(wt config s
 # wt refuses every git-backed command below its own git floor, which neither
 # check above reaches; a real `wt list` fails when the git of the base image is too old.
 check_optional  "worktrunk git floor" wt bash -c '"'"'d=$(mktemp -d) && trap "rm -rf \"$d\"" EXIT && cd "$d" && git init -q && git -c user.name=smoke -c user.email=smoke@localhost commit -q --allow-empty -m init && wt list'"'"'
-# The post-merge cleanup: `wt step prune` must take a squash-merged branch and
-# keep an unmerged one, or merged branches pile up with nothing else to clear them.
-check_optional  "worktrunk prunes squash merges" wt bash -c '"'"'d=$(mktemp -d) && trap "rm -rf \"$d\"" EXIT && cd "$d" && g() { git -c user.name=smoke -c user.email=smoke@localhost "$@"; } && git init -q -b main && g commit -q --allow-empty -m init && g switch -q -c done && echo a >a && g add a && g commit -q -m a && g switch -q -c open main && echo b >b && g add b && g commit -q -m b && g switch -q main && g merge -q --squash done >/dev/null && g commit -q -m squash && out=$(wt step prune --dry-run --min-age=0s --format=json) && printf "%s" "$out" | grep -q "\"branch\": \"done\"" && ! printf "%s" "$out" | grep -q "\"branch\": \"open\"" && echo "done pruned, open kept"'"'"'
+# The post-merge cleanup: `wt step prune` must take a squash-merged branch, with
+# the default branch moved on after the squash so the tree no longer matches,
+# and keep an unmerged one, or merged branches pile up with nothing to clear them.
+check_optional  "worktrunk prunes squash merges" wt bash -c '"'"'d=$(mktemp -d) && trap "rm -rf \"$d\"" EXIT && cd "$d" && g() { git -c user.name=smoke -c user.email=smoke@localhost "$@"; } && git init -q -b main && g commit -q --allow-empty -m init && g switch -q -c done && echo a >a && g add a && g commit -q -m a && g switch -q -c open main && echo b >b && g add b && g commit -q -m b && g switch -q main && g merge -q --squash done >/dev/null && g commit -q -m squash && echo c >c && g add c && g commit -q -m later && out=$(wt step prune --dry-run --min-age=0s --format=json) && printf "%s" "$out" | grep -q "\"branch\": *\"done\"" && ! printf "%s" "$out" | grep -q "\"branch\": *\"open\"" && echo "done pruned, open kept"'"'"'
 # Global skills baked from the release of each tool; init.d syncs them into every
 # agent. The build already fails on an empty one (`test -s`); this catches a
 # COPY that dropped the tree.
