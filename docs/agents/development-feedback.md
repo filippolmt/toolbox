@@ -130,19 +130,13 @@ the development targets or their scripts. A renamed target or script also
 renames its citations: `TestCitedMakeTargetsAndScriptsExist` (`internal/devrules`)
 fails on any `make <target>` or `.github/scripts/` path the docs still cite.
 
-One smoke check, when the tool it calls is in this container too (`wt`, `git`,
-`gh`), runs without an image build: the checks sit inside one single-quoted
-`docker run … bash -c '…'` body, so lift the helpers and the check line into a
-body of their own, which keeps the `'"'"'` quoting working.
-
-```sh
-{ echo "bash -c '"
-  sed -n '/^check_required() {/,/^}/p; /^check_optional() {/,/^}/p' internal/build/assets/smoke-test.sh
-  grep -F '"<check name>"' internal/build/assets/smoke-test.sh
-  echo "'"; } > dist/.scratch/smoke-one.sh && bash dist/.scratch/smoke-one.sh
-```
-
-`make test` stays the gate: this runs against the container's tools, not the image's.
+`make smoke-one CHECK="<check name>"` runs one smoke check against this
+container's tools, with no image build: the checks sit inside one single-quoted
+`docker run … bash -c '…'` body, and `.github/scripts/smoke-one.sh` lifts the
+`check_*` helpers and that one line into a body of their own. It reaches a
+one-line check whose tool is here too (`wt`, `git`, `gh`); a check built on a
+helper defined inside its body, or on files only the image carries, still needs
+`make test`, which stays the gate.
 
 ## Host facts
 
