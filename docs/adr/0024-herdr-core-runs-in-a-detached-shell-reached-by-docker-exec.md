@@ -77,7 +77,12 @@ detached containers piling up.
 - The `--via` line reaches a host command run as an sh line, so it is built
   only from the planned container name.
 - A recreate (image update, Session Reload) loses the installed `hc` and ends
-  running programs; herdr-core's state volume keeps the terminal records, so
-  spaces come back with fresh shells.
+  running programs; herdr-core's state keeps the terminal records, so spaces
+  come back with fresh shells.
+- Amended (#1637): the state first lived on a named volume because of the
+  sockets. The Shell now sets `XDG_RUNTIME_DIR` to a private tmpfs, which
+  herdr-core honours, so its sockets live there and its state binds from
+  `~/.toolbox/herdr-core` like any toolbox-managed dir; the first start after
+  the change moves the volume's files onto the bind and removes it.
 - herdr-core is pre-1.0: its CLI flags may move. The version that matters is
   the host's `hc`, which the install copies.

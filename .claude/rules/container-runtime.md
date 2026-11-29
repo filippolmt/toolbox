@@ -154,14 +154,19 @@ them.
 - **The Herdr Core Shell is planned, not assembled:** `toolbox herdr` reaches
   the container through `startSession`; `PlanInput.HerdrCore` is the only
   switch (`HerdrAttach` only drops `Detached` for `toolbox herdr shell`), and
-  `sessionplan.Plan` derives the name, the per-Profile state volume bind at
-  `sessionplan.HerdrCoreStateTarget` (never the Host Share: herdr-core's
-  sockets live there), the workspace (`dir`, else `herdr_workspace`; a
+  `sessionplan.Plan` derives the name, the per-Profile state bind from
+  `<mounts root>/herdr-core` at `sessionplan.HerdrCoreStateTarget`, its
+  sockets on a tmpfs at `XDG_RUNTIME_DIR` (`SessionPlan.RuntimeDir`: a Host
+  Share bind cannot hold one), the retired state volume to migrate
+  (`SessionPlan.Migration`), the workspace (`dir`, else `herdr_workspace`; a
   running Shell's own, which `cmd` hands in as `HerdrRunning`, is planned
   instead, the request kept for the report), `Detached` and `RefreshOnJoin`.
   A run on a running Shell joins it and reports a workspace mismatch, and
   creates only on an accepted Detached Shell Refresh (below). The container
-  edge initialises the volume like the Orca data volume. The host's herdr-core is
+  edge mounts the tmpfs and moves a retired `toolbox-herdr-data*` volume onto
+  an empty bind, removing it only after the copy succeeded
+  (`TestShellHerdrCoreShellMigratesItsRetiredVolume`,
+  `TestMigrateVolumeMovesFilesAndLeavesSocketsBehind`). The host's herdr-core is
   reached only through the `herdrcore.Host` seam, and the `--via` line only
   from `herdrcore.Via` on the planned container name: hc runs it as an sh
   line. A known machine on the Shell's `--via` line is left alone on a
@@ -175,7 +180,7 @@ them.
   by `TestPlanHerdrCoreShell`, `TestPlanOrdinaryShellCarriesNoHerdrCore`,
   `TestPlanHerdrCoreRefusesHashShapedProfile`,
   `TestPlanHerdrCoreWorkspace`, `TestPlanHerdrCoreWorkspaceRefusals`,
-  `TestShellHerdrCoreShellInitialisesItsStateVolumeBeforeCreate`,
+  `TestShellHerdrCoreShellMountsAPrivateRuntimeDir`,
   `TestViaIsBuiltFromTheContainerName`, `TestCLIReportsAMissingHCDistinctly`,
   `TestHerdrStartsTheHerdrCoreShellAndAddsItsMachine`,
   `TestHerdrRemovesANewShellWhoseMachineAddFailed`,

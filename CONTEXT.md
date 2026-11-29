@@ -2260,11 +2260,15 @@ Concretely: `sessionplan.PlanInput.HerdrCore` set is what makes a plan the
 Herdr Core Shell, and `sessionplan.Plan` derives the fixed name
 `toolbox-herdr` or `toolbox-herdr-<profile>`
 (`sessionplan.HerdrCoreContainerName`, a hash-shaped profile suffix refused),
-herdr-core's state on the Shell's own named volume
-(`SessionPlan.DataVolume`: `toolbox-herdr-data` or
-`toolbox-herdr-data-<profile>`, mounted at `sessionplan.HerdrCoreStateTarget`,
-created and initialised like the Orca data volume, surviving
-`toolbox herdr stop`), the workspace from the `dir` argument, else
+herdr-core's state on a bind from `<mounts root>/herdr-core` at
+`sessionplan.HerdrCoreStateTarget` (a `mountplan.PlanInput.Session` mount: the
+Profile's root like any default, but beyond any `mounts:` entry), surviving
+`toolbox herdr stop`, its sockets on a private tmpfs at
+`sessionplan.HerdrCoreRuntimeDir`, named by `XDG_RUNTIME_DIR`
+(`SessionPlan.RuntimeDir`), the retired state volume `toolbox-herdr-data` or
+`toolbox-herdr-data-<profile>` named for migration (`SessionPlan.Migration`:
+copied onto an empty bind, sockets left behind, and removed only once the
+copy succeeded), the workspace from the `dir` argument, else
 `herdr_workspace` (the Orca Shell's check), with a running Shell's own
 (`PlanInput.HerdrRunning`) planned in their place and the request kept in
 `SessionPlan.RequestedWorkspace`, and `Detached` and `RefreshOnJoin` unless
@@ -2296,9 +2300,14 @@ herdr-core, under a name the host's machine registration can point at. A
 fixed per-Profile singleton is that name; per-workspace Shells would mean one
 machine per repository.
 
-Why the state is a volume: herdr-core keeps its sockets in its state
-directory when the container has no runtime directory, and a
-[Host Share](#host-share) bind refuses to `chmod` a socket.
+Why the state is a bind with a runtime dir beside it: herdr-core keeps its
+sockets in its state directory when the container has no runtime directory,
+and a [Host Share](#host-share) bind refuses to `chmod` a socket. It honours
+`XDG_RUNTIME_DIR`, so a tmpfs there takes the sockets and leaves the state
+directory plain files, which a bind holds: one more dir under `~/.toolbox`
+instead of a Docker volume nothing listed or cleaned up. The state used to
+live on a volume for exactly that reason; the Orca Shell's still does,
+because Orca offers no way to move its sockets.
 
 ### Detached Shell Refresh
 
