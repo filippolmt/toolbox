@@ -334,6 +334,7 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 	stateDir := mp.StateDir
 	var extraEnv []string
 	var runtimeDir string
+	var migration VolumeMigration
 	binds := mp.Binds
 	if orca {
 		// The host reads the server log through the state mount.
@@ -345,7 +346,7 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 	if in.HerdrCore {
 		runtimeDir = HerdrCoreRuntimeDir
 		extraEnv = append(extraEnv, HerdrMachineEnv+"="+HerdrMachineName(single.container), "XDG_RUNTIME_DIR="+runtimeDir)
-		single.herdr.migration.Source = mp.SessionSources[herdrCoreStateMount.Name]
+		migration = single.herdr.migrationTo(mp.SessionSources[herdrCoreStateMount.Name])
 	}
 	if v := single.volume; v.Name != "" {
 		// A session input appended after the Mount Plan, like the peer socket
@@ -395,7 +396,7 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 		ProbeHostPorts:     orca,
 		DataVolume:         single.volume,
 		RuntimeDir:         runtimeDir,
-		Migration:          single.herdr.migration,
+		Migration:          migration,
 		RefreshOnJoin:      herdrDetached(in),
 		RequestedWorkspace: single.requested,
 	}, nil

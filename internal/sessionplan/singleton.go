@@ -91,9 +91,10 @@ type DataVolume struct {
 // copies onto the bind that replaced it, removing the volume only once the
 // copy succeeded.
 type VolumeMigration struct {
-	// Volume is the retired volume, Container the one-shot copier (see
-	// singletonNameSet).
-	Volume, Container string
+	// Volume is the retired volume.
+	Volume string
+	// Container is the one-shot copier (see singletonNameSet).
+	Container string
 	// Source is the replacing bind's host path.
 	Source string
 }
@@ -141,10 +142,7 @@ func singletonInputs(in *PlanInput) (singleton, error) {
 		}
 		return singleton{
 			container: n.container,
-			herdr: herdrCoreState{
-				mount:     herdrCoreStateMount,
-				migration: VolumeMigration{Volume: n.volume, Container: n.migrate},
-			},
+			herdr:     herdrCoreState{mount: herdrCoreStateMount, retired: n.volume, copier: n.migrate},
 			requested: requested,
 		}, nil
 	}
@@ -152,11 +150,17 @@ func singletonInputs(in *PlanInput) (singleton, error) {
 }
 
 // herdrCoreState is where a Herdr Core Shell keeps herdr-core's state: the
-// bind (a mountplan session mount) and the retired volume to migrate onto it.
-// Zero for every other session.
+// bind (a mountplan session mount), and the names of the retired volume and
+// the copier that moves it onto that bind. Zero for every other session.
 type herdrCoreState struct {
-	mount     config.Mount
-	migration VolumeMigration
+	mount           config.Mount
+	retired, copier string
+}
+
+// migrationTo is the move of the retired volume onto source, the bind's
+// resolved host path.
+func (h herdrCoreState) migrationTo(source string) VolumeMigration {
+	return VolumeMigration{Volume: h.retired, Container: h.copier, Source: source}
 }
 
 // sessionMounts is what the Shell asks the Mount Plan for beyond the defaults.
