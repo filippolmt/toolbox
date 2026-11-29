@@ -27,7 +27,8 @@ const (
 		"Run `git add <path>` for the files of this commit, then `git commit` without -a."
 	containerLocalMount = "Blocked: bind mount source %s is container-local. The Docker daemon is the host's " +
 		"and resolves the source on the host, so the mount would come up empty with no error. Put the files " +
-		"under the workspace and mount $TOOLBOX_HOST_WORKSPACE followed by their path below it."
+		"under the workspace and mount their host path: a path under $TOOLBOX_HOST_WORKSPACE as it is, a path " +
+		"under /workspace with that prefix swapped for $TOOLBOX_HOST_WORKSPACE."
 	implicitStash = "Blocked: a git stash without a pathspec, or of the whole tree, sweeps up every change in it, including work " +
 		"that is not yours. Name what to stash: `git stash push -- <path>`."
 	implicitStashApply = "Blocked: git stash pop/apply without a reference takes stash@{0}, which can be another " +
