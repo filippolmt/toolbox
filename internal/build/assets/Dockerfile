@@ -90,7 +90,7 @@ ARG EZA_VERSION=0.23.5
 # amd64 stays MUSL.
 # OMZ + plugins pinned by full 40-char SHA (abbreviated breaks `git fetch
 # --depth=1`). Renovate keeps each at upstream HEAD.
-ARG OMZ_COMMIT=e0fb74a8e229d63ad74f27f15dec8d93f2b64fee
+ARG OMZ_COMMIT=f8277e5043302a15094bedffcaca48e497fbcbac
 ARG ZSH_AUTOSUGGESTIONS_COMMIT=85919cd1ffa7d2d5412f6d3fe437ebdbeeec4fc5
 ARG ZSH_SYNTAX_HIGHLIGHTING_COMMIT=e6683f20e5c38d3e5447f45845d04ddda75d0f23
 ARG ZSH_COMPLETIONS_COMMIT=989b23277ab33e8d5e82df6aed936e846db9d8b8
