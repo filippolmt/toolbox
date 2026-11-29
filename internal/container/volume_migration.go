@@ -52,8 +52,11 @@ func migrateVolume(ctx context.Context, cli client.APIClient, base sessionplan.I
 	if err != nil {
 		// The bind was empty above: clearing it again keeps herdr-core off a
 		// partial copy. It starts on empty state; the volume keeps the earlier one.
-		clearDir(m.Source)
-		ui.Warning("copying " + m.Volume + ": " + err.Error() + ": the Shell starts on empty state and the volume is kept; copy its files into " + m.Source + " by hand with the Shell stopped, or remove it with `docker volume rm " + m.Volume + "`")
+		state := "the Shell starts on empty state"
+		if clearErr := clearDir(m.Source); clearErr != nil {
+			state = "a partial copy may remain in " + m.Source + " (" + clearErr.Error() + ")"
+		}
+		ui.Warning("copying " + m.Volume + ": " + err.Error() + ": " + state + " and the volume is kept; copy its files into " + m.Source + " by hand with the Shell stopped, or remove it with `docker volume rm " + m.Volume + "`")
 		return
 	}
 	if _, err := cli.VolumeRemove(ctx, m.Volume, client.VolumeRemoveOptions{}); err != nil {
@@ -62,9 +65,15 @@ func migrateVolume(ctx context.Context, cli client.APIClient, base sessionplan.I
 }
 
 // clearDir removes what dir holds, keeping dir itself (it is a bind source).
-func clearDir(dir string) {
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		_ = os.RemoveAll(filepath.Join(dir, e.Name()))
+func clearDir(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
 	}
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
 }
