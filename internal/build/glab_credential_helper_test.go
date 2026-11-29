@@ -28,7 +28,7 @@ func TestGlabCredentialHelperProbesPerHost(t *testing.T) {
 		`_glab_authed="${_glab_authed}${_glab_host} "`,
 		`_glab_broken="${_glab_broken}${_glab_host} "`,
 		// Registration is driven by the authenticated list alone, ungated: an
-		// empty list just skips the loop.
+		// empty list registers nothing and drops glab's leftover helpers.
 		`read -ra _glab_owned <<<"${_glab_authed}"`,
 		`toolbox_own_credential_hosts "$(command -v glab)" "${_glab_owned[@]}"`,
 		// A parse failure keeps its own diagnostic — "yq or glab config

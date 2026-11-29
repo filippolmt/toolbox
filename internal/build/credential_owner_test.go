@@ -150,7 +150,8 @@ func TestCredentialShimStandsBackForACredentialOwnerHost(t *testing.T) {
 
 // credentialOwnerInit runs one forge CLI's Init Sequence script with a fake
 // CLI and sudo on PATH, real git and flock, and a temp system gitconfig and
-// owned-host state. It returns the system gitconfig and the state file.
+// owned-host state: bin holds the fakes, gitconfig and owners are the system
+// gitconfig and the state file the script writes.
 type credentialOwnerInit struct {
 	dir, bin, gitconfig, owners, script string
 }
@@ -201,24 +202,18 @@ func (f credentialOwnerInit) run(t *testing.T, env ...string) string {
 	return string(out)
 }
 
-// helpers lists the per-host credential helpers in the system gitconfig.
-func (f credentialOwnerInit) helpers(t *testing.T) []string {
-	t.Helper()
-	cmd := exec.Command("git", "config", "--system", "--get-regexp", `^credential\..*\.helper$`)
-	cmd.Dir = f.dir
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_SYSTEM="+f.gitconfig)
-	out, _ := cmd.Output() // exit 1: no match
-	if s := strings.TrimSpace(string(out)); s != "" {
-		return strings.Split(s, "\n")
-	}
-	return nil
-}
+// Key patterns for helpers: the per-host helpers only, or every credential
+// helper, the unscoped credential.helper included.
+const (
+	perHostHelpers = `^credential\..*\.helper$`
+	anyHelper      = `^credential\.(.*\.)?helper$`
+)
 
-// allHelpers lists every credential helper in the system gitconfig, the
-// global one included.
-func (f credentialOwnerInit) allHelpers(t *testing.T) []string {
+// helpers lists the system gitconfig's credential helpers whose key matches
+// pattern.
+func (f credentialOwnerInit) helpers(t *testing.T, pattern string) []string {
 	t.Helper()
-	cmd := exec.Command("git", "config", "--system", "--get-regexp", `^credential\.(.*\.)?helper$`)
+	cmd := exec.Command("git", "config", "--system", "--get-regexp", pattern)
 	cmd.Dir = f.dir
 	cmd.Env = append(os.Environ(), "GIT_CONFIG_SYSTEM="+f.gitconfig)
 	out, _ := cmd.Output() // exit 1: no match
@@ -266,7 +261,7 @@ func TestGhInitOwnsItsAuthenticatedHosts(t *testing.T) {
 	want := []string{"credential.https://github.com.helper !" + filepath.Join(f.bin, "gh") + " auth git-credential"}
 	for range 2 {
 		f.run(t, hosts, "GH_OK=")
-		if got := f.helpers(t); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		if got := f.helpers(t, perHostHelpers); strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Errorf("helpers %q, want %q", got, want)
 		}
 		if got := f.owned(t); strings.Join(got, ",") != "github.com" {
@@ -281,7 +276,7 @@ func TestGhInitOwnsNothingUnauthenticated(t *testing.T) {
 	if out := f.run(t, `GH_HOSTS_JSON={"hosts":{}}`, "GH_OK="); !strings.Contains(out, "gh: not configured") {
 		t.Errorf("report %q, want gh: not configured", out)
 	}
-	if got := f.helpers(t); got != nil {
+	if got := f.helpers(t, perHostHelpers); got != nil {
 		t.Errorf("helpers %q, want none", got)
 	}
 	if got := f.owned(t); got != nil {
@@ -319,7 +314,7 @@ func TestForgeInitDropsTheHelperOfAHostLoggedOutOf(t *testing.T) {
 			}
 			_ = os.Remove(f.owners) // the entrypoint's reset
 			f.run(t, tc.loggedOut...)
-			if got := strings.Join(f.allHelpers(t), "\n"); got != foreign {
+			if got := strings.Join(f.helpers(t, anyHelper), "\n"); got != foreign {
 				t.Errorf("logged out: helpers\n%s\nwant only\n%s", got, foreign)
 			}
 			if got := f.owned(t); got != nil {
@@ -338,7 +333,7 @@ func TestForgeInitLeavesAHostItCannotRecordOnTheBridge(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := f.run(t, `GH_HOSTS_JSON={"hosts":{"github.com":[{"state":"success","active":true}]}}`, "GH_OK=1")
-	if got := f.helpers(t); got != nil {
+	if got := f.helpers(t, perHostHelpers); got != nil {
 		t.Errorf("helpers %q, want none", got)
 	}
 	if !strings.Contains(out, "github.com stays on the git credential bridge") {
@@ -367,7 +362,7 @@ func TestGlabInitOwnsItsAuthenticatedHosts(t *testing.T) {
 	glab := "!" + filepath.Join(f.bin, "glab") + " auth git-credential"
 	for range 2 {
 		f.run(t, "GLAB_BROKEN=gitlab.example.internal")
-		if got, want := strings.Join(f.helpers(t), "\n"), "credential.https://gitlab.com.helper "+glab; got != want {
+		if got, want := strings.Join(f.helpers(t, perHostHelpers), "\n"), "credential.https://gitlab.com.helper "+glab; got != want {
 			t.Errorf("helpers %q, want %q", got, want)
 		}
 		if got := f.owned(t); strings.Join(got, ",") != "gitlab.com" {
