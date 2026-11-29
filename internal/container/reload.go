@@ -172,7 +172,9 @@ func reloadCasualties(ctx context.Context, cli client.APIClient, name string, se
 //
 // It does not need to be right, only honest. Because the list is informational
 // a stale entry costs one noisy line and never a wrong decision — the same
-// drift a gate could not have tolerated.
+// drift a gate could not have tolerated. That holds for the reload alone: the
+// Detached Shell Refresh's detachedBaseline steers a default answer, with a
+// person still answering.
 var reloadBaseline = map[string]bool{
 	"tini":          true,
 	"socat":         true,
