@@ -267,3 +267,22 @@ func TestShellHerdrCoreShellCopyOutlivesTheInitialiserDeadline(t *testing.T) {
 		t.Errorf("removed %v, want %v: the copy was cut off by the initialiser's deadline", r.removed, want)
 	}
 }
+
+// Finder's .DS_Store is not state: a bind holding only that is still empty
+// for the migration, which would otherwise never run on a macOS host whose
+// developer opened the directory once.
+func TestShellHerdrCoreShellMigratesOntoABindHoldingOnlyDSStore(t *testing.T) {
+	_, restore := stubExecShell()
+	defer restore()
+	plan := herdrPlan(t)
+	if err := os.WriteFile(filepath.Join(plan.Migration.Source, ".DS_Store"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var r herdrMigrationMock
+	if _, err := Shell(context.Background(), r.client(true, 0), plan); err != nil {
+		t.Fatalf("Shell: %v", err)
+	}
+	if want := []string{testHerdrVolume}; !slices.Equal(r.removed, want) {
+		t.Errorf("removed %v, want %v migrated past .DS_Store", r.removed, want)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
@@ -37,7 +38,7 @@ func migrateVolume(ctx context.Context, cli client.APIClient, base sessionplan.I
 	case err != nil:
 		ui.Warning("could not read " + m.Source + " (" + err.Error() + "): " + m.Volume + " was not moved there")
 		return
-	case len(entries) > 0:
+	case slices.ContainsFunc(entries, isState):
 		ui.Warning(m.Volume + " still holds earlier state, but " + m.Source + " is in use now: remove the volume with `docker volume rm " + m.Volume + "` once you no longer need it")
 		return
 	}
@@ -91,3 +92,8 @@ func clearDir(dir string) error {
 // removeAll is clearDir's removal. Tests swap it: root, which the test
 // container runs as, can remove any entry.
 var removeAll = os.RemoveAll
+
+// isState reports whether a bind entry is state herdr-core or the developer
+// wrote: anything but Finder's .DS_Store, which macOS drops in any directory
+// opened once.
+func isState(e os.DirEntry) bool { return e.Name() != ".DS_Store" }
