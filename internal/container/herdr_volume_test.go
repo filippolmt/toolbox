@@ -41,6 +41,8 @@ type herdrMigrationMock struct {
 	copyCfg  *container.Config
 	copyHost *container.HostConfig
 	removed  []string
+	// onCopy runs when the copier is created: what its tar would leave behind.
+	onCopy func()
 }
 
 func (r *herdrMigrationMock) client(volumeExists bool, copyExit int64) *mockClient {
@@ -55,6 +57,9 @@ func (r *herdrMigrationMock) client(volumeExists bool, copyExit int64) *mockClie
 			r.created = append(r.created, name)
 			if strings.HasSuffix(name, "_migrate") {
 				r.copyCfg, r.copyHost = cfg, hostCfg
+				if r.onCopy != nil {
+					r.onCopy()
+				}
 			}
 			return container.CreateResponse{ID: name}, nil
 		},
@@ -162,15 +167,25 @@ func TestShellHerdrCoreShellKeepsARetiredVolumeWhenTheBindHasState(t *testing.T)
 }
 
 // A copy that fails keeps the volume, names it, and still starts the Shell.
+// Whatever it extracted before failing is cleared, so herdr-core starts on
+// empty state rather than on a partial copy.
 func TestShellHerdrCoreShellKeepsItsRetiredVolumeWhenTheCopyFails(t *testing.T) {
 	_, restore := stubExecShell()
 	defer restore()
-	var r herdrMigrationMock
+	plan := herdrPlan(t)
+	r := herdrMigrationMock{onCopy: func() {
+		if err := os.MkdirAll(filepath.Join(plan.Migration.Source, "default"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}}
 	out := captureStderr(t, func() {
-		if _, err := Shell(context.Background(), r.client(true, 1), herdrPlan(t)); err != nil {
+		if _, err := Shell(context.Background(), r.client(true, 1), plan); err != nil {
 			t.Fatalf("Shell: %v", err)
 		}
 	})
+	if entries, err := os.ReadDir(plan.Migration.Source); err != nil || len(entries) != 0 {
+		t.Errorf("bind after a failed copy: %v, %v; want it empty again", entries, err)
+	}
 	if len(r.removed) != 0 {
 		t.Errorf("removed %v after a failed copy, want the volume kept", r.removed)
 	}
@@ -179,5 +194,26 @@ func TestShellHerdrCoreShellKeepsItsRetiredVolumeWhenTheCopyFails(t *testing.T) 
 	}
 	if !strings.Contains(out, testHerdrVolume) {
 		t.Errorf("stderr = %q, want the kept volume named", out)
+	}
+}
+
+// A bind it cannot read is reported as such, not as one already in use, and
+// the volume is left alone.
+func TestShellHerdrCoreShellReportsAnUnreadableBind(t *testing.T) {
+	_, restore := stubExecShell()
+	defer restore()
+	plan := herdrPlan(t)
+	plan.Migration.Source = filepath.Join(plan.Migration.Source, "missing")
+	var r herdrMigrationMock
+	out := captureStderr(t, func() {
+		if _, err := Shell(context.Background(), r.client(true, 0), plan); err != nil {
+			t.Fatalf("Shell: %v", err)
+		}
+	})
+	if len(r.removed) != 0 || slices.Contains(r.created, testHerdrVolume+"_migrate") {
+		t.Errorf("created %v, removed %v; want the volume left alone", r.created, r.removed)
+	}
+	if !strings.Contains(out, "could not read") || strings.Contains(out, "in use now") {
+		t.Errorf("stderr = %q, want the read failure named", out)
 	}
 }

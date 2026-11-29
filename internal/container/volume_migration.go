@@ -3,6 +3,7 @@ package container
 import (
 	"context"
 	"os"
+	"path/filepath"
 
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
@@ -30,7 +31,11 @@ func migrateVolume(ctx context.Context, cli client.APIClient, base sessionplan.I
 		ui.Warning("could not inspect " + m.Volume + " (" + err.Error() + "): its earlier state was not moved to " + m.Source)
 		return
 	}
-	if entries, err := os.ReadDir(m.Source); err != nil || len(entries) > 0 {
+	switch entries, err := os.ReadDir(m.Source); {
+	case err != nil:
+		ui.Warning("could not read " + m.Source + " (" + err.Error() + "): " + m.Volume + " was not moved there")
+		return
+	case len(entries) > 0:
 		ui.Warning(m.Volume + " still holds earlier state, but " + m.Source + " is in use now: remove the volume with `docker volume rm " + m.Volume + "` once you no longer need it")
 		return
 	}
@@ -45,10 +50,21 @@ func migrateVolume(ctx context.Context, cli client.APIClient, base sessionplan.I
 		Cmd: []string{"set -e; tar -C /from --exclude='*.sock' -cf /tmp/state.tar .; tar -C /to -xf /tmp/state.tar"},
 	}, []string{m.Volume + ":/from:ro", m.Source + ":/to"}, m.Volume+" copier")
 	if err != nil {
-		ui.Warning(err.Error() + ": " + m.Volume + " is kept; copy it to " + m.Source + " by hand, or remove it with `docker volume rm " + m.Volume + "`")
+		// The bind was empty above: clearing it again keeps herdr-core off a
+		// partial copy. It starts on empty state; the volume keeps the earlier one.
+		clearDir(m.Source)
+		ui.Warning("copying " + m.Volume + ": " + err.Error() + ": the Shell starts on empty state and the volume is kept; copy its files into " + m.Source + " by hand with the Shell stopped, or remove it with `docker volume rm " + m.Volume + "`")
 		return
 	}
 	if _, err := cli.VolumeRemove(ctx, m.Volume, client.VolumeRemoveOptions{}); err != nil {
 		ui.Warning("moved " + m.Volume + " to " + m.Source + " but could not remove it (" + err.Error() + "): remove it with `docker volume rm " + m.Volume + "`")
+	}
+}
+
+// clearDir removes what dir holds, keeping dir itself (it is a bind source).
+func clearDir(dir string) {
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		_ = os.RemoveAll(filepath.Join(dir, e.Name()))
 	}
 }
