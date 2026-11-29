@@ -9,18 +9,19 @@ import (
 	"testing"
 )
 
-// credentialOwners is the container path where the gh and glab Init Sequence
-// scripts record the hosts they own and the bridge credential shim reads them:
+// credentialOwnersPath is the container path where the gh and glab Init
+// Sequence scripts record, through toolbox_own_credential_hosts in the agent
+// topology library, the hosts they own, and the bridge credential shim reads them:
 // a shim↔init contract no compiler checks, so every test below swaps it for a
 // temp file through withCredentialOwners, which fails when an asset lost it.
-const credentialOwners = "/etc/toolbox/credential-owners"
+const credentialOwnersPath = "/etc/toolbox/credential-owners"
 
 func withCredentialOwners(t *testing.T, asset, body, path string) string {
 	t.Helper()
-	if !strings.Contains(body, credentialOwners) {
-		t.Fatalf("%s: does not name %s — the Credential Owner state path drifted", asset, credentialOwners)
+	if !strings.Contains(body, credentialOwnersPath) {
+		t.Fatalf("%s: does not name %s — the Credential Owner state path drifted", asset, credentialOwnersPath)
 	}
-	return strings.ReplaceAll(body, credentialOwners, path)
+	return strings.ReplaceAll(body, credentialOwnersPath, path)
 }
 
 // credentialShimFixture installs the bridge credential shim, against a
@@ -176,8 +177,10 @@ func newCredentialOwnerInit(t *testing.T, script, cli, fakeCLI string) credentia
 			t.Fatal(err)
 		}
 	}
-	body := withCredentialOwners(t, script, readAsset(t, script), f.owners)
-	writeTestExecutable(t, f.script, string(wireAgentTopologyForTest(t, dir, []byte(body))))
+	writeTestExecutable(t, f.script, string(wireAgentTopologyForTest(t, dir, []byte(readAsset(t, script)))))
+	// The owned-host record is written by the library the script sources.
+	lib := filepath.Join(dir, "agent-topology-lib.sh")
+	writeFile(t, lib, withCredentialOwners(t, "bin/agent-topology-lib.sh", readAsset(t, "bin/agent-topology-lib.sh"), f.owners))
 	wireBakedSkillsForTest(t, dir, filepath.Join(dir, "baked"))
 	return f
 }
@@ -308,9 +311,9 @@ func TestGlabInitOwnsItsAuthenticatedHosts(t *testing.T) {
 // Sequence, whose scripts record owners in parallel.
 func TestEntrypointResetsCredentialOwnersBeforeTheInitSequence(t *testing.T) {
 	text := readAsset(t, "entrypoint.sh")
-	reset := strings.Index(text, "rm -f "+credentialOwners)
+	reset := strings.Index(text, "rm -f "+credentialOwnersPath)
 	initSeq := strings.Index(text, `bash "$f"`)
 	if reset < 0 || initSeq < 0 || reset > initSeq {
-		t.Errorf("entrypoint: owned-host reset at %d, Init Sequence at %d; want the reset of %s first", reset, initSeq, credentialOwners)
+		t.Errorf("entrypoint: owned-host reset at %d, Init Sequence at %d; want the reset of %s first", reset, initSeq, credentialOwnersPath)
 	}
 }

@@ -29,9 +29,8 @@ func TestGlabCredentialHelperProbesPerHost(t *testing.T) {
 		`_glab_broken="${_glab_broken}${_glab_host} "`,
 		// Registration is driven by the authenticated list alone, ungated: an
 		// empty list just skips the loop.
-		`for _glab_host in ${_glab_authed}; do`,
-		`git config --system "credential.https://$1.helper" "!$2 auth git-credential"`,
-		`' _ "${_glab_host}" "${_glab_bin}" /etc/toolbox/credential-owners`,
+		`read -ra _glab_owned <<<"${_glab_authed}"`,
+		`toolbox_own_credential_hosts "$(command -v glab)" "${_glab_owned[@]}"`,
 		// A parse failure keeps its own diagnostic — "yq or glab config
 		// missing" would name the wrong cause when both are present.
 		`glab config parse failed`,

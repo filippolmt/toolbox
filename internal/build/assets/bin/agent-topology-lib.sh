@@ -96,6 +96,32 @@ _toolbox_sync_skill_into() {
     fi
 }
 
+# Credential Owner (CONTEXT.md) state: one host per line, written by
+# toolbox_own_credential_hosts, read by the bridge credential shim, cleared by
+# the entrypoint before the Init Sequence.
+toolbox_credential_owners=/etc/toolbox/credential-owners
+
+# toolbox_own_credential_hosts BIN HOST... makes the forge CLI at BIN (gh,
+# glab) the Credential Owner of each HOST: git's helper for it becomes
+# `BIN auth git-credential`, by absolute path so it runs under a scrubbed PATH
+# (`brew tap`), and the host is recorded as owned, so the bridge shim stands
+# back for it on get, store and erase. System gitconfig only (the host
+# ~/.gitconfig is a RW host mount), under the gitconfig lock: Init Sequence
+# scripts run in parallel, and both CLIs write the same state file. The lock
+# file is NOT /etc/gitconfig.lock, git's own lockfile name. Non-fatal: a host
+# that fails is reported and stays on the bridge.
+toolbox_own_credential_hosts() {
+    local bin="$1" host
+    shift
+    for host in "$@"; do
+        sudo flock /tmp/toolbox-gitconfig.lock sh -c '
+            git config --system "credential.https://$1.helper" "!$2 auth git-credential" &&
+            { grep -qxF -- "$1" "$3" 2>/dev/null || printf "%s\n" "$1" >>"$3"; }
+        ' _ "$host" "$bin" "$toolbox_credential_owners" ||
+            echo "toolbox: ${bin##*/} credential helper for $host failed (non-fatal — $host stays on the git credential bridge; SSH remotes via the RO ~/.ssh mount still work)"
+    done
+}
+
 toolbox_with_claude_settings_lock() {
     local lock="$HOME/.toolbox-state/.claude-settings.lock"
     mkdir -p "$(dirname "$lock")"

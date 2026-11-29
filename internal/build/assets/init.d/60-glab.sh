@@ -79,31 +79,11 @@ else
     echo "  glab: not configured"
 fi
 
-# Absolute glab path: `brew tap` clones run git under Homebrew's scrubbed PATH
-# (/usr/bin:/bin:…, no /usr/local/bin), so a bare `!glab …` helper silently
-# fails to exec and git falls back to a terminal prompt that fatals in
-# non-interactive clones. Resolving the binary here keeps the helper working
-# under any caller PATH.
-_glab_bin=$(command -v glab)
-# flock: init.d scripts run backgrounded in parallel (entrypoint.sh) —
-# serialize /etc/gitconfig writes so a future script touching the system
-# gitconfig can't race git's own <file>.lock. Lock file is NOT
-# /etc/gitconfig.lock (that name is git's internal lockfile).
-#
-# Each registered host is recorded as owned (Credential Owner, CONTEXT.md),
-# under the same lock and only after its helper landed, so the bridge shim
-# stands back for it on get, store and erase: git hands store and erase to
-# every helper on the list, and without the record a glab token would be
-# written into the host keychain, and a rejection would erase the host's entry.
-#
-# Empty _glab_authed simply skips the loop: no host authenticated, nothing to
-# register.
-for _glab_host in ${_glab_authed}; do
-    sudo flock /tmp/toolbox-gitconfig.lock sh -c '
-        git config --system "credential.https://$1.helper" "!$2 auth git-credential" &&
-        { grep -qxF -- "$1" "$3" 2>/dev/null || printf "%s\n" "$1" >>"$3"; }
-    ' _ "${_glab_host}" "${_glab_bin}" /etc/toolbox/credential-owners ||
-        echo "toolbox: glab credential helper for ${_glab_host} failed (non-fatal — ${_glab_host} stays on the git credential bridge; SSH remotes via the RO ~/.ssh mount still work)"
-done
+# Credential Owner (CONTEXT.md): git hands store and erase to every helper on
+# the list, so without ownership a glab token would be written into the host
+# keychain, and a rejection would erase the host's entry. Empty _glab_authed
+# registers nothing.
+read -ra _glab_owned <<<"${_glab_authed}"
+toolbox_own_credential_hosts "$(command -v glab)" "${_glab_owned[@]}"
 
 toolbox_sync_skill glab || true
