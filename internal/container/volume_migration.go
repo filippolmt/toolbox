@@ -56,9 +56,10 @@ func migrateVolume(ctx context.Context, cli client.APIClient, base sessionplan.I
 		Cmd: []string{"set -e; tar -C /from --exclude='*.sock' -cf /tmp/state.tar .; tar -C /to -xf /tmp/state.tar"},
 	}, []string{m.Volume + ":/from:ro", m.Source + ":/to"}, m.Volume+" copier", migrationCopyTimeout)
 	if err != nil {
-		// The bind was empty above: clearing it again keeps herdr-core off a
-		// partial copy, so it starts on empty state unless the clear fails too.
-		// Either way the volume keeps the earlier state.
+		// The bind held no state above (at most Finder's .DS_Store, which the
+		// clear takes too): clearing it again keeps herdr-core off a partial
+		// copy, so it starts on empty state unless the clear fails too. Either
+		// way the volume keeps the earlier state.
 		state := "the Shell starts on empty state"
 		if clearErr := clearDir(m.Source); clearErr != nil {
 			state = "a partial copy may remain in " + m.Source + " (" + clearErr.Error() + ")"

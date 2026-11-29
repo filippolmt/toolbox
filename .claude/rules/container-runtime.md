@@ -164,8 +164,11 @@ them.
   A run on a running Shell joins it and reports a workspace mismatch, and
   creates only on an accepted Detached Shell Refresh (below). The container
   edge mounts the tmpfs and moves a retired `toolbox-herdr-data*` volume onto
-  an empty bind, removing it only after the copy succeeded
+  a bind holding no state (Finder's `.DS_Store` aside), removing it only
+  after the copy succeeded; the copy has its own deadline
   (`TestShellHerdrCoreShellMigratesItsRetiredVolume`,
+  `TestShellHerdrCoreShellMigratesOntoABindHoldingOnlyDSStore`,
+  `TestShellHerdrCoreShellCopyOutlivesTheInitialiserDeadline`,
   `TestMigrateVolumeMovesFilesAndLeavesSocketsBehind`). The host's herdr-core is
   reached only through the `herdrcore.Host` seam, and the `--via` line only
   from `herdrcore.Via` on the planned container name: hc runs it as an sh

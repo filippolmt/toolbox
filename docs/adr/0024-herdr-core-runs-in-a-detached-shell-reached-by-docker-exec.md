@@ -83,7 +83,8 @@ detached containers piling up.
   sockets. The Shell now sets `XDG_RUNTIME_DIR` to a private tmpfs, which
   herdr-core honours, so its sockets live there and its state binds from
   `~/.toolbox/herdr-core` like any toolbox-managed dir. The next time the
-  Shell is created, the volume's files are copied onto an empty bind and the
-  volume is removed; otherwise it stays and a warning names it.
+  Shell is created, the volume's files are copied onto a bind holding no
+  state (Finder's `.DS_Store` aside) and the volume is removed; otherwise it
+  stays and a warning names it.
 - herdr-core is pre-1.0: its CLI flags may move. The version that matters is
   the host's `hc`, which the install copies.

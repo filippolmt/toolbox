@@ -126,9 +126,9 @@ var (
 )
 
 // runOneShot creates the throwaway container name from cfg with binds, runs it
-// to its exit under timeout, and removes it under oneShotTimeout. label names the container
-// in create, start and wait errors; a non-zero exit wraps errOneShotExit with
-// the status, a deadline or Ctrl-C errOneShotInterrupted.
+// to its exit under timeout, and removes it under oneShotTimeout. label names
+// the container in create, start and wait errors; a non-zero exit wraps
+// errOneShotExit with the status, a deadline or Ctrl-C errOneShotInterrupted.
 func runOneShot(ctx context.Context, cli client.APIClient, name string, cfg *container.Config, binds []string, label string, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
