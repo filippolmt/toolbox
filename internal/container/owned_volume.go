@@ -16,8 +16,8 @@ import (
 )
 
 // ownedVolume is a Docker named volume that must belong to the session's
-// runtime user before any session binds it: the peer inbox-socket volume, and
-// each Orca Shell's data volume and Herdr Core Shell's state volume. All exist because a Host Share bind cannot
+// runtime user before any session binds it: the peer inbox-socket volume and
+// each Orca Shell's data volume. Both exist because a Host Share bind cannot
 // hold Unix sockets (see mountplan.PeerSocketVolumeName).
 type ownedVolume struct {
 	name, target string

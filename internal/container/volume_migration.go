@@ -1,0 +1,54 @@
+package container
+
+import (
+	"context"
+	"os"
+
+	cerrdefs "github.com/containerd/errdefs"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
+
+	"github.com/filippolmt/toolbox/internal/dockeridentity"
+	"github.com/filippolmt/toolbox/internal/sessionplan"
+	"github.com/filippolmt/toolbox/internal/ui"
+)
+
+// migrateVolume moves a retired data volume's files onto the bind that
+// replaced it: copied as the session user, sockets left behind (the bind is
+// a Host Share and cannot hold one, and they die with the container anyway),
+// and the volume removed only once the copy succeeded. Best-effort: anything
+// short of that keeps the volume and names it, and the Shell starts on the
+// bind regardless.
+//
+// shortcut: remove once no toolbox-herdr-data* volume is expected in the wild,
+// like mountplan.MigrateLegacyToolboxState.
+func migrateVolume(ctx context.Context, cli client.APIClient, base sessionplan.Image, m sessionplan.VolumeMigration) {
+	switch _, err := cli.VolumeInspect(ctx, m.Volume, client.VolumeInspectOptions{}); {
+	case cerrdefs.IsNotFound(err):
+		return
+	case err != nil:
+		ui.Warning("could not inspect " + m.Volume + " (" + err.Error() + "): its earlier state was not moved to " + m.Source)
+		return
+	}
+	if entries, err := os.ReadDir(m.Source); err != nil || len(entries) > 0 {
+		ui.Warning(m.Volume + " still holds earlier state, but " + m.Source + " is in use now: remove the volume with `docker volume rm " + m.Volume + "` once you no longer need it")
+		return
+	}
+
+	ui.Info("Moving " + m.Volume + " to " + m.Source + "...")
+	err := runOneShot(ctx, cli, m.Container, &container.Config{
+		Image:      base.Ref,
+		User:       dockeridentity.Resolve(nil).UserSpec,
+		Entrypoint: []string{"sh", "-c"},
+		// Through a file, not a pipe: sh has no pipefail, and a failed read
+		// would otherwise report success.
+		Cmd: []string{"set -e; tar -C /from --exclude='*.sock' -cf /tmp/state.tar .; tar -C /to -xf /tmp/state.tar"},
+	}, []string{m.Volume + ":/from:ro", m.Source + ":/to"}, m.Volume+" copier")
+	if err != nil {
+		ui.Warning(err.Error() + ": " + m.Volume + " is kept; copy it to " + m.Source + " by hand, or remove it with `docker volume rm " + m.Volume + "`")
+		return
+	}
+	if _, err := cli.VolumeRemove(ctx, m.Volume, client.VolumeRemoveOptions{}); err != nil {
+		ui.Warning("moved " + m.Volume + " to " + m.Source + " but could not remove it (" + err.Error() + "): remove it with `docker volume rm " + m.Volume + "`")
+	}
+}
