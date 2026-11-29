@@ -55,7 +55,7 @@ replacement would end and asks (a Detached Shell Refresh; no tty, no offer).
 
 var herdrStopCmd = &cobra.Command{
 	Use:   "stop",
-	Short: "Stop and remove the Herdr Core Shell; its state volume stays",
+	Short: "Stop and remove the Herdr Core Shell; its state under ~/.toolbox/herdr-core stays",
 	Args:  usageArgs(cobra.NoArgs),
 	RunE:  runHerdrStop,
 }

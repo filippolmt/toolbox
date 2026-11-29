@@ -84,11 +84,29 @@ type DataVolume struct {
 	Label string
 }
 
+// VolumeMigration is a retired data volume whose content the container edge
+// copies onto the bind that replaced it, removing the volume only once the
+// copy succeeded.
+type VolumeMigration struct {
+	// Volume is the retired volume, Container the one-shot copier (named like
+	// the volume's initialiser, see singletonNameSet).
+	Volume, Container string
+	// Source is the replacing bind's host path.
+	Source string
+}
+
 // singleton is what an Orca or Herdr Core Shell input fixes before the Mount
-// Plan: its container name and data volume. Zero for an ordinary session.
+// Plan: its container name and where its state lives. Zero for an ordinary
+// session.
 type singleton struct {
 	container string
-	volume    DataVolume
+	// volume is the Orca Shell's data volume.
+	volume DataVolume
+	// session, runtimeDir and migration are the Herdr Core Shell's state bind,
+	// socket dir and retired state volume.
+	session    []config.Mount
+	runtimeDir string
+	migration  VolumeMigration
 	// requested is the workspace the command asked for, when it is not the
 	// one planned (a running Herdr Core Shell keeps its own).
 	requested string
@@ -121,9 +139,13 @@ func singletonInputs(in *PlanInput) (singleton, error) {
 		if in.Workspace, requested, err = herdrCoreWorkspaces(*in); err != nil {
 			return singleton{}, err
 		}
-		s := n.with(HerdrCoreStateTarget, "herdr-core state volume")
-		s.requested = requested
-		return s, nil
+		return singleton{
+			container:  n.container,
+			session:    []config.Mount{herdrCoreStateMount},
+			runtimeDir: HerdrCoreRuntimeDir,
+			migration:  VolumeMigration{Volume: n.volume, Container: n.volume + "_migrate"},
+			requested:  requested,
+		}, nil
 	}
 	return singleton{}, nil
 }
