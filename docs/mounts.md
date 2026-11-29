@@ -291,7 +291,7 @@ Everything toolbox persists is a directory under `~/.toolbox`, except what has t
 | --- | --- | --- | --- |
 | `toolbox-cc-socks` | the first shell with [peer messaging](configuration.md#peer_messaging) | live Claude Code inbox sockets, no data | with no peer-messaging shell running; the next one re-creates it |
 | `toolbox-orca-data`, `toolbox-orca-data-<profile>` | `toolbox orca` | Orca's data: pairing identity, paired devices, credentials ([details](orca.md#port-and-log)) | after `toolbox orca stop`; the desktop app must pair again |
-| `toolbox-herdr-data`, `toolbox-herdr-data-<profile>` | an older toolbox only | herdr-core's state before it moved to `~/.toolbox/herdr-core` | once `toolbox herdr` has moved it, it is gone; one it kept is named on start ([details](herdr.md#where-the-state-lives)) |
+| `toolbox-herdr-data`, `toolbox-herdr-data-<profile>` | an older toolbox only | herdr-core's state before it moved to `~/.toolbox/herdr-core` | gone once the Shell is next created; one it kept is named then ([details](herdr.md#where-the-state-lives)) |
 
 Remove one with `docker volume rm <name>`. A volume a container still mounts is refused, never pulled from under it.
 

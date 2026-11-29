@@ -18,8 +18,8 @@ append workspace bind → append host-path mirror (when safe)`. Owned by
 `mountplan.Plan(PlanInput{Cfg, Workspace, Profile, …})`; pure merge
 inspection (no filesystem side-effects) is exposed as `mountplan.Merge(cfg)`.
 Session-shaped extras enter as `PlanInput` fields, never as a bind appended
-to a finished plan — each joins the merged list and goes through
-`resolveAll` with everything else. Mount provenance is
+to a finished plan — each goes through `resolveAll` like everything else,
+and a [Session Mount](#session-mount) does so outside the merged list. Mount provenance is
 part of the same seam: `mountplan.Classify(cfg) []ClassifiedMount` tags each
 merged entry with its `Origin` (default / patched / user / disabled,
 re-including defaults the merge dropped), and `mountplan.Names(cfg)` returns
@@ -36,6 +36,25 @@ spread across `internal/config` (defaults + merge + root retarget),
 (workspace + DooD-mirror append). Reading any one stage missed the
 others; tests stubbed each in isolation and bugs hid in the handoffs.
 The "Mount Plan" name turns one fragmented walk into one deep module.
+
+### Session Mount
+
+A directory a session itself asks the [Mount Plan](#mount-plan) for, beyond
+the defaults: rooted like a default (a Profile's root, else `mounts_root`,
+else `~/.toolbox`) and created when missing, but out of the user's reach,
+since no `mounts:` entry can name, retarget or disable it.
+_Avoid_: "default" for it; a default is what `mounts:` patches.
+
+Concretely: `mountplan.PlanInput.Session`, resolved after the merge;
+`mountplan.Result.SessionSources` hands back each one's host path. One that
+cannot bind fails the plan rather than becoming a soft skip. The
+[Herdr Core Shell](#herdr-core-shell)'s state is the one today.
+
+Why the term exists: a default row would land in every shell and bow to
+`mounts:`, while a Docker volume escapes `~/.toolbox` and every cleanup the
+developer already knows. A Shell that owns its state needs neither: a
+directory beside the defaults that only that Shell mounts, and that it can
+rely on being there.
 
 ### Tool Cache
 

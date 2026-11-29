@@ -17,7 +17,7 @@ The decision:
 and registers it with the host's herdr-core.** Like the Orca Shell
 ([ADR 0023](0023-orca-is-a-first-class-toolbox-command.md)), it is a
 session-planning concept: a herdr-core input on `sessionplan.PlanInput` fixes
-the name and the state volume and sets `Detached`
+the name and the state volume (a bind since #1637, see Consequences) and sets `Detached`
 ([ADR 0022](0022-shells-can-outlive-their-terminals.md)).
 
 **Transport: herdr-core's `--via`, with `docker exec -i <container> sh -c`.**
