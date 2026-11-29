@@ -46,7 +46,7 @@ func TestMigrateVolumeMovesFilesAndLeavesSocketsBehind(t *testing.T) {
 	}
 	owner := dockeridentity.Resolve(nil).UserSpec
 	seed := `set -e; mkdir -p /v/default/screens; echo '{"id":1}' > /v/default/core.json; echo snap > /v/default/screens/t1.snap
-python3 -c 'import socket; socket.socket(socket.AF_UNIX).bind("/v/default/default.sock")'
+python3 -c 'import socket; socket.socket(socket.AF_UNIX).bind("/v/default/default.sock"); socket.socket(socket.AF_UNIX).bind("/v/default/holder")'
 chown -R ` + owner + ` /v; chmod 0700 /v`
 	if err := runOneShot(ctx, cli, volume+"_seed", &container.Config{Image: image, User: "0:0", Entrypoint: []string{"sh", "-c"}, Cmd: []string{seed}},
 		[]string{volume + ":/v"}, "migration gate seeder", oneShotTimeout); err != nil {
@@ -62,8 +62,10 @@ chown -R ` + owner + ` /v; chmod 0700 /v`
 	if _, err := os.Stat(filepath.Join(state, "default", "screens", "t1.snap")); err != nil {
 		t.Errorf("nested file not moved: %v", err)
 	}
-	if _, err := os.Lstat(filepath.Join(state, "default", "default.sock")); !os.IsNotExist(err) {
-		t.Errorf("socket on the bind: Lstat = %v, want it left behind", err)
+	for _, sock := range []string{"default.sock", "holder"} {
+		if _, err := os.Lstat(filepath.Join(state, "default", sock)); !os.IsNotExist(err) {
+			t.Errorf("socket %s on the bind: Lstat = %v, want it left behind", sock, err)
+		}
 	}
 	if _, err := cli.VolumeInspect(ctx, volume, client.VolumeInspectOptions{}); !cerrdefs.IsNotFound(err) {
 		t.Errorf("VolumeInspect after the move = %v, want the volume removed", err)
