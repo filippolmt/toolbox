@@ -77,9 +77,10 @@ func ensureOwnedVolume(ctx context.Context, cli client.APIClient, base sessionpl
 	return nil
 }
 
-// oneShotTimeout bounds a one-shot container (runOneShot), and on their own
-// its removal and an owned volume's rollback: a chown and chmod of an empty
-// volume answer at once, so one still running is a stuck daemon. Tests swap it.
+// oneShotTimeout bounds the ownership initialiser, and on their own every
+// one-shot container's removal and an owned volume's rollback: a chown and
+// chmod of an empty volume, or a removal, answer at once, so one still
+// running is a stuck daemon. Tests swap it.
 var oneShotTimeout = time.Minute
 
 // initOwnedVolume chowns the freshly created volume to the host UID/GID
@@ -107,7 +108,7 @@ func initOwnedVolume(ctx context.Context, cli client.APIClient, base sessionplan
 		User:       "0:0",
 		Entrypoint: []string{"sh", "-c"},
 		Cmd:        []string{fmt.Sprintf("chown %s %s && chmod 0700 %s", owner, target, target)},
-	}, []string{v.name + ":" + target}, v.label+" initialiser")
+	}, []string{v.name + ":" + target}, v.label+" initialiser", oneShotTimeout)
 	switch {
 	case errors.Is(err, errOneShotExit):
 		return fmt.Errorf("%s initialiser %w: could not take ownership of %s", v.label, err, target)
@@ -125,11 +126,11 @@ var (
 )
 
 // runOneShot creates the throwaway container name from cfg with binds, runs it
-// to its exit under oneShotTimeout, and removes it. label names the container
+// to its exit under timeout, and removes it under oneShotTimeout. label names the container
 // in create, start and wait errors; a non-zero exit wraps errOneShotExit with
 // the status, a deadline or Ctrl-C errOneShotInterrupted.
-func runOneShot(ctx context.Context, cli client.APIClient, name string, cfg *container.Config, binds []string, label string) error {
-	ctx, cancel := context.WithTimeout(ctx, oneShotTimeout)
+func runOneShot(ctx context.Context, cli client.APIClient, name string, cfg *container.Config, binds []string, label string, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	created, err := cli.ContainerCreate(ctx, client.ContainerCreateOptions{

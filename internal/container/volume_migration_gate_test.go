@@ -49,7 +49,7 @@ func TestMigrateVolumeMovesFilesAndLeavesSocketsBehind(t *testing.T) {
 python3 -c 'import socket; socket.socket(socket.AF_UNIX).bind("/v/default/default.sock")'
 chown -R ` + owner + ` /v; chmod 0700 /v`
 	if err := runOneShot(ctx, cli, volume+"_seed", &container.Config{Image: image, User: "0:0", Entrypoint: []string{"sh", "-c"}, Cmd: []string{seed}},
-		[]string{volume + ":/v"}, "migration gate seeder"); err != nil {
+		[]string{volume + ":/v"}, "migration gate seeder", oneShotTimeout); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
 

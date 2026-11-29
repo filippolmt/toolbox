@@ -49,7 +49,7 @@ func migrateVolume(ctx context.Context, cli client.APIClient, base sessionplan.I
 		// Through a file, not a pipe: sh has no pipefail, and a failed read
 		// would otherwise report success.
 		Cmd: []string{"set -e; tar -C /from --exclude='*.sock' -cf /tmp/state.tar .; tar -C /to -xf /tmp/state.tar"},
-	}, []string{m.Volume + ":/from:ro", m.Source + ":/to"}, m.Volume+" copier")
+	}, []string{m.Volume + ":/from:ro", m.Source + ":/to"}, m.Volume+" copier", oneShotTimeout)
 	if err != nil {
 		// The bind was empty above: clearing it again keeps herdr-core off a
 		// partial copy, so it starts on empty state unless the clear fails too.
