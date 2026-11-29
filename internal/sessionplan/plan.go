@@ -342,12 +342,7 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 		extraEnv = orcaEnv(in.OrcaVersion)
 	}
 	if in.HerdrCore {
-		extraEnv = append(extraEnv, HerdrMachineEnv+"="+HerdrMachineName(single.container))
-	}
-	if single.runtimeDir != "" {
-		extraEnv = append(extraEnv, "XDG_RUNTIME_DIR="+single.runtimeDir)
-	}
-	if single.migration.Volume != "" {
+		extraEnv = append(extraEnv, HerdrMachineEnv+"="+HerdrMachineName(single.container), "XDG_RUNTIME_DIR="+single.runtimeDir)
 		single.migration.Source = bindSource(mp.Binds, HerdrCoreStateTarget)
 	}
 	if v := single.volume; v.Name != "" {
