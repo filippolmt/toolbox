@@ -130,15 +130,11 @@ func Plan(in PlanInput) (Result, error) {
 		warnings = append(warnings, "legacy proximo route discovery requires the docker-sock mount; upgrade proximo and run 'toolbox stop' to recreate the container, or re-enable docker-sock")
 	}
 
-	sessionBinds, sessionWarnings := resolveAll(applyMountsRoot(in.Session, mountsRoot(in.Cfg, in.Profile), nil), in.Host.Home)
-	if len(sessionBinds) != len(in.Session) {
-		return Result{}, fmt.Errorf("session mount: %s", strings.Join(sessionWarnings, "; "))
+	sessionBinds, sessionSources, sessionWarnings, err := resolveSession(in)
+	if err != nil {
+		return Result{}, err
 	}
 	binds = append(binds, sessionBinds...)
-	sessionSources := make(map[string]string, len(sessionBinds))
-	for i, b := range sessionBinds {
-		sessionSources[in.Session[i].Name] = b.Source
-	}
 	warnings = append(warnings, sessionWarnings...)
 
 	// The peer socket mount joins the set after resolveAll: its source is a
@@ -294,4 +290,27 @@ func stateDirIn(host fsx.Host, merged []config.Mount) string {
 		}
 	}
 	return ""
+}
+
+// resolveSession resolves in.Session under this invocation's mounts root and
+// keys each resolved source by its mount's Name. A name used twice, or a
+// mount that cannot bind, fails: the session has no fallback for either.
+func resolveSession(in PlanInput) (binds []Bind, sources map[string]string, warnings []string, err error) {
+	sources = make(map[string]string, len(in.Session))
+	for _, m := range in.Session {
+		if _, dup := sources[m.Name]; dup {
+			return nil, nil, nil, fmt.Errorf("session mount %q declared twice", m.Name)
+		}
+		sources[m.Name] = ""
+	}
+	binds, warnings = resolveAll(applyMountsRoot(in.Session, mountsRoot(in.Cfg, in.Profile), nil), in.Host.Home)
+	if len(binds) != len(in.Session) {
+		return nil, nil, nil, fmt.Errorf("session mount: %s", strings.Join(warnings, "; "))
+	}
+	// resolveAll keeps input order and, with every mount bound, yields one
+	// bind per mount: index i is in.Session[i].
+	for i, b := range binds {
+		sources[in.Session[i].Name] = b.Source
+	}
+	return binds, sources, warnings, nil
 }

@@ -392,6 +392,14 @@ func TestPlanSessionMounts(t *testing.T) {
 		}
 	})
 
+	t.Run("duplicate names are refused", func(t *testing.T) {
+		home := t.TempDir()
+		twice := []config.Mount{session[0], {Name: "app-state", Source: "~/.toolbox/other", Target: "/home/toolbox/other", CreateIfMissing: true}}
+		if _, err := Plan(PlanInput{Host: fsx.Host{Home: home}, Cfg: &config.Config{}, Workspace: home, Session: twice}); err == nil {
+			t.Error("Plan accepted two session mounts sharing a name: SessionSources would keep only one")
+		}
+	})
+
 	t.Run("unbindable fails the plan", func(t *testing.T) {
 		home := t.TempDir()
 		// A file where the root directory should be: MkdirAll cannot create the source.
