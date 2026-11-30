@@ -160,6 +160,10 @@ mkdir -p "$HOME/.toolbox-state/zshrc.d" 2>/dev/null || true
 # on `command -v` per CLI); printing only when something configured would
 # require a pre-scan and add a forking cost for cosmetic gain.
 echo "Toolbox credential check:"
+# Credential Owner (CONTEXT.md): 02-gh.sh and 60-glab.sh record the hosts they
+# own from their live auth status, in parallel, so the record starts empty at
+# every start and a CLI logged out since the last one owns nothing.
+sudo rm -f /etc/toolbox/credential-owners 2>/dev/null || true
 if [ -d "$INIT_D" ]; then
     mkdir -p "$TOOLBOX_INIT_LOG_DIR"
     _init_tmp=$(mktemp -d)

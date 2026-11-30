@@ -5,7 +5,8 @@ set -euo pipefail
 . /usr/local/lib/toolbox/agent-topology-lib.sh
 
 # gh startup integration, gated on `command -v gh` so an INSTALL_GH=false
-# image exits silently. Reports credential state and installs gh's official
+# image exits silently. Reports credential state, makes gh the Credential
+# Owner of its authenticated hosts, and installs gh's official
 # agent skill: the copy the Dockerfile baked from the cli/cli tag of the bundled
 # gh (toolbox monitoring guidance appended), synced into every active skill
 # root only where it differs — no network, no rewrite on every start.
@@ -28,5 +29,14 @@ elif gh auth token >/dev/null 2>&1; then
 else
     echo "  gh: not configured"
 fi
+
+# Credential Owner (CONTEXT.md): every host gh reports as authenticated — its
+# active account answers — gets gh's helper, so a scope added with
+# `gh auth refresh` reaches `git push`.
+_gh_hosts=$(gh auth status --json hosts \
+    --jq '.hosts | to_entries[] | select(any(.value[]; .active and .state == "success")) | .key' \
+    2>/dev/null) || _gh_hosts=""
+read -ra _gh_owned <<<"${_gh_hosts//$'\n'/ }"
+toolbox_own_credential_hosts "$(command -v gh)" "${_gh_owned[@]}"
 
 toolbox_sync_skill gh || true

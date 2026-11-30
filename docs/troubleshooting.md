@@ -114,9 +114,9 @@ See [bridge troubleshooting](bridge.md#troubleshooting) — the usual causes are
 
 ## `git push` is refused for a change under `.github/workflows/`
 
-**Symptom:** pushing a branch that touches a workflow fails with `refusing to allow an OAuth App to create or update workflow … without 'workflow' scope`, and `gh auth refresh -s workflow` in the container changes nothing.
+**Symptom:** pushing a branch that touches a workflow fails with `refusing to allow an OAuth App to create or update workflow … without 'workflow' scope`.
 
-**Cause:** git in the container does not use `gh`'s token. Its HTTPS credentials come from the [git credential bridge](bridge.md#git-credentials), which asks the **host** keychain — and the GitHub credential stored there is an older OAuth App token without the `workflow` scope. Refreshing `gh` upgrades a token git never reads.
+**Cause:** github.com is still on the [git credential bridge](bridge.md#git-credentials) — no `gh` login in the container, or `inherit_host_auth: [gh]` with a token only in the host keychain — so git pushes with the host keychain's credential, an older OAuth App token without the `workflow` scope. A container `gh` login makes `gh` the [Credential Owner](../CONTEXT.md#credential-owner) from the next start, and this entry no longer applies.
 
 **Fix, once, in the container:** give `gh` the scope (`gh auth refresh -h github.com -s workflow`), then push through it for this one command:
 

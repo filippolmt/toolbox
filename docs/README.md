@@ -248,6 +248,7 @@ host-CLI primitives, the static-analysis and coverage gates.
 - [Per-repo playwright-cli skill](internals/shell-start.md#per-repo-playwright-cli-skill)
 - [Skill discovery paths diverge between Claude and the other agents](internals/shell-start.md#skill-discovery-paths-diverge-between-claude-and-the-other-agents)
 - [herdr session per workspace](internals/shell-start.md#herdr-session-per-workspace)
+- [Forge CLI credential helpers (Credential Owners)](internals/shell-start.md#forge-cli-credential-helpers-credential-owners)
 - [GitLab git credential helper (glab)](internals/shell-start.md#gitlab-git-credential-helper-glab)
 - [git index stat checks on a Host Share](internals/shell-start.md#git-index-stat-checks-on-a-host-share)
 - [git safe.directory ("dubious ownership")](internals/shell-start.md#git-safedirectory-dubious-ownership)
