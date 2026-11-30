@@ -1229,8 +1229,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked,id=fetch-apt-cache \
 # /opt/pre-commit/bin/python, a path every image rebuild keeps. Same Debian-suite
 # coupling as fetch-oci (its venv python3 is the system one): move this FROM with
 # `node-base`'s suite. pip stays in the venv: the cut fetch-oci makes was proven
-# safe for oci alone, and nobody has checked that pre-commit's own hook installs
-# never reach it.
+# safe for oci alone. What would settle a cut: a `language: python` hook
+# installing from a venv with pip removed.
 FROM debian:trixie-slim AS fetch-pre-commit
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 COPY --link --from=fetch-base /usr/local/bin/ /usr/local/bin/
