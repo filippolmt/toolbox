@@ -30,6 +30,12 @@ var hcTerminalRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 
 var hcLinesRe = regexp.MustCompile(`^[0-9]{1,5}$`)
 
+// hcGetArgv is the argv for `hc get` on one terminal: the allowlisted verb and
+// the send pre-check run the same one.
+func hcGetArgv(terminal string) []string {
+	return []string{"get", "--json", "--", terminal}
+}
+
 // errHCArgs is every argv the gate refuses; its text is the shim's usage.
 var errHCArgs = errors.New("not bridged — only `ls`, `get <terminal>`, `read <terminal> [--lines N]` and `send <terminal> <text>` reach the host's hc, on the host's own terminals")
 
@@ -50,7 +56,7 @@ var hcAllowlist = map[string]func(args []string) []string{
 		if len(args) != 1 || !hcTerminal(args[0]) {
 			return nil
 		}
-		return []string{"get", "--json", "--", args[0]}
+		return hcGetArgv(args[0])
 	},
 	"read": func(args []string) []string {
 		switch {
@@ -142,7 +148,7 @@ func (h *handler) handleHC(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	if req.Command == "send" {
 		target := req.Args[0]
-		out, _, err := h.fns.hc(ctx, []string{"get", "--json", "--", target})
+		out, _, err := h.fns.hc(ctx, hcGetArgv(target))
 		if err != nil {
 			h.logger.Printf("hc: handler failed: %v command=get", err)
 			http.Error(w, err.Error(), http.StatusBadGateway)
