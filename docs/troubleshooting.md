@@ -156,7 +156,7 @@ The empty `credential.helper=` clears the bridge for this invocation only.
 
 **Cause:** the hook lives in the repo's `.git/hooks`, which a repo under a host path shares with the host. It runs the Python it recorded at install time (`/opt/pre-commit/bin/python3`, inside the image), then falls back to `pre-commit` on `PATH`; on the host the first does not exist, so without the second the hook exits 1.
 
-**Fix:** install `pre-commit` on the host (`brew install pre-commit`, `pipx install pre-commit`, …) so a GUI client's `PATH` reaches it too. It keeps its hook environments in the host's own `~/.cache/pre-commit`, apart from the container's `pre-commit-cache` mount, so the first host commit builds them once. To drop the hook instead: `pre-commit uninstall` in the repo.
+**Fix:** install `pre-commit` on the host (`brew install pre-commit`, `pipx install pre-commit`, …). A git GUI needs it on the `PATH` it launches with, which may not be your shell's. It keeps its hook environments in the host's own `~/.cache/pre-commit`, apart from the container's `pre-commit-cache` mount, so the first host commit builds them once. To drop the hook instead: `pre-commit uninstall` in the repo.
 
 ## A new `.test` app is unreachable from the container
 

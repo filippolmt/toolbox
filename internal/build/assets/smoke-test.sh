@@ -553,10 +553,13 @@ _pw_deps_check() {
 # pre-commit is driven by git, through the hook `pre-commit install` writes:
 # --version stays green when a bump breaks that path. A throwaway repo with a
 # local script hook must let a clean commit through and refuse one carrying TODO.
+# No outside git config: a host ~/.gitconfig (smoke-one) may sign commits, and an
+# agent GIT_CONFIG_* set may carry core.hooksPath; either reddens a working hook.
 _pre_commit_hook_check() {
     local d out
     d=$(mktemp -d) || return 1
-    out=$( cd "$d" && git init -q && git config user.email smoke@toolbox && git config user.name smoke \
+    out=$( export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && unset GIT_CONFIG_COUNT \
+        && cd "$d" && git init -q && git config user.email smoke@toolbox && git config user.name smoke \
         && printf "%s\n" "#!/bin/sh" "! grep -n TODO \"\$@\"" > check.sh && chmod +x check.sh \
         && printf "%s\n" "repos:" "- repo: local" "  hooks:" "  - id: no-todo" "    name: no-todo" \
             "    entry: ./check.sh" "    language: script" "    files: \\.txt\$" > .pre-commit-config.yaml \
