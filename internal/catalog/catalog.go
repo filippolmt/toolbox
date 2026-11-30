@@ -73,7 +73,7 @@ var Entries = []Entry{
 	{Key: "playwright"},
 	{Key: "playwright_cli", InitScript: "40-playwright-cli.sh"},
 	{Key: "pnpm"},
-	{Key: "pre-commit"},
+	{Key: "pre_commit"},
 	{Key: "pyright"},
 	{Key: "shellcheck"},
 	{Key: "shfmt"},
