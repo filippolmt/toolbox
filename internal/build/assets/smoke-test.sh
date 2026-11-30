@@ -550,6 +550,29 @@ _pw_deps_check() {
     return 1
 }
 
+# pre-commit is driven by git, through the hook `pre-commit install` writes:
+# --version stays green when a bump breaks that path. A throwaway repo with a
+# local script hook must let a clean commit through and refuse one carrying TODO.
+# No outside git config: a host ~/.gitconfig (smoke-one) may sign commits, and an
+# agent GIT_CONFIG_* set or a git -c (GIT_CONFIG_PARAMETERS) may carry
+# core.hooksPath; either reddens a working hook.
+_pre_commit_hook_check() {
+    local d out
+    d=$(mktemp -d) || return 1
+    out=$( export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS \
+        && cd "$d" && git init -q && git config user.email smoke@toolbox && git config user.name smoke \
+        && printf "%s\n" "#!/bin/sh" "! grep -n TODO \"\$@\"" > check.sh && chmod +x check.sh \
+        && printf "%s\n" "repos:" "- repo: local" "  hooks:" "  - id: no-todo" "    name: no-todo" \
+            "    entry: ./check.sh" "    language: script" "    files: \\.txt\$" > .pre-commit-config.yaml \
+        && pre-commit install >/dev/null 2>&1 \
+        && echo ok > a.txt && git add -A && git commit -qm good >/dev/null 2>&1 \
+        && echo TODO > b.txt && git add b.txt && ! git commit -qm bad >/dev/null 2>&1 \
+        && echo gated )
+    rm -rf "$d"
+    [ "$out" = gated ] || return 1
+    echo "installed hook passes a clean commit, refuses a TODO one"
+}
+
 # Language servers are consumed over LSP by the Claude Code plugins, not run
 # by hand, so `--version` proves nothing about them: a bump can keep the binary
 # alive while the server can no longer start (the typescript major that dropped
@@ -787,6 +810,8 @@ check_optional  "gcloud"    gcloud   gcloud --version
 check_optional  "gke-gcloud-auth-plugin" gke-gcloud-auth-plugin gke-gcloud-auth-plugin --version
 check_optional  "azure"     az       az --version
 check_optional  "oci"       oci      oci --version
+check_optional  "pre-commit" pre-commit pre-commit --version
+check_optional  "pre-commit hook" pre-commit _pre_commit_hook_check
 check_optional  "graphify"  graphify sh -c '"'"'graphify --help >/dev/null && pip show graphifyy 2>/dev/null | grep ^Version:'"'"'
 check_optional  "cf"        cf       cf --version
 check_optional  "wrangler"  wrangler wrangler --version

@@ -72,6 +72,7 @@ ARG VUE_TYPESCRIPT_PLUGIN_VERSION=3.3.14
 ARG GCLOUD_VERSION=594.0.1
 ARG AZURE_CLI_VERSION=2.93.0
 ARG OCI_VERSION=3.97.1
+ARG PRE_COMMIT_VERSION=4.7.0
 ARG GRAPHIFY_VERSION=0.9.123
 ARG PLAYWRIGHT_VERSION=1.65.1
 ARG PLAYWRIGHT_CLI_VERSION=0.1.25
@@ -1222,6 +1223,35 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked,id=fetch-apt-cache \
       ln -s /opt/oci-cli/bin/oci /out/usr/local/bin/oci; \
       freeze-mtimes
 
+# pre-commit (git hook framework; how repos opt in: README). A venv at its final
+# path, as fetch-oci, so the hook `pre-commit install` writes records
+# /opt/pre-commit/bin/python3, a path every image rebuild keeps. Same Debian-suite
+# coupling as fetch-oci (its venv python3 is the system one): move this FROM with
+# `node-base`'s suite. pip stays in the venv: the cut fetch-oci makes was proven
+# safe for oci alone.
+FROM debian:trixie-slim AS fetch-pre-commit
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY --link --from=fetch-base /usr/local/bin/ /usr/local/bin/
+ARG DEBIAN_FRONTEND=noninteractive
+ARG PRE_COMMIT_VERSION
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked,id=fetch-apt-cache \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=fetch-apt-lists \
+    --mount=type=cache,target=/root/.cache/pip,id=pip-cache \
+    set -eux; \
+      rm -f /etc/apt/apt.conf.d/docker-clean; \
+      apt-get update -qqy; \
+      apt-get install -qqy --no-install-recommends python3 python3-venv; \
+      python3 -m venv /opt/pre-commit; \
+      /opt/pre-commit/bin/pip install --timeout 300 --retries 5 "pre-commit==${PRE_COMMIT_VERSION}"; \
+      /opt/pre-commit/bin/pre-commit --version; \
+      # Below every pre-commit above: .claude/rules/image-build.md ("Delete only
+      # from the layer that created the bytes").
+      find /opt/pre-commit -type d -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null || true; \
+      mkdir -p /out/opt /out/usr/local/bin; \
+      cp -a /opt/pre-commit /out/opt/pre-commit; \
+      ln -s /opt/pre-commit/bin/pre-commit /out/usr/local/bin/pre-commit; \
+      freeze-mtimes
+
 # The three heaviest tail RUNs, moved out — ADR 0002 follow-up 2, which named
 # the direction and left it undone: "with the tail emptied, an archive update
 # moves the base layer and little else". Emptying the tail is not about total
@@ -2207,6 +2237,7 @@ COPY --link --from=fetch-brew     /out/ /
 COPY --link --from=fetch-codegraph /out/ /
 COPY --link --from=fetch-pi       /out/ /
 COPY --link --from=fetch-oci      /out/ /
+COPY --link --from=fetch-pre-commit /out/ /
 COPY --link --from=fetch-azure    /out/ /
 COPY --link --from=fetch-codex    /out/ /
 COPY --link --from=gen-codex-config /out/ /

@@ -94,6 +94,7 @@ func commandsIn(line string) []string {
 var pycacheOwners = map[string][]string{
 	"/out/opt/google-cloud-sdk":  {"gcloud", "gsutil", "bq", "gke-gcloud-auth-plugin"},
 	"/opt/oci-cli":               {"oci"},
+	"/opt/pre-commit":            {"pre-commit"},
 	"/opt/az":                    {"az"},
 	"/out/usr/local/lib/python*": {"python3", "pip", "graphify"},
 }

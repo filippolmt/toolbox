@@ -11,8 +11,8 @@ import (
 func TestDefaults(t *testing.T) {
 	mounts := Defaults()
 
-	if len(mounts) != 42 {
-		t.Fatalf("expected 42 default mounts, got %d", len(mounts))
+	if len(mounts) != 43 {
+		t.Fatalf("expected 43 default mounts, got %d", len(mounts))
 	}
 
 	// ~/.secrets must NOT be present (D-08).
@@ -61,6 +61,7 @@ func TestDefaults(t *testing.T) {
 	assertMount(t, mounts, "~/.toolbox/wrangler", false, true)
 	assertMount(t, mounts, "~/.toolbox/kube", false, true)
 	assertMount(t, mounts, "~/.toolbox/playwright-cache", false, true)
+	assertMount(t, mounts, "~/.toolbox/pre-commit-cache", false, true)
 	// Playwright-cli workspace config: read-write, create-if-missing.
 	assertMount(t, mounts, "~/.toolbox/playwright-config", false, true)
 	// User-defined hooks dir: read-only, create-if-missing.

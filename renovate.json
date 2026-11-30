@@ -308,6 +308,13 @@
     {
       "customType": "regex",
       "managerFilePatterns": ["/^internal/build/assets/Dockerfile$/"],
+      "matchStrings": ["ARG\\s+PRE_COMMIT_VERSION=(?<currentValue>\\S+)"],
+      "datasourceTemplate": "pypi",
+      "packageNameTemplate": "pre-commit"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^internal/build/assets/Dockerfile$/"],
       "matchStrings": ["ARG\\s+PLAYWRIGHT_VERSION=(?<currentValue>\\S+)"],
       "datasourceTemplate": "npm",
       "packageNameTemplate": "playwright"

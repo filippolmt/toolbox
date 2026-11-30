@@ -150,6 +150,14 @@ The empty `credential.helper=` clears the bridge for this invocation only.
 
 **Fix:** run `toolbox-refresh` from anywhere inside the repo (`toolbox-refresh graphify` for one tool). It re-runs the installers of the tools the repo opted in to and re-syncs the global agent skills; a repo that never ran `graphify-init`, `codegraph-init` or `pwcli-init` is left alone.
 
+## A commit made from the host fails with "`pre-commit` not found"
+
+**Symptom:** in a repo where you ran `pre-commit install` inside the toolbox, a commit made on the host (terminal or a git GUI) stops with `` `pre-commit` not found.  Did you forget to activate your virtualenv? ``.
+
+**Cause:** the hook lives in the repo's `.git/hooks`, which a repo under a host path shares with the host. It runs the Python it recorded at install time (`/opt/pre-commit/bin/python3`, inside the image), then falls back to `pre-commit` on `PATH`; on the host the first does not exist, so without the second the hook exits 1.
+
+**Fix:** install `pre-commit` on the host (`brew install pre-commit`, `pipx install pre-commit`, …). A git GUI needs it on the `PATH` it launches with, which may not be your shell's. It keeps its hook environments in the host's own `~/.cache/pre-commit`, apart from the container's `pre-commit-cache` mount, so the first host commit builds them once. To drop the hook instead: `pre-commit uninstall` in the repo.
+
 ## A new `.test` app is unreachable from the container
 
 **Symptom:** `https://<name>.test` works in the host browser but fails to resolve/connect inside a shell that was already open.

@@ -12,7 +12,7 @@ Exact pinned versions live in [`internal/build/assets/Dockerfile`](internal/buil
 - **Browser automation** — Playwright CLI (+ `playwright-cli` SKILLS build)
 - **Kubernetes / infra** — kubectl, kubectx + kubens, Helm, OpenTofu
 - **Cloud CLIs** — Google Cloud SDK (gcloud), Azure CLI (az), Oracle OCI CLI, Google Workspace CLI (`gws`), Cloudflare CLI (`cf`, Wrangler vNext preview) + Wrangler (`wrangler`)
-- **Git / forge** — GitHub CLI (gh), GitLab CLI (glab), Worktrunk (`wt`, git worktrees for parallel agents — [guide](docs/worktrunk.md)), Docker CLI + Docker Compose
+- **Git / forge** — GitHub CLI (gh), GitLab CLI (glab), Worktrunk (`wt`, git worktrees for parallel agents — [guide](docs/worktrunk.md)), pre-commit (per repo: `pre-commit install`), Docker CLI + Docker Compose
 - **Code intelligence** — graphify (PyPI `graphifyy`), codegraph (npm `@colbymchenry/codegraph`), SonarQube CLI (`sonar`)
 - **Shell / CLI ergonomics** — Zsh bundle (Oh-My-Zsh + fzf + zoxide), atuin (SQLite shell history, Ctrl-R fuzzy search), tmux, fd, eza, jq, yq, starship, bat, git
 - **Runtime package sources** — Homebrew (Linuxbrew — `brew install` anything else at runtime)
@@ -118,6 +118,8 @@ Optional, via `~/.toolbox.yaml` (global) or `.toolbox.yaml` in the project direc
 **Bridge (browser / editor / proximo / sound / host terminals).** An opt-in per-user host daemon (`toolbox bridge install`) that lets in-container `xdg-open`, `code`/`codium`, and an allowlisted set of `proximo` subcommands reach the host's browser, editor, and proximo binary, herdr's agent chimes reach the host's audio output, and `hc-host` in the Herdr Core Shell message the agents herdr.app runs on the host — token-authenticated, `127.0.0.1`-only. → [docs/bridge.md](docs/bridge.md)
 
 **Agent skills.** Bundled tools that publish an agent skill (gh, glab, herdr, Worktrunk, …) have it installed for Claude Code, Codex and pi at every container start, from the copy matching the bundled version. graphify, codegraph and playwright-cli are per-repo instead: opt a repo in once with `graphify-init`, `codegraph-init` or `pwcli-init` from inside it, and run `toolbox-refresh` there after an image update to bring those installs up to date — nothing writes into a repo on its own. → [shell-start internals](docs/internals/shell-start.md#per-repo-code-graph-skills-graphify-and-codegraph)
+
+**pre-commit.** Bundled, never wired in: no git template dir, no `core.hooksPath`. Opt a repo in with `pre-commit install` from inside it; hook environments persist in the `pre-commit-cache` mount. The hook lands in the repo's `.git/hooks`, which the host shares for a repo under a host path: a commit made from the host then needs `pre-commit` on the host's `PATH`, or it fails. → [troubleshooting](docs/troubleshooting.md#a-commit-made-from-the-host-fails-with-pre-commit-not-found)
 
 **Agent guardrails.** Claude Code, Codex and pi run a hook before every shell command that blocks these mistakes: a Docker bind mount from a container-local path (it would reach the host daemon empty), `git commit -a` and a `git stash` without a pathspec, which sweep up work that is not the agent's, a `git stash pop`/`apply` without a reference, which can apply another session's, and a discard of every uncommitted change in the tree (`git reset --hard`, `git checkout .`, `git restore .`, a forced `git clean` or switch). The agent gets the reason and the way out. → [troubleshooting](docs/troubleshooting.md#an-agent-command-is-blocked-by-the-agent-guardrails)
 
