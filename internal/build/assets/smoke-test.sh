@@ -558,7 +558,7 @@ _pw_deps_check() {
 _pre_commit_hook_check() {
     local d out
     d=$(mktemp -d) || return 1
-    out=$( export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && unset GIT_CONFIG_COUNT \
+    out=$( export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS \
         && cd "$d" && git init -q && git config user.email smoke@toolbox && git config user.name smoke \
         && printf "%s\n" "#!/bin/sh" "! grep -n TODO \"\$@\"" > check.sh && chmod +x check.sh \
         && printf "%s\n" "repos:" "- repo: local" "  hooks:" "  - id: no-todo" "    name: no-todo" \
