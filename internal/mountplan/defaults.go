@@ -176,6 +176,9 @@ func defaults() []config.Mount {
 		// so pip only runs inside a virtualenv here — this bind pays off for
 		// venv work and is inert otherwise.
 		{Name: "pip-cache", Source: "~/.toolbox/pip-cache", Target: "/home/toolbox/.cache/pip", ReadOnly: false, CreateIfMissing: true},
+		// pre-commit's hook environments: without the bind, the first commit in
+		// every new container rebuilds each repo's hook envs from scratch.
+		{Name: "pre-commit-cache", Source: "~/.toolbox/pre-commit-cache", Target: "/home/toolbox/.cache/pre-commit", ReadOnly: false, CreateIfMissing: true},
 		// Gradle's cache, dependencies and wrapper distributions. Gradle keeps
 		// them in ~/.gradle, not under XDG_CACHE_HOME — the npm-cache shape. It
 		// also holds the user gradle.properties the Android installer writes
