@@ -1223,10 +1223,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked,id=fetch-apt-cache \
       ln -s /opt/oci-cli/bin/oci /out/usr/local/bin/oci; \
       freeze-mtimes
 
-# pre-commit (git hook framework). Shipped, not configured: no template dir, no
-# core.hooksPath — a repo opts in with `pre-commit install`. A venv at its final
+# pre-commit (git hook framework; how repos opt in: README). A venv at its final
 # path, as fetch-oci, so the hook `pre-commit install` writes records
-# /opt/pre-commit/bin/python, a path every image rebuild keeps. Same Debian-suite
+# /opt/pre-commit/bin/python3, a path every image rebuild keeps. Same Debian-suite
 # coupling as fetch-oci (its venv python3 is the system one): move this FROM with
 # `node-base`'s suite. pip stays in the venv: the cut fetch-oci makes was proven
 # safe for oci alone.

@@ -184,6 +184,7 @@ sections.** Every `##` of a linked guide needs an entry
 - [`git push` is refused for a change under `.github/workflows/`](troubleshooting.md#git-push-is-refused-for-a-change-under-githubworkflows)
 - [An agent command is blocked by the agent guardrails](troubleshooting.md#an-agent-command-is-blocked-by-the-agent-guardrails)
 - [A repo's graphify, codegraph or playwright-cli setup is out of date](troubleshooting.md#a-repos-graphify-codegraph-or-playwright-cli-setup-is-out-of-date)
+- [A commit made from the host fails with "`pre-commit` not found"](troubleshooting.md#a-commit-made-from-the-host-fails-with-pre-commit-not-found)
 - [A new .test app is unreachable from the container](troubleshooting.md#a-new-test-app-is-unreachable-from-the-container)
 - ["manifest unknown" with a registry mirror](troubleshooting.md#manifest-unknown-with-a-registry-mirror)
 - [herdr reopens in the wrong directory](troubleshooting.md#herdr-reopens-in-the-wrong-directory)
