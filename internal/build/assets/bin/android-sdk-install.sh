@@ -13,7 +13,7 @@ MANIFEST_URL=https://dl.google.com/android/repository/repository2-3.xml
 # the tool takes: sdkmanager installs only the latest platform-tools, the
 # cmdline-tools launcher fetches the latest android-cli, and the runtime comes
 # from the Debian archive, like the image's own apt layer.
-CMDLINE_TOOLS_BUILD=16111833
+CMDLINE_TOOLS_BUILD=17093898
 TEMURIN_VERSION=jdk-21.0.13.1+2
 
 accept=0
