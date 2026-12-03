@@ -5,6 +5,30 @@
 # Do not use `set -e`: sourced scripts must not crash the shell if a tool is
 # missing or a completion fails.
 
+# -- herdr.app terminals: restore the container env --------------------------
+# herdr-core hands its terminals a clean login env: import the main process's
+# (oldest child of PID 1, not tini) where the terminal lacks a variable, PATH
+# always, the reload marker never. Once per terminal, so a nested zsh keeps the
+# PATH its parent changed. First in this file, before any PATH prepend.
+# → docs/internals/shell-start.md#herdrapp-terminal-env
+if [ -n "${HC_TERMINAL_ID:-}" ] && [ -z "${TOOLBOX_HC_ENV_RESTORED:-}" ]; then
+    export TOOLBOX_HC_ENV_RESTORED=1
+    _toolbox_main=$(pgrep -o -P 1 2>/dev/null)
+    [ -r "/proc/$_toolbox_main/environ" ] || _toolbox_main=1
+    if [ -r "/proc/$_toolbox_main/environ" ]; then
+        for _toolbox_kv in ${(0)"$(<"/proc/$_toolbox_main/environ")"}; do
+            _toolbox_k=${_toolbox_kv%%=*}
+            # Not an identifier (an `env:` key like a-b): export would fail.
+            [[ -z $_toolbox_k || $_toolbox_k == [0-9]* || $_toolbox_k == *[^A-Za-z0-9_]* ]] && continue
+            case $_toolbox_k in PWD|OLDPWD|SHLVL|_|TOOLBOX_RELOAD_MARKER) continue ;; esac
+            if [ "$_toolbox_k" = PATH ] || (( ! ${+parameters[$_toolbox_k]} )); then
+                export "$_toolbox_kv"
+            fi
+        done
+    fi
+    unset _toolbox_main _toolbox_kv _toolbox_k
+fi
+
 # -- TERM upgrade: Ghostty host sending bare "xterm" -------------------------
 # Ghostty defaults TERM to "xterm-ghostty"; some users override to plain
 # "xterm" in their Ghostty config for SSH compatibility. Plain xterm terminfo

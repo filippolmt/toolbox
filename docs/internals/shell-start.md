@@ -32,6 +32,20 @@ The image bakes `ENV SHELL=/bin/zsh` (Dockerfile final stage). Nothing else puts
 
 The smoke test asserts the environ of **PID 1** (`tini`), never `$SHELL`: its body runs under `bash -c`, and bash fabricates `SHELL` from `/etc/passwd` when the variable is unset, so a `$SHELL` assertion would stay green with the `ENV` dropped.
 
+## herdr.app terminal env
+
+herdr-core's daemon (`herdr-core serve` in the [Herdr Core Shell](../../CONTEXT.md#herdr-core-shell)) runs on a clean login env, none of the container's, and every terminal herdr.app opens inherits it. Such a terminal starts without `STARSHIP_CONFIG` (starship falls back to its stock prompt), `CLAUDE_CONFIG_DIR`, `TOOLBOX_HERDR_MACHINE` (`hc-host` refuses) and the rest, with a `PATH` in `/etc/profile` order. A `docker exec` shell is unaffected: Docker hands it the container env.
+
+The block that opens `zshrc.sh` restores it in a shell with `HC_TERMINAL_ID` set:
+
+- **Source: the container's main process**, which `entrypoint.sh` ends in with `exec "$@"` and `pgrep -o -P 1` finds as the oldest child of PID 1. Not PID 1 itself: `tini` starts before the entrypoint, so its environ lacks what the entrypoint exports, such as the CA bundle variables when `/etc/toolbox/certs` holds a cert. PID 1 is only the fallback.
+- **Every variable the terminal lacks, and `PATH` always**: the terminal's `PATH` has the image's entries in another order, and `~/.local/bin` must stay last. The terminal keeps what it set itself (`HC_*`, `TERM`).
+- **Skipped**: the per-shell bookkeeping zsh owns (`PWD`, `SHLVL`, …), names that are not identifiers (`export` would fail at every terminal start), and `TOOLBOX_RELOAD_MARKER`: no host process waits on a herdr.app terminal, so `toolbox-reload` there would leave a request the next `toolbox herdr shell` acts on at exit by recreating the Shell.
+- **Once per terminal** (`TOOLBOX_HC_ENV_RESTORED`): `HC_TERMINAL_ID` is exported, so a nested zsh would otherwise reset the `PATH` its parent changed (an activated venv).
+- **First in the file**, because later sections prepend to `PATH`.
+
+Only processes started from that zsh get the env back; anything herdr-core starts without a shell keeps the daemon's env. The smoke check `herdr.app terminal env` runs where the entrypoint exports no certificate variable, with no reload marker and no invalid name in the env, so it cannot tell the main process from PID 1, never takes the PID 1 fallback (`tini` always has a child there) and never meets a skipped variable; it holds the import, the `PATH` order, the nested shell and the `HC_TERMINAL_ID` gate.
+
 ## User config in zshrc.d
 
 `~/.zshrc` is not a durable home for user config: the Dockerfile creates it with a truncating redirect (`echo '# managed by toolbox …' > /out/home/toolbox/.zshrc`) and it lives in the image layer, so every rebuild or image pull discards whatever the user added. The `~/.toolbox/startup.d` hooks are no substitute — they are bind-mounted read-only from the host, so they cannot be authored from inside the container where the user works, and they run as `bash` before any shell exists. `zshrc.sh` therefore sources `~/.toolbox-state/zshrc.d/*.zsh`, on the same read-write mount that already carries the history file, the compdump and the update-check cache. Last position in the file is deliberate: it runs after oh-my-zsh and after the alias block, so a snippet can override anything the image sets.
