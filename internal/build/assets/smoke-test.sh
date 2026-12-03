@@ -240,6 +240,14 @@ check_zsh() {
         grep -qzx "SHELL=/bin/zsh" /proc/1/environ 2>/dev/null
     }
 
+    # o2. a herdr.app terminal: herdr-core hands it a clean login env, and
+    # zshrc restores the container env from PID 1 (stock starship otherwise).
+    _zsh_herdr_terminal_env_check() {
+        result=$(env -i HOME=/home/toolbox PATH=/usr/bin:/bin HC_TERMINAL_ID=smoke \
+            zsh -i -c "print -r -- \$STARSHIP_CONFIG:\$HC_TERMINAL_ID" 2>/dev/null)
+        [ "$result" = "/etc/toolbox/starship.toml:smoke" ]
+    }
+
     # p. user config loader (ZSH-08) — a snippet dropped in
     # ~/.toolbox-state/zshrc.d is sourced by an interactive shell, and a
     # function it defines survives an alias of the same name.
@@ -468,6 +476,7 @@ cli_latest=
     _zsh_assert "locale charmap UTF-8"         _zsh_locale_check
     _zsh_assert "timezone data resolves"       _zsh_tz_check
     _zsh_assert "SHELL=/bin/zsh image env"     _zsh_shell_env_check
+    _zsh_assert "herdr.app terminal env"       _zsh_herdr_terminal_env_check
     _zsh_assert "zshrc.d user config loader"   _zsh_user_rc_check
     _zsh_assert "update banner silent"         _zsh_banner_none_check
     _zsh_assert "update banner ready"          _zsh_banner_ready_check

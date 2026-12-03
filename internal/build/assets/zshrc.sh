@@ -5,6 +5,23 @@
 # Do not use `set -e`: sourced scripts must not crash the shell if a tool is
 # missing or a completion fails.
 
+# -- herdr.app terminals: restore the container env --------------------------
+# herdr-core's daemon runs on a clean login env, so a herdr.app terminal
+# (HC_TERMINAL_ID) starts without the container's env: no STARSHIP_CONFIG
+# (stock starship prompt), CLAUDE_CONFIG_DIR, TOOLBOX_HERDR_MACHINE, … PID 1
+# still carries it: import every variable the terminal lacks, plus PATH, whose
+# order the image fixes. First in this file, before anything prepends to PATH.
+if [ -n "${HC_TERMINAL_ID:-}" ] && [ -r /proc/1/environ ]; then
+    for _toolbox_kv in ${(0)"$(</proc/1/environ)"}; do
+        _toolbox_k=${_toolbox_kv%%=*}
+        case $_toolbox_k in PWD|OLDPWD|SHLVL|_) continue ;; esac
+        if [ "$_toolbox_k" = PATH ] || (( ! ${+parameters[$_toolbox_k]} )); then
+            export "$_toolbox_kv"
+        fi
+    done
+    unset _toolbox_kv _toolbox_k
+fi
+
 # -- TERM upgrade: Ghostty host sending bare "xterm" -------------------------
 # Ghostty defaults TERM to "xterm-ghostty"; some users override to plain
 # "xterm" in their Ghostty config for SSH compatibility. Plain xterm terminfo
