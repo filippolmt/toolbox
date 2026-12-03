@@ -15,8 +15,8 @@ if [ -n "${HC_TERMINAL_ID:-}" ] && [ -z "${TOOLBOX_HC_ENV_RESTORED:-}" ]; then
     export TOOLBOX_HC_ENV_RESTORED=1
     _toolbox_main=$(pgrep -o -P 1 2>/dev/null)
     [ -r "/proc/${_toolbox_main:-1}/environ" ] || _toolbox_main=1
-    if [ -r "/proc/${_toolbox_main:-1}/environ" ]; then
-        for _toolbox_kv in ${(0)"$(<"/proc/${_toolbox_main:-1}/environ")"}; do
+    if [ -r "/proc/$_toolbox_main/environ" ]; then
+        for _toolbox_kv in ${(0)"$(<"/proc/$_toolbox_main/environ")"}; do
             _toolbox_k=${_toolbox_kv%%=*}
             # Not an identifier (an `env:` key like a-b): export would fail.
             [[ -z $_toolbox_k || $_toolbox_k == [0-9]* || $_toolbox_k == *[^A-Za-z0-9_]* ]] && continue
