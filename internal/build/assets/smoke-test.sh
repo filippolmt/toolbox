@@ -241,8 +241,8 @@ check_zsh() {
     }
 
     # o2. a herdr.app terminal: herdr-core hands it a clean login env, and
-    # zshrc restores the env of the container main process (the oldest child
-    # of PID 1): STARSHIP_CONFIG, and PATH ending with the main process PATH,
+    # zshrc restores the container env: STARSHIP_CONFIG, and PATH ending with
+    # the main process PATH,
     # whole and in order (zshrc prepends later). A nested zsh keeps the entry
     # its parent added to PATH; a shell without HC_TERMINAL_ID imports nothing.
     _zsh_herdr_terminal_env_check() {
