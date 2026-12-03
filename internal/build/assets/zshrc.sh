@@ -6,15 +6,13 @@
 # missing or a completion fails.
 
 # -- herdr.app terminals: restore the container env --------------------------
-# herdr-core's daemon runs on a clean login env, so a herdr.app terminal
-# (HC_TERMINAL_ID) starts without the container's env: no STARSHIP_CONFIG
-# (stock starship prompt), CLAUDE_CONFIG_DIR, TOOLBOX_HERDR_MACHINE, … The
-# container's main process still carries it, entrypoint exports included (PID 1
-# is tini, which predates them): import every variable the terminal lacks, plus
-# PATH, whose order the image fixes. Not the reload marker: no host process
-# waits on a herdr.app terminal. First in this file, before any PATH prepend.
-# Why: docs/internals/shell-start.md#herdrapp-terminal-env
-if [ -n "${HC_TERMINAL_ID:-}" ]; then
+# herdr-core hands its terminals a clean login env: import the main process's
+# (oldest child of PID 1, not tini) where the terminal lacks a variable, PATH
+# always, the reload marker never. Once per terminal, so a nested zsh keeps the
+# PATH its parent changed. First in this file, before any PATH prepend.
+# → docs/internals/shell-start.md#herdrapp-terminal-env
+if [ -n "${HC_TERMINAL_ID:-}" ] && [ -z "${TOOLBOX_HC_ENV_RESTORED:-}" ]; then
+    export TOOLBOX_HC_ENV_RESTORED=1
     _toolbox_main=$(pgrep -o -P 1 2>/dev/null)
     [ -r "/proc/${_toolbox_main:-1}/environ" ] || _toolbox_main=1
     if [ -r "/proc/${_toolbox_main:-1}/environ" ]; then
