@@ -14,7 +14,7 @@
 if [ -n "${HC_TERMINAL_ID:-}" ] && [ -z "${TOOLBOX_HC_ENV_RESTORED:-}" ]; then
     export TOOLBOX_HC_ENV_RESTORED=1
     _toolbox_main=$(pgrep -o -P 1 2>/dev/null)
-    [ -r "/proc/${_toolbox_main:-1}/environ" ] || _toolbox_main=1
+    [ -r "/proc/$_toolbox_main/environ" ] || _toolbox_main=1
     if [ -r "/proc/$_toolbox_main/environ" ]; then
         for _toolbox_kv in ${(0)"$(<"/proc/$_toolbox_main/environ")"}; do
             _toolbox_k=${_toolbox_kv%%=*}
