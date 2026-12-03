@@ -537,7 +537,7 @@ test("smoke-asset.sh layers the single-file assets over the image and runs one z
     writeFileSync(join(bin, "docker"), `#!/usr/bin/env bash
 case $1 in
 build) ctx=\${@: -1}; cp "$ctx/Dockerfile" "$SEEN"; cp "$ctx/assets/zshrc.sh" "$SEEN.zshrc" ;;
-run) while [ "$1" != -c ]; do shift; done; def=$(printf "%s" "$2" | sed "s#/etc/zsh/zshrc#$SEEN.zshrc#"); exec bash -c "$def" ;;
+run) while [ $# -gt 0 ] && [ "$1" != -c ]; do shift; done; [ $# -gt 0 ] || { echo "stub: no -c" >&2; exit 2; }; def=$(printf "%s" "$2" | sed "s#/etc/zsh/zshrc#$SEEN.zshrc#"); exec bash -c "$def" ;;
 esac
 `, { mode: 0o755 });
     const run = (label, extra = {}) => spawnSync(".github/scripts/smoke-asset.sh", [label, "img:test", assets], {

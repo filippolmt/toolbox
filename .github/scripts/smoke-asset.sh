@@ -23,8 +23,8 @@ case $(printf '%s' "$fns" | grep -c '^') in
 esac
 # Every _zsh_* function of check_zsh, so the helpers a check calls (the banner
 # seed/render/cleanup) are defined too; then only the named one runs.
-def=$(sed -n "/^    _zsh_[a-z0-9_]*() {/,/^    }/p" "$smoke")
-grep -q "^    ${fns}() {" <<<"$def" || { echo "smoke-asset.sh: no definition of $fns in $smoke" >&2; exit 1; }
+def=$(sed -n "/^    _zsh_[a-z0-9_]*() *{/,/^    }/p" "$smoke")
+grep -q "^    ${fns}() *{" <<<"$def" || { echo "smoke-asset.sh: no definition of $fns in $smoke" >&2; exit 1; }
 
 ctx=$(mktemp -d)
 trap 'rm -rf "$ctx"' EXIT
