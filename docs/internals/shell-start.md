@@ -44,7 +44,7 @@ The block that opens `zshrc.sh` restores it in a shell with `HC_TERMINAL_ID` set
 - **Once per terminal** (`TOOLBOX_HC_ENV_RESTORED`): `HC_TERMINAL_ID` is exported, so a nested zsh would otherwise reset the `PATH` its parent changed (an activated venv).
 - **First in the file**, because later sections prepend to `PATH`.
 
-Only processes started from that zsh get the env back; anything herdr-core starts without a shell keeps the daemon's env. The smoke check `herdr.app terminal env` runs where the entrypoint exports no certificate variable, with no reload marker and no invalid name in the env, so it cannot tell the main process from PID 1, never takes the PID 1 fallback (`tini` always has a child there) and never meets a skipped variable; it holds the import, the `PATH` order, the nested shell and the `HC_TERMINAL_ID` gate.
+Only processes started from that zsh get the env back; anything herdr-core starts without a shell keeps the daemon's env. Two smoke checks hold the block. `herdr.app terminal env`, inside the image, holds the import, the `PATH` order, the nested shell and the `HC_TERMINAL_ID` gate; it runs where `tini` has a child and the env holds no reload marker and no invalid name, so it cannot reach the rest. The `herdr.app terminal env source` section starts its own containers for those: one whose main process exports over `tini`'s env, with the marker and an invalid name, and one whose PID 1 has no child.
 
 ## User config in zshrc.d
 

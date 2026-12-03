@@ -931,6 +931,43 @@ echo "OK: oh-my-zsh on master, Homebrew origin/HEAD set"
 '
 
 echo ""
+echo "=== herdr.app terminal env source ==="
+# The in-body check `herdr.app terminal env` runs where tini has the body as its
+# child and the env holds no reload marker and no invalid name, so it never
+# reaches these paths of the zshrc block. Each container sets one up; the probe
+# is a herdr.app-like terminal: a docker exec (ppid 0, never a child of PID 1)
+# with a stripped env and HC_TERMINAL_ID.
+# → docs/internals/shell-start.md#herdrapp-terminal-env
+herdr_terminal() {
+    docker exec "$1" env -i HOME=/home/toolbox PATH=/usr/bin:/bin HC_TERMINAL_ID=smoke \
+        zsh -i -c "print -r -- \"\${$2-unset}\"" 2>&1
+}
+# Main process: tini carries the container env, the process it starts exports
+# over it, as entrypoint.sh does, plus a name export would refuse.
+cid=$(docker run -d -e NODE_EXTRA_CA_CERTS=/smoke-pid1 -e TOOLBOX_RELOAD_MARKER=/smoke-marker \
+    --entrypoint /usr/bin/tini "${IMAGE}" -g -- sh -c 'export NODE_EXTRA_CA_CERTS=/smoke-main; exec env smoke-bad=1 sleep 3600')
+CLEANUP_CID="$cid"
+out=$(herdr_terminal "$cid" NODE_EXTRA_CA_CERTS)
+[ "$(printf '%s\n' "$out" | tail -1)" = /smoke-main ] \
+    || { echo "FAILED: a herdr.app terminal did not take the main process env over PID 1: $out"; exit 1; }
+! printf '%s\n' "$out" | grep -q smoke-bad \
+    || { echo "FAILED: a herdr.app terminal tried to export an invalid name: $out"; exit 1; }
+out=$(herdr_terminal "$cid" TOOLBOX_RELOAD_MARKER)
+[ "$(printf '%s\n' "$out" | tail -1)" = unset ] \
+    || { echo "FAILED: a herdr.app terminal imported the reload marker: $out"; exit 1; }
+docker rm -f "$cid" >/dev/null 2>&1 || true
+echo "OK: env from the main process, reload marker and invalid name skipped"
+# PID 1 fallback: a PID 1 with no child leaves pgrep empty.
+cid=$(docker run -d --entrypoint sleep "${IMAGE}" 3600)
+CLEANUP_CID="$cid"
+out=$(herdr_terminal "$cid" STARSHIP_CONFIG)
+[ "$(printf '%s\n' "$out" | tail -1)" = /etc/toolbox/starship.toml ] \
+    || { echo "FAILED: with no main process the terminal did not fall back to PID 1: $out"; exit 1; }
+docker rm -f "$cid" >/dev/null 2>&1 || true
+CLEANUP_CID=""
+echo "OK: PID 1 fallback when PID 1 has no child"
+
+echo ""
 echo "=== Agent instructions (Claude Code, Codex, pi) ==="
 # One source, three delivery paths: Claude Code's managed CLAUDE.md, Codex's
 # /etc/codex/config.toml, pi's extension behind the bin/pi wrapper. A dropped
