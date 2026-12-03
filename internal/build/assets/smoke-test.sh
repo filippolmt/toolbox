@@ -241,11 +241,21 @@ check_zsh() {
     }
 
     # o2. a herdr.app terminal: herdr-core hands it a clean login env, and
-    # zshrc restores the container env from PID 1 (stock starship otherwise).
+    # zshrc restores the env of the container main process (the oldest child
+    # of PID 1): STARSHIP_CONFIG, and PATH ending with the main process PATH,
+    # whole and in order (zshrc prepends later). A shell without
+    # HC_TERMINAL_ID imports nothing.
     _zsh_herdr_terminal_env_check() {
+        main=$(pgrep -o -P 1) || return 1
+        p1=$(tr "\0" "\n" </proc/"$main"/environ | sed -n "s/^PATH=//p")
+        [ -n "$p1" ] || return 1
         result=$(env -i HOME=/home/toolbox PATH=/usr/bin:/bin HC_TERMINAL_ID=smoke \
-            zsh -i -c "print -r -- \$STARSHIP_CONFIG:\$HC_TERMINAL_ID" 2>/dev/null)
-        [ "$result" = "/etc/toolbox/starship.toml:smoke" ]
+            zsh -i -c "print -r -- \$STARSHIP_CONFIG:\$HC_TERMINAL_ID; print -r -- \$PATH" 2>/dev/null)
+        [ "$(printf "%s\n" "$result" | head -1)" = "/etc/toolbox/starship.toml:smoke" ] || return 1
+        case ":$(printf "%s\n" "$result" | sed -n 2p)" in *":$p1") ;; *) return 1 ;; esac
+        plain=$(env -i HOME=/home/toolbox PATH=/usr/bin:/bin \
+            zsh -i -c "print -r -- \$STARSHIP_CONFIG" 2>/dev/null)
+        [ -z "$plain" ]
     }
 
     # p. user config loader (ZSH-08) — a snippet dropped in

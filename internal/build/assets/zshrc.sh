@@ -8,18 +8,27 @@
 # -- herdr.app terminals: restore the container env --------------------------
 # herdr-core's daemon runs on a clean login env, so a herdr.app terminal
 # (HC_TERMINAL_ID) starts without the container's env: no STARSHIP_CONFIG
-# (stock starship prompt), CLAUDE_CONFIG_DIR, TOOLBOX_HERDR_MACHINE, … PID 1
-# still carries it: import every variable the terminal lacks, plus PATH, whose
-# order the image fixes. First in this file, before anything prepends to PATH.
-if [ -n "${HC_TERMINAL_ID:-}" ] && [ -r /proc/1/environ ]; then
-    for _toolbox_kv in ${(0)"$(</proc/1/environ)"}; do
-        _toolbox_k=${_toolbox_kv%%=*}
-        case $_toolbox_k in PWD|OLDPWD|SHLVL|_) continue ;; esac
-        if [ "$_toolbox_k" = PATH ] || (( ! ${+parameters[$_toolbox_k]} )); then
-            export "$_toolbox_kv"
-        fi
-    done
-    unset _toolbox_kv _toolbox_k
+# (stock starship prompt), CLAUDE_CONFIG_DIR, TOOLBOX_HERDR_MACHINE, … The
+# container's main process still carries it, entrypoint exports included (PID 1
+# is tini, which predates them): import every variable the terminal lacks, plus
+# PATH, whose order the image fixes. Not the reload marker: no host process
+# waits on a herdr.app terminal. First in this file, before any PATH prepend.
+# Why: docs/internals/shell-start.md#herdrapp-terminal-env
+if [ -n "${HC_TERMINAL_ID:-}" ]; then
+    _toolbox_main=$(pgrep -o -P 1 2>/dev/null)
+    [ -r "/proc/${_toolbox_main:-1}/environ" ] || _toolbox_main=1
+    if [ -r "/proc/${_toolbox_main:-1}/environ" ]; then
+        for _toolbox_kv in ${(0)"$(<"/proc/${_toolbox_main:-1}/environ")"}; do
+            _toolbox_k=${_toolbox_kv%%=*}
+            # Not an identifier (an `env:` key like a-b): export would fail.
+            [[ -z $_toolbox_k || $_toolbox_k == [0-9]* || $_toolbox_k == *[^A-Za-z0-9_]* ]] && continue
+            case $_toolbox_k in PWD|OLDPWD|SHLVL|_|TOOLBOX_RELOAD_MARKER) continue ;; esac
+            if [ "$_toolbox_k" = PATH ] || (( ! ${+parameters[$_toolbox_k]} )); then
+                export "$_toolbox_kv"
+            fi
+        done
+    fi
+    unset _toolbox_main _toolbox_kv _toolbox_k
 fi
 
 # -- TERM upgrade: Ghostty host sending bare "xterm" -------------------------
