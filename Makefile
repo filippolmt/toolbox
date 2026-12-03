@@ -145,9 +145,9 @@ smoke-one: ## Run one smoke-test check against this container's tools, no image 
 	@test -n "$(CHECK)" || { echo 'smoke-one: set CHECK="<check name>"' >&2; exit 1; }
 	bash .github/scripts/smoke-one.sh "$(CHECK)"
 
-smoke-asset: ## Run one zsh smoke check against the published image with this tree's single-file assets layered on (CHECK="<check label>"; ZSHRC=<file> to try a mutated zshrc)
+smoke-asset: ## Run one zsh smoke check against the image with this tree's single-file assets layered on (CHECK="<check label>"; FULL=... picks the image; ZSHRC=<file> to try a mutated zshrc)
 	@test -n "$(CHECK)" || { echo 'smoke-asset: set CHECK="<check label>"' >&2; exit 1; }
-	ZSHRC="$(ZSHRC)" bash .github/scripts/smoke-asset.sh "$(CHECK)"
+	ZSHRC="$(ZSHRC)" bash .github/scripts/smoke-asset.sh "$(CHECK)" "$(FULL)"
 
 test-graphify-hooks: ## Test graphify git hooks in the existing image (FULL=... overrides it; no build)
 	bash .github/scripts/test-graphify-hooks.sh "$(FULL)"

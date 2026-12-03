@@ -139,8 +139,9 @@ helper defined inside its body, or on files only the image carries, still needs
 `make test`, which stays the gate.
 
 `make smoke-asset CHECK="<check label>"` reaches the zsh checks `smoke-one`
-cannot: a function `check_zsh` reports through `_zsh_assert`, run in a
-throwaway overlay of the published image that carries every single-file asset
+cannot: a function `check_zsh` reports through `_zsh_assert` under a literal
+label, run in a throwaway overlay of the image (`FULL=`, the registry tag by
+default) that carries every single-file asset
 of this tree at its image path (`zshrc.sh`, `starship.toml`, `bin/*`). It takes
 about as long as the entrypoint, not an image build, so it is the loop for an
 edit to those files across review rounds; `make test` runs once, on the last

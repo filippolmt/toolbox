@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# Run one zsh smoke check (a function check_zsh reports through _zsh_assert)
+# Run one zsh smoke check (a function check_zsh reports through _zsh_assert,
+# under a literal label: the plugin/<name> loop is out of reach)
 # against an image carrying this tree's assets, without the full image build:
 # a throwaway overlay over IMAGE gets every single-file COPY of the Dockerfile,
 # so an edited zshrc.sh, starship.toml or bin/ script is what the check meets.
 # The build context goes through the Docker client, so no bind mount and no
 # host path. ZSHRC=<file> layers that file as /etc/zsh/zshrc instead, to watch
 # the check go red on a mutated copy. `make test` stays the gate.
-# Usage: smoke-asset.sh <check label> [image] [assets dir]
+# Usage: smoke-asset.sh <check label> <image> [assets dir]
 set -euo pipefail
 
-label=${1:?usage: smoke-asset.sh <check label> [image] [assets dir]}
-image=${2:-ghcr.io/filippolmt/toolbox:latest}
+label=${1:?usage: smoke-asset.sh <check label> <image> [assets dir]}
+image=${2:?usage: smoke-asset.sh <check label> <image> [assets dir]}
 assets=${3:-internal/build/assets}
 smoke=$assets/smoke-test.sh
 
@@ -20,8 +21,10 @@ case $(printf '%s' "$fns" | grep -c '^') in
 0) echo "smoke-asset.sh: no _zsh_assert line names \"$label\" in $smoke" >&2; exit 1 ;;
 *) printf 'smoke-asset.sh: more than one _zsh_assert names "%s":\n%s\n' "$label" "$fns" >&2; exit 1 ;;
 esac
-def=$(sed -n "/^    ${fns}() {/,/^    }/p" "$smoke")
-[ -n "$def" ] || { echo "smoke-asset.sh: no definition of $fns in $smoke" >&2; exit 1; }
+# Every _zsh_* function of check_zsh, so the helpers a check calls (the banner
+# seed/render/cleanup) are defined too; then only the named one runs.
+def=$(sed -n "/^    _zsh_[a-z0-9_]*() {/,/^    }/p" "$smoke")
+grep -q "^    ${fns}() {" <<<"$def" || { echo "smoke-asset.sh: no definition of $fns in $smoke" >&2; exit 1; }
 
 ctx=$(mktemp -d)
 trap 'rm -rf "$ctx"' EXIT

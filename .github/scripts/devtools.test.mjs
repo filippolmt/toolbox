@@ -514,8 +514,12 @@ test("smoke-asset.sh layers the single-file assets over the image and runs one z
     ].join("\n"));
     writeFileSync(join(assets, "smoke-test.sh"), [
       "check_zsh() {",
+      // A check calling a helper defined beside it, as the banner checks do.
+      "    _zsh_read_zshrc() {",
+      "        cat /etc/zsh/zshrc",
+      "    }",
       "    _zsh_good_check() {",
-      '        [ "$(cat /etc/zsh/zshrc)" = "tree zshrc" ]',
+      '        [ "$(_zsh_read_zshrc)" = "tree zshrc" ]',
       "    }",
       "    _zsh_bad_check() {",
       "        false",
@@ -533,7 +537,7 @@ test("smoke-asset.sh layers the single-file assets over the image and runs one z
     writeFileSync(join(bin, "docker"), `#!/usr/bin/env bash
 case $1 in
 build) ctx=\${@: -1}; cp "$ctx/Dockerfile" "$SEEN"; cp "$ctx/assets/zshrc.sh" "$SEEN.zshrc" ;;
-run) shift 5; def=$(printf "%s" "$1" | sed "s#/etc/zsh/zshrc#$SEEN.zshrc#"); exec bash -c "$def" ;;
+run) while [ "$1" != -c ]; do shift; done; def=$(printf "%s" "$2" | sed "s#/etc/zsh/zshrc#$SEEN.zshrc#"); exec bash -c "$def" ;;
 esac
 `, { mode: 0o755 });
     const run = (label, extra = {}) => spawnSync(".github/scripts/smoke-asset.sh", [label, "img:test", assets], {
