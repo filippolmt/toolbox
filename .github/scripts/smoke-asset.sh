@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Run one zsh smoke check (a function check_zsh reports through _zsh_assert)
+# against an image carrying this tree's assets, without the full image build:
+# a throwaway overlay over IMAGE gets every single-file COPY of the Dockerfile,
+# so an edited zshrc.sh, starship.toml or bin/ script is what the check meets.
+# The build context goes through the Docker client, so no bind mount and no
+# host path. ZSHRC=<file> layers that file as /etc/zsh/zshrc instead, to watch
+# the check go red on a mutated copy. `make test` stays the gate.
+# Usage: smoke-asset.sh <check label> [image] [assets dir]
+set -euo pipefail
+
+label=${1:?usage: smoke-asset.sh <check label> [image] [assets dir]}
+image=${2:-ghcr.io/filippolmt/toolbox:latest}
+assets=${3:-internal/build/assets}
+smoke=$assets/smoke-test.sh
+
+fns=$(awk -v l="\"$label\"" '$1 == "_zsh_assert" && index($0, l " ") { print $NF }' "$smoke")
+case $(printf '%s' "$fns" | grep -c '^') in
+1) ;;
+0) echo "smoke-asset.sh: no _zsh_assert line names \"$label\" in $smoke" >&2; exit 1 ;;
+*) printf 'smoke-asset.sh: more than one _zsh_assert names "%s":\n%s\n' "$label" "$fns" >&2; exit 1 ;;
+esac
+def=$(sed -n "/^    ${fns}() {/,/^    }/p" "$smoke")
+[ -n "$def" ] || { echo "smoke-asset.sh: no definition of $fns in $smoke" >&2; exit 1; }
+
+ctx=$(mktemp -d)
+trap 'rm -rf "$ctx"' EXIT
+printf 'FROM %s\n' "$image" >"$ctx/Dockerfile"
+# Single-file COPYs of the build context: one source, one destination. A
+# directory source, a --from stage and a /tmp or /src staging copy stay as the
+# image built them.
+while read -r chmod src dst; do
+    case $dst in */) dst=$dst${src##*/} ;; esac
+    file=$assets/$src
+    [ "$src" = zshrc.sh ] && [ -n "${ZSHRC:-}" ] && file=$ZSHRC
+    mkdir -p "$ctx/assets/$(dirname "$src")"
+    cp "$file" "$ctx/assets/$src"
+    printf 'COPY %s assets/%s %s\n' "$chmod" "$src" "$dst" >>"$ctx/Dockerfile"
+done < <(awk '
+    $1 == "COPY" && $2 == "--link" && !/--from/ {
+        chmod = "--chmod=0644"; n = 0
+        for (i = 3; i <= NF; i++) {
+            if ($i ~ /^--chmod=/) { chmod = $i; continue }
+            args[++n] = $i
+        }
+        if (n == 2 && args[1] !~ /\/$/ && args[2] !~ /^\/(tmp|src)\//) print chmod, args[1], args[2]
+    }' "$assets/Dockerfile")
+
+tag=toolbox-smoke-asset:local
+docker build -q -t "$tag" "$ctx" >/dev/null
+if docker run --rm "$tag" bash -c "$def"$'\n'"$fns"; then
+    echo "OK: zsh/$label"
+else
+    echo "FAILED: zsh/$label"
+    exit 1
+fi

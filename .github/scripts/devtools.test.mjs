@@ -493,6 +493,76 @@ esac
   }
 });
 
+test("smoke-asset.sh layers the single-file assets over the image and runs one zsh check", () => {
+  const dir = mkdtempSync(join(tmpdir(), "smoke-asset-"));
+  try {
+    const assets = join(dir, "assets");
+    const bin = join(dir, "bin");
+    mkdirSync(join(assets, "bin"), { recursive: true });
+    mkdirSync(bin);
+    writeFileSync(join(assets, "zshrc.sh"), "tree zshrc\n");
+    writeFileSync(join(assets, "starship.toml"), "tree starship\n");
+    writeFileSync(join(assets, "bin", "hc-host"), "tree hc-host\n");
+    writeFileSync(join(assets, "Dockerfile"), [
+      "COPY --link zshrc.sh /etc/zsh/zshrc",
+      "COPY --link --chmod=0755 bin/hc-host /usr/local/bin/hc-host",
+      "COPY --link starship.toml /etc/toolbox/",
+      "COPY --link init.d/ /usr/local/lib/toolbox/init.d/",
+      "COPY --link agent-instructions.md /tmp/agent-instructions.md",
+      "COPY --link --from=fetch-x /out/ /",
+      "COPY --link a.sh b.sh /tmp/lib/",
+    ].join("\n"));
+    writeFileSync(join(assets, "smoke-test.sh"), [
+      "check_zsh() {",
+      "    _zsh_good_check() {",
+      '        [ "$(cat /etc/zsh/zshrc)" = "tree zshrc" ]',
+      "    }",
+      "    _zsh_bad_check() {",
+      "        false",
+      "    }",
+      '    _zsh_assert "good"  _zsh_good_check',
+      '    _zsh_assert "good twice" _zsh_bad_check',
+      '    _zsh_assert "bad"   _zsh_bad_check',
+      '    _zsh_assert "dup"   _zsh_bad_check',
+      '    _zsh_assert "dup"   _zsh_good_check',
+      "}",
+    ].join("\n"));
+    const log = join(dir, "Dockerfile.seen");
+    // Stub docker: build keeps the overlay Dockerfile and its files; run plays
+    // the function on the host against the layered zshrc.
+    writeFileSync(join(bin, "docker"), `#!/usr/bin/env bash
+case $1 in
+build) ctx=\${@: -1}; cp "$ctx/Dockerfile" "$SEEN"; cp "$ctx/assets/zshrc.sh" "$SEEN.zshrc" ;;
+run) shift 5; def=$(printf "%s" "$1" | sed "s#/etc/zsh/zshrc#$SEEN.zshrc#"); exec bash -c "$def" ;;
+esac
+`, { mode: 0o755 });
+    const run = (label, extra = {}) => spawnSync(".github/scripts/smoke-asset.sh", [label, "img:test", assets], {
+      cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, SEEN: log, ...extra },
+    });
+    const ok = run("good");
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(ok.stdout, /^OK: zsh\/good$/m);
+    assert.equal(readFileSync(log, "utf8"), [
+      "FROM img:test",
+      "COPY --chmod=0644 assets/zshrc.sh /etc/zsh/zshrc",
+      "COPY --chmod=0755 assets/bin/hc-host /usr/local/bin/hc-host",
+      "COPY --chmod=0644 assets/starship.toml /etc/toolbox/starship.toml",
+      "",
+    ].join("\n"), "only single-file, non-staging COPYs are layered, at their image path");
+    const bad = run("bad");
+    assert.notEqual(bad.status, 0, "a failing check must fail the run");
+    assert.match(bad.stdout, /^FAILED: zsh\/bad$/m);
+    const mutated = join(dir, "zshrc.mutated");
+    writeFileSync(mutated, "mutated zshrc\n");
+    assert.notEqual(run("good", { ZSHRC: mutated }).status, 0, "ZSHRC must replace the layered zshrc");
+    assert.equal(readFileSync(`${log}.zshrc`, "utf8"), "mutated zshrc\n");
+    assert.match(run("missing").stderr, /no _zsh_assert line names "missing"/);
+    assert.match(run("dup").stderr, /more than one _zsh_assert names "dup"/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("smoke-one.sh runs one check from its single-quoted body, and only one", () => {
   const dir = mkdtempSync(join(tmpdir(), "smoke-one-"));
   try {
