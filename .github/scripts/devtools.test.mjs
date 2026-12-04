@@ -542,7 +542,7 @@ test("smoke-asset.sh layers the single-file assets over the image and runs one z
     // the function on the host against the layered zshrc.
     writeFileSync(join(bin, "docker"), `#!/usr/bin/env bash
 case $1 in
-build) ctx=\${@: -1}; cp "$ctx/Dockerfile" "$SEEN"; cp "$ctx/assets/zshrc.sh" "$SEEN.zshrc" ;;
+build) ctx=\${@: -1}; cp "$ctx/Dockerfile" "$SEEN"; cp "$ctx/assets/zshrc.sh" "$SEEN.zshrc"; [ -n "$NO_ID" ] || echo sha256:stub ;;
 run) while [ $# -gt 0 ] && [ "$1" != -c ]; do shift; done; [ $# -gt 0 ] || { echo "stub: no -c" >&2; exit 2; }; def=$(printf "%s" "$2" | sed "s#/etc/zsh/zshrc#$SEEN.zshrc#"); exec bash -c "$def" ;;
 esac
 `, { mode: 0o755 });
@@ -567,6 +567,7 @@ esac
     writeFileSync(mutated, "mutated zshrc\n");
     assert.notEqual(run("good", { ZSHRC: mutated }).status, 0, "ZSHRC must replace the layered zshrc");
     assert.equal(readFileSync(`${log}.zshrc`, "utf8"), "mutated zshrc\n");
+    assert.match(run("good", { NO_ID: "1" }).stderr, /printed no image ID/, "a builder that loads nothing must fail loudly");
     assert.match(run("missing").stderr, /no _zsh_assert line names "missing"/);
     assert.match(run("dup").stderr, /more than one _zsh_assert names "dup"/);
   } finally {

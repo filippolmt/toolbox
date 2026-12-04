@@ -56,6 +56,8 @@ done < <(awk '
 
 # By image ID, untagged: parallel runs from two worktrees cannot swap overlays.
 id=$(docker build -q "$ctx")
+# A builder that does not load into the local store (buildx docker-container) prints no ID.
+[ -n "$id" ] || { echo "smoke-asset.sh: docker build -q printed no image ID: the builder did not load the overlay" >&2; exit 1; }
 trap 'rm -rf "$ctx"; docker rmi "$id" >/dev/null 2>&1 || true' EXIT
 if docker run --rm "$id" bash -c "$def"$'\n'"$fn"; then
     echo "OK: zsh/$label"
