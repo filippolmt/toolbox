@@ -293,8 +293,8 @@ test("gates cite only make targets and scripts that exist", () => {
 
 test("a changed .github/scripts shell script gets shellcheck at the severity CI runs", () => {
   const out = gatesFor([".github/scripts/check-branch-name.sh"]);
-  // ci.yml's shellcheck job runs -S error; a stricter local gate fails on what CI accepts.
-  assert.match(out, /^shellcheck -S error \.github\/scripts\/\*\.sh$/m, out);
+  // ci.yml's shellcheck job: a recursive find, -S error. A stricter local gate fails on what CI accepts.
+  assert.match(out, /^find \.github\/scripts -name '\*\.sh' -print0 \| xargs -0 shellcheck -S error$/m, out);
   assert.match(out, /CI: ci\.yml \(shellcheck\)/, out);
   assert.doesNotMatch(gatesFor([".github/scripts/complexity-patch.py"]), /^shellcheck/m);
 });
