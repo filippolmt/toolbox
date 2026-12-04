@@ -15,16 +15,21 @@ image=${2:?usage: smoke-asset.sh <check label> <image> [assets dir]}
 assets=${3:-internal/build/assets}
 smoke=$assets/smoke-test.sh
 
-fns=$(awk -v l="\"$label\"" '$1 == "_zsh_assert" && index($0, l " ") { print $NF }' "$smoke")
-case $(printf '%s' "$fns" | grep -c '^') in
+fn=$(awk -v l="\"$label\"" '$1 == "_zsh_assert" && index($0, l " ") { print $NF }' "$smoke")
+case $(printf '%s' "$fn" | grep -c '^') in
 1) ;;
 0) echo "smoke-asset.sh: no _zsh_assert line names \"$label\" in $smoke" >&2; exit 1 ;;
-*) printf 'smoke-asset.sh: more than one _zsh_assert names "%s":\n%s\n' "$label" "$fns" >&2; exit 1 ;;
+*) printf 'smoke-asset.sh: more than one _zsh_assert names "%s":\n%s\n' "$label" "$fn" >&2; exit 1 ;;
 esac
 # Every _zsh_* function of check_zsh, so the helpers a check calls (the banner
 # seed/render/cleanup) are defined too; then only the named one runs.
-def=$(sed -n "/^    _zsh_[a-z0-9_]*() *{/,/^    }/p" "$smoke")
-grep -q "^    ${fns}() *{" <<<"$def" || { echo "smoke-asset.sh: no definition of $fns in $smoke" >&2; exit 1; }
+# A one-line definition (`name() { …; }`) ends on its own line.
+def=$(awk '
+    /^    _zsh_[a-z0-9_]*\(\) *\{/ { inside = 1 }
+    inside { print }
+    inside && (/^    \}/ || /^    _zsh_[a-z0-9_]*\(\) *\{.*\}[[:space:]]*$/) { inside = 0 }
+' "$smoke")
+grep -q "^    ${fn}() *{" <<<"$def" || { echo "smoke-asset.sh: no definition of $fn in $smoke" >&2; exit 1; }
 
 ctx=$(mktemp -d)
 trap 'rm -rf "$ctx"' EXIT
@@ -49,9 +54,10 @@ done < <(awk '
         if (n == 2 && args[1] !~ /\/$/ && args[2] !~ /^\/(tmp|src)\//) print chmod, args[1], args[2]
     }' "$assets/Dockerfile")
 
-tag=toolbox-smoke-asset:local
-docker build -q -t "$tag" "$ctx" >/dev/null
-if docker run --rm "$tag" bash -c "$def"$'\n'"$fns"; then
+# By image ID, untagged: parallel runs from two worktrees cannot swap overlays.
+id=$(docker build -q "$ctx")
+trap 'rm -rf "$ctx"; docker rmi "$id" >/dev/null 2>&1 || true' EXIT
+if docker run --rm "$id" bash -c "$def"$'\n'"$fn"; then
     echo "OK: zsh/$label"
 else
     echo "FAILED: zsh/$label"

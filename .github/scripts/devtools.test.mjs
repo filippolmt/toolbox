@@ -527,7 +527,10 @@ test("smoke-asset.sh layers the single-file assets over the image and runs one z
       "    _zsh_bad_check() {",
       "        false",
       "    }",
+      // Spaced before the brace, as `_zsh_fzf_check()    {` is.
+      "    _zsh_spaced_check()    { true; }",
       '    _zsh_assert "good"  _zsh_good_check',
+      '    _zsh_assert "spaced" _zsh_spaced_check',
       '    _zsh_assert "good twice" _zsh_bad_check',
       '    _zsh_assert "bad"   _zsh_bad_check',
       '    _zsh_assert "dup"   _zsh_bad_check',
@@ -556,6 +559,7 @@ esac
       "COPY --chmod=0644 assets/starship.toml /etc/toolbox/starship.toml",
       "",
     ].join("\n"), "only single-file, non-staging COPYs are layered, at their image path");
+    assert.equal(run("spaced").status, 0, "a definition spaced before its brace must be found");
     const bad = run("bad");
     assert.notEqual(bad.status, 0, "a failing check must fail the run");
     assert.match(bad.stdout, /^FAILED: zsh\/bad$/m);
