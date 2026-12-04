@@ -936,31 +936,31 @@ echo "=== herdr.app terminal env source ==="
 # one up; the probe is a herdr.app-like terminal: a docker exec (ppid 0, never
 # a child of PID 1) with a stripped env and HC_TERMINAL_ID.
 # → docs/internals/shell-start.md#herdrapp-terminal-env
+# timeout runs inside the container: a hung zsh -i ends there, with the exec.
 herdr_terminal() {
-    docker exec "$1" env -i HOME=/home/toolbox PATH=/usr/bin:/bin HC_TERMINAL_ID=smoke \
+    docker exec "$1" timeout 60 env -i HOME=/home/toolbox PATH=/usr/bin:/bin HC_TERMINAL_ID=smoke \
         zsh -i -c "print -r -- \"\${$2-unset}\"" 2>&1
+}
+# expect_terminal <cid> <variable> <value> <failure>: the last line the probe prints.
+expect_terminal() {
+    out=$(herdr_terminal "$1" "$2")
+    [ "$(printf '%s\n' "$out" | tail -1)" = "$3" ] || { echo "FAILED: $4: $out"; exit 1; }
 }
 # Main process: tini carries the container env, the process it starts exports
 # over it, as entrypoint.sh does, plus a name export would refuse.
 cid=$(docker run -d -e NODE_EXTRA_CA_CERTS=/smoke-pid1 -e TOOLBOX_RELOAD_MARKER=/smoke-marker \
     --entrypoint /usr/bin/tini "${IMAGE}" -g -- sh -c 'export NODE_EXTRA_CA_CERTS=/smoke-main; exec env smoke-bad=1 sleep 3600')
 CLEANUP_CID="$cid"
-out=$(herdr_terminal "$cid" NODE_EXTRA_CA_CERTS)
-[ "$(printf '%s\n' "$out" | tail -1)" = /smoke-main ] \
-    || { echo "FAILED: a herdr.app terminal did not take the main process env over PID 1: $out"; exit 1; }
+expect_terminal "$cid" NODE_EXTRA_CA_CERTS /smoke-main "a herdr.app terminal did not take the main process env over PID 1"
 ! printf '%s\n' "$out" | grep -q smoke-bad \
     || { echo "FAILED: a herdr.app terminal tried to export an invalid name: $out"; exit 1; }
-out=$(herdr_terminal "$cid" TOOLBOX_RELOAD_MARKER)
-[ "$(printf '%s\n' "$out" | tail -1)" = unset ] \
-    || { echo "FAILED: a herdr.app terminal imported the reload marker: $out"; exit 1; }
+expect_terminal "$cid" TOOLBOX_RELOAD_MARKER unset "a herdr.app terminal imported the reload marker"
 docker rm -f "$cid" >/dev/null 2>&1 || true
 echo "OK: env from the main process, reload marker and invalid name skipped"
 # PID 1 fallback: a PID 1 with no child leaves pgrep empty.
 cid=$(docker run -d --entrypoint sleep "${IMAGE}" 3600)
 CLEANUP_CID="$cid"
-out=$(herdr_terminal "$cid" STARSHIP_CONFIG)
-[ "$(printf '%s\n' "$out" | tail -1)" = /etc/toolbox/starship.toml ] \
-    || { echo "FAILED: with no main process the terminal did not fall back to PID 1: $out"; exit 1; }
+expect_terminal "$cid" STARSHIP_CONFIG /etc/toolbox/starship.toml "with no main process the terminal did not fall back to PID 1"
 docker rm -f "$cid" >/dev/null 2>&1 || true
 CLEANUP_CID=""
 echo "OK: PID 1 fallback when PID 1 has no child"
