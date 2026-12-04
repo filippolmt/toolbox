@@ -39,7 +39,7 @@
 # (no value) immediately above the RUN — not merely inside the stage — that
 # consumes them, so a bump lands in that RUN's cache key and not in every one
 # below it.
-ARG GH_VERSION=2.106.0
+ARG GH_VERSION=2.106.1
 ARG GLAB_VERSION=1.135.0
 ARG GWS_VERSION=0.22.5
 ARG ATUIN_VERSION=18.26.0
@@ -59,7 +59,7 @@ ARG UV_VERSION=0.13.12
 # MAJOR.MINOR.PATCH.BUILD scheme (Renovate: loose versioning).
 ARG SONARQUBE_CLI_VERSION=1.13.1.18209
 ARG CLAUDE_CODE_VERSION=2.1.336
-ARG CODEX_CLI_VERSION=0.173.0
+ARG CODEX_CLI_VERSION=0.174.0
 ARG PI_CLI_VERSION=1.8.0
 ARG CODEGRAPH_VERSION=1.6.7
 ARG CF_CLI_VERSION=0.15.0
