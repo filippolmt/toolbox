@@ -138,6 +138,16 @@ one-line check whose tool is here too (`wt`, `git`, `gh`); a check built on a
 helper defined inside its body, or on files only the image carries, still needs
 `make test`, which stays the gate.
 
+`make smoke-asset CHECK="<check label>"` reaches the zsh checks `smoke-one`
+cannot: a function `check_zsh` reports through `_zsh_assert` under a literal
+label, run in a throwaway overlay of the image (`FULL=`, the registry tag by
+default) that carries every single-file asset
+of this tree at its image path (`zshrc.sh`, `starship.toml`, `bin/*`). It takes
+about as long as the entrypoint, not an image build, so it is the loop for an
+edit to those files across review rounds; `make test` runs once, on the last
+commit that changes the image. `ZSHRC=<file>` layers that file as the zshrc
+instead, to watch the check go red on a mutated copy.
+
 ## Host facts
 
 A fact only the host shows (its LaunchAgent, its `hc`, a file under its home) comes from the developer, or, from a herdr.app terminal of the Herdr Core Shell once the host's bridge serves `/hc`, from an agent on the host: `hc-host ls` to find one, then `hc-host send <terminal> "<command to run and what to report>"`. The answer arrives in your terminal as a message. → [Agents on the host](../herdr.md#agents-on-the-host)

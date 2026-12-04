@@ -291,8 +291,11 @@ test("gates cite only make targets and scripts that exist", () => {
   }
 });
 
-test("a changed .github/scripts shell script gets shellcheck as a command", () => {
-  assert.match(gatesFor([".github/scripts/check-branch-name.sh"]), /^shellcheck \.github\/scripts\/\*\.sh$/m);
+test("a changed .github/scripts shell script gets shellcheck at the severity CI runs", () => {
+  const out = gatesFor([".github/scripts/check-branch-name.sh"]);
+  // ci.yml's shellcheck job: a recursive find, -S error. A stricter local gate fails on what CI accepts.
+  assert.match(out, /^find \.github\/scripts -name '\*\.sh' -print0 \| xargs -0 shellcheck -S error$/m, out);
+  assert.match(out, /CI: ci\.yml \(shellcheck\)/, out);
   assert.doesNotMatch(gatesFor([".github/scripts/complexity-patch.py"]), /^shellcheck/m);
 });
 
@@ -490,6 +493,85 @@ esac
     assert.equal(run({}, []).result.status, 2);
   } finally {
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("smoke-asset.sh layers the single-file assets over the image and runs one zsh check", () => {
+  const dir = mkdtempSync(join(tmpdir(), "smoke-asset-"));
+  try {
+    const assets = join(dir, "assets");
+    const bin = join(dir, "bin");
+    mkdirSync(join(assets, "bin"), { recursive: true });
+    mkdirSync(bin);
+    writeFileSync(join(assets, "zshrc.sh"), "tree zshrc\n");
+    writeFileSync(join(assets, "starship.toml"), "tree starship\n");
+    writeFileSync(join(assets, "bin", "hc-host"), "tree hc-host\n");
+    writeFileSync(join(assets, "Dockerfile"), [
+      "COPY --link zshrc.sh /etc/zsh/zshrc",
+      "COPY --link --chmod=0755 bin/hc-host /usr/local/bin/hc-host",
+      "COPY --link starship.toml /etc/toolbox/",
+      "COPY --link init.d/ /usr/local/lib/toolbox/init.d/",
+      "COPY --link agent-instructions.md /tmp/agent-instructions.md",
+      "COPY --link --from=fetch-x /out/ /",
+      "COPY --link a.sh b.sh /tmp/lib/",
+    ].join("\n"));
+    writeFileSync(join(assets, "smoke-test.sh"), [
+      "check_zsh() {",
+      // A check calling a helper defined beside it, as the banner checks do.
+      "    _zsh_read_zshrc() {",
+      "        cat /etc/zsh/zshrc",
+      "    }",
+      "    _zsh_good_check() {",
+      '        [ "$(_zsh_read_zshrc)" = "tree zshrc" ]',
+      "    }",
+      "    _zsh_bad_check() {",
+      "        false",
+      "    }",
+      // Spaced before the brace, as `_zsh_fzf_check()    {` is.
+      "    _zsh_spaced_check()    { true; }",
+      '    _zsh_assert "good"  _zsh_good_check',
+      '    _zsh_assert "spaced" _zsh_spaced_check',
+      '    _zsh_assert "good twice" _zsh_bad_check',
+      '    _zsh_assert "bad"   _zsh_bad_check',
+      '    _zsh_assert "dup"   _zsh_bad_check',
+      '    _zsh_assert "dup"   _zsh_good_check',
+      "}",
+    ].join("\n"));
+    const log = join(dir, "Dockerfile.seen");
+    // Stub docker: build keeps the overlay Dockerfile and its files; run plays
+    // the function on the host against the layered zshrc.
+    writeFileSync(join(bin, "docker"), `#!/usr/bin/env bash
+case $1 in
+build) ctx=\${@: -1}; cp "$ctx/Dockerfile" "$SEEN"; cp "$ctx/assets/zshrc.sh" "$SEEN.zshrc"; [ -n "$NO_ID" ] || echo sha256:stub ;;
+run) while [ $# -gt 0 ] && [ "$1" != -c ]; do shift; done; [ $# -gt 0 ] || { echo "stub: no -c" >&2; exit 2; }; def=$(printf "%s" "$2" | sed "s#/etc/zsh/zshrc#$SEEN.zshrc#"); exec bash -c "$def" ;;
+esac
+`, { mode: 0o755 });
+    const run = (label, extra = {}) => spawnSync(".github/scripts/smoke-asset.sh", [label, "img:test", assets], {
+      cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, SEEN: log, ...extra },
+    });
+    const ok = run("good");
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(ok.stdout, /^OK: zsh\/good$/m);
+    assert.equal(readFileSync(log, "utf8"), [
+      "FROM img:test",
+      "COPY --chmod=0644 assets/zshrc.sh /etc/zsh/zshrc",
+      "COPY --chmod=0755 assets/bin/hc-host /usr/local/bin/hc-host",
+      "COPY --chmod=0644 assets/starship.toml /etc/toolbox/starship.toml",
+      "",
+    ].join("\n"), "only single-file, non-staging COPYs are layered, at their image path");
+    assert.equal(run("spaced").status, 0, "a definition spaced before its brace must be found");
+    const bad = run("bad");
+    assert.notEqual(bad.status, 0, "a failing check must fail the run");
+    assert.match(bad.stdout, /^FAILED: zsh\/bad$/m);
+    const mutated = join(dir, "zshrc.mutated");
+    writeFileSync(mutated, "mutated zshrc\n");
+    assert.notEqual(run("good", { ZSHRC: mutated }).status, 0, "ZSHRC must replace the layered zshrc");
+    assert.equal(readFileSync(`${log}.zshrc`, "utf8"), "mutated zshrc\n");
+    assert.match(run("good", { NO_ID: "1" }).stderr, /printed no image ID/, "a builder that loads nothing must fail loudly");
+    assert.match(run("missing").stderr, /no _zsh_assert line names "missing"/);
+    assert.match(run("dup").stderr, /more than one _zsh_assert names "dup"/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

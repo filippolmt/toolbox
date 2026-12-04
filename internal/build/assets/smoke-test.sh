@@ -931,6 +931,45 @@ echo "OK: oh-my-zsh on master, Homebrew origin/HEAD set"
 '
 
 echo ""
+echo "=== herdr.app terminal env source ==="
+# The zshrc block paths the in-body `herdr.app terminal env` check never reaches. Each container sets
+# one up; the probe is a herdr.app-like terminal: a docker exec (ppid 0, never
+# a child of PID 1) with a stripped env and HC_TERMINAL_ID.
+# → docs/internals/shell-start.md#herdrapp-terminal-env
+# timeout runs inside the container, so a hung probe ends there with the exec;
+# -k because an interactive zsh ignores the SIGTERM timeout sends first.
+herdr_terminal() {
+    docker exec "$1" timeout -k 5 60 env -i HOME=/home/toolbox PATH=/usr/bin:/bin HC_TERMINAL_ID=smoke \
+        zsh -i -c "print -r -- \"\${$2-unset}\"" 2>&1
+}
+# expect_terminal <cid> <variable> <value> <failure>: the last line the probe prints.
+expect_terminal() {
+    out=$(herdr_terminal "$1" "$2") || { echo "FAILED: $4: the probe exited $? (124/137: its deadline): $out"; exit 1; }
+    [ "$(printf '%s\n' "$out" | tail -1)" = "$3" ] || { echo "FAILED: $4: $out"; exit 1; }
+}
+# Main process: tini carries the container env, the process it starts exports
+# over it, as entrypoint.sh does, plus a name export would refuse.
+cid=$(docker run -d -e NODE_EXTRA_CA_CERTS=/smoke-pid1 -e TOOLBOX_RELOAD_MARKER=/smoke-marker \
+    --entrypoint /usr/bin/tini "${IMAGE}" -g -- sh -c 'export NODE_EXTRA_CA_CERTS=/smoke-main; exec env smoke-bad=1 sleep 3600')
+CLEANUP_CID="$cid"
+expect_terminal "$cid" NODE_EXTRA_CA_CERTS /smoke-main "a herdr.app terminal did not take the main process env over PID 1"
+# grep reads to EOF: -q would exit early, and with pipefail the writer's
+# SIGPIPE could turn a match into a pass.
+if herdr_terminal "$cid" NODE_EXTRA_CA_CERTS | grep smoke-bad >/dev/null; then
+    echo "FAILED: a herdr.app terminal tried to export an invalid name"; exit 1
+fi
+expect_terminal "$cid" TOOLBOX_RELOAD_MARKER unset "a herdr.app terminal imported the reload marker"
+docker rm -f "$cid" >/dev/null 2>&1 || true
+echo "OK: env from the main process, reload marker and invalid name skipped"
+# PID 1 fallback: a PID 1 with no child leaves pgrep empty.
+cid=$(docker run -d --entrypoint sleep "${IMAGE}" 3600)
+CLEANUP_CID="$cid"
+expect_terminal "$cid" STARSHIP_CONFIG /etc/toolbox/starship.toml "with no main process the terminal did not fall back to PID 1"
+docker rm -f "$cid" >/dev/null 2>&1 || true
+CLEANUP_CID=""
+echo "OK: PID 1 fallback when PID 1 has no child"
+
+echo ""
 echo "=== Agent instructions (Claude Code, Codex, pi) ==="
 # One source, three delivery paths: Claude Code's managed CLAUDE.md, Codex's
 # /etc/codex/config.toml, pi's extension behind the bin/pi wrapper. A dropped

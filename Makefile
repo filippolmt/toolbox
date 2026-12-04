@@ -126,7 +126,7 @@ BASE ?= origin/main
 # makes go-coverage fail closed before it runs the suite.
 COVERAGE_MIN := $(shell awk -F"'" '/^[[:space:]]+COVERAGE_MIN:/{print $$2; exit}' .github/workflows/ci.yml)
 
-.PHONY: go-dockergate go-dockergate-image go-test-image scratch build test smoke-one test-graphify-hooks shell shell-bash clean help go-build go-build-macos go-test go-coverage go-test-one go-vet go-test-verbose go-fmt go-lint go-lint-new go-preflight go-check gates check-devtools go-shell go-clean-cache go-run go-run-clean test-host-share check-links check-agent update-skills
+.PHONY: go-dockergate go-dockergate-image go-test-image scratch build test smoke-one smoke-asset test-graphify-hooks shell shell-bash clean help go-build go-build-macos go-test go-coverage go-test-one go-vet go-test-verbose go-fmt go-lint go-lint-new go-preflight go-check gates check-devtools go-shell go-clean-cache go-run go-run-clean test-host-share check-links check-agent update-skills
 
 build: ## Build the toolbox runtime image (tags: ghcr.io/filippolmt/toolbox:latest + toolbox-local:build; a linked worktree: toolbox-local:<worktree> only)
 	@echo "build tags:$(subst -t , ,$(BUILD_TAGS))"
@@ -144,6 +144,10 @@ test: build ## Build the image and run the smoke test
 smoke-one: ## Run one smoke-test check against this container's tools, no image build (CHECK="<check name>")
 	@test -n "$(CHECK)" || { echo 'smoke-one: set CHECK="<check name>"' >&2; exit 1; }
 	bash .github/scripts/smoke-one.sh "$(CHECK)"
+
+smoke-asset: ## Run one zsh smoke check against the image with this tree's single-file assets layered on (CHECK="<check label>"; FULL=... picks the image; ZSHRC=<file> to try a mutated zshrc)
+	@test -n "$(CHECK)" || { echo 'smoke-asset: set CHECK="<check label>"' >&2; exit 1; }
+	ZSHRC="$(ZSHRC)" bash .github/scripts/smoke-asset.sh "$(CHECK)" "$(FULL)"
 
 test-graphify-hooks: ## Test graphify git hooks in the existing image (FULL=... overrides it; no build)
 	bash .github/scripts/test-graphify-hooks.sh "$(FULL)"
@@ -176,7 +180,7 @@ gates: ## List the pre-push gates CI would run for what changed since BASE (defa
 
 check-devtools: ## Test local development targets and coverage preflight
 	node --test .github/scripts/*.test.mjs
-	shellcheck .github/scripts/go-dockergate.sh .github/scripts/format-go.sh .github/scripts/go-version.sh .github/scripts/apt-install.sh .github/scripts/smoke-one.sh
+	shellcheck .github/scripts/go-dockergate.sh .github/scripts/format-go.sh .github/scripts/go-version.sh .github/scripts/apt-install.sh .github/scripts/smoke-one.sh .github/scripts/smoke-asset.sh
 
 check-agent: ## Test project agent extensions
 	node --test .pi/tests/*.test.ts
