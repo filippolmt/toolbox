@@ -944,7 +944,7 @@ herdr_terminal() {
 }
 # expect_terminal <cid> <variable> <value> <failure>: the last line the probe prints.
 expect_terminal() {
-    out=$(herdr_terminal "$1" "$2") || { echo "FAILED: $4: the probe exited $? (137 is its deadline): $out"; exit 1; }
+    out=$(herdr_terminal "$1" "$2") || { echo "FAILED: $4: the probe exited $? (124/137: its deadline): $out"; exit 1; }
     [ "$(printf '%s\n' "$out" | tail -1)" = "$3" ] || { echo "FAILED: $4: $out"; exit 1; }
 }
 # Main process: tini carries the container env, the process it starts exports
@@ -953,7 +953,9 @@ cid=$(docker run -d -e NODE_EXTRA_CA_CERTS=/smoke-pid1 -e TOOLBOX_RELOAD_MARKER=
     --entrypoint /usr/bin/tini "${IMAGE}" -g -- sh -c 'export NODE_EXTRA_CA_CERTS=/smoke-main; exec env smoke-bad=1 sleep 3600')
 CLEANUP_CID="$cid"
 expect_terminal "$cid" NODE_EXTRA_CA_CERTS /smoke-main "a herdr.app terminal did not take the main process env over PID 1"
-if herdr_terminal "$cid" NODE_EXTRA_CA_CERTS | grep -q smoke-bad; then
+# grep reads to EOF: -q would exit early, and with pipefail the writer's
+# SIGPIPE could turn a match into a pass.
+if herdr_terminal "$cid" NODE_EXTRA_CA_CERTS | grep smoke-bad >/dev/null; then
     echo "FAILED: a herdr.app terminal tried to export an invalid name"; exit 1
 fi
 expect_terminal "$cid" TOOLBOX_RELOAD_MARKER unset "a herdr.app terminal imported the reload marker"
