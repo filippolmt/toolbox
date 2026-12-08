@@ -2,7 +2,7 @@ module github.com/filippolmt/toolbox
 
 go 1.26.7
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	charm.land/bubbles/v2 v2.2.2
