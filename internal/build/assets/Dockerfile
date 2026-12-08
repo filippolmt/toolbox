@@ -2126,9 +2126,10 @@ COPY --link --chmod=0755 bin/git-credential-toolbox /usr/local/bin/git-credentia
 # where the host plays them. Not a PulseAudio client — see the file header and
 # ADR-0009.
 COPY --link --chmod=0755 bin/paplay /usr/local/bin/paplay
-# Stable Chromium path for tools that look for a browser on their own:
-# impeccable (detect, shot) finds none in the image (it probes Chrome, Edge and
-# Brave names only), so IMPECCABLE_BROWSER names the wrapper over Playwright's.
+# Stable path to Playwright's Chromium. impeccable, a design-review CLI that
+# agent skills install at runtime (not bundled), scans URLs in a browser it
+# looks for by Chrome, Edge and Brave install names, none of which the image
+# has; IMPECCABLE_BROWSER is its override.
 COPY --link --chmod=0755 bin/playwright-chromium /usr/local/bin/playwright-chromium
 ENV IMPECCABLE_BROWSER=/usr/local/bin/playwright-chromium
 # proximo route projection. Reads the mounted effective-route inventory (legacy
