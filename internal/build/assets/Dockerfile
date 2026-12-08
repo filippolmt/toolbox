@@ -40,7 +40,7 @@
 # consumes them, so a bump lands in that RUN's cache key and not in every one
 # below it.
 ARG GH_VERSION=2.106.1
-ARG GLAB_VERSION=1.135.0
+ARG GLAB_VERSION=1.136.0
 ARG GWS_VERSION=0.22.5
 ARG ATUIN_VERSION=18.26.0
 ARG HERDR_VERSION=0.9.5
