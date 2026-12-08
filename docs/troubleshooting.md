@@ -156,7 +156,7 @@ The empty `credential.helper=` clears the bridge for this invocation only.
 
 **Cause:** the first is Playwright's Chromium not downloaded yet: the shell start sync is best-effort and skips it offline ([Playwright browser cache sync](internals/shell-start.md#playwright-browser-cache-sync)). The second is the page itself: impeccable waits for the network to go quiet, and a page that keeps polling (tracking scripts, live widgets) never does. impeccable offers no setting for that wait.
 
-**Fix:** run `playwright install chromium`. For a page that never goes quiet, start the browser yourself with `--remote-debugging-port=<port>`, open the page, and scan it with `impeccable detect --cdp <port>`.
+**Fix:** run `playwright install chromium`. For a page that never goes quiet, load it in a browser you start yourself (headless: the container has no display), then scan that page through its DevTools port: `playwright-chromium --headless --remote-debugging-port=<port> --user-data-dir=<tmp dir> <url> &`, then `impeccable detect --cdp <port>`.
 
 ## A commit made from the host fails with "`pre-commit` not found"
 
