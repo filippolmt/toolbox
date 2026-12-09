@@ -1,0 +1,16 @@
+#!/bin/sh
+# Stable path to the Chromium the pinned playwright downloads at runtime
+# (init.d/40-playwright-cli.sh). Its real path carries the revision and the
+# arch (chromium-<rev>/chrome-linux*/chrome), so it moves with every playwright
+# bump: ask playwright instead of globbing. CHROME_PATH points here. The
+# package path is the one init.d/40-playwright-cli.sh reads; a move fails the
+# smoke check with exit 1.
+# Exit 3 means "not downloaded yet", apart from 127 (node missing) and 1
+# (playwright moved), so the smoke check can tell them apart.
+set -eu
+exe=$(node -e "process.stdout.write(require('/usr/local/lib/node_modules/playwright').chromium.executablePath())")
+if [ ! -x "$exe" ]; then
+    echo "playwright-chromium: $exe missing; run \`playwright install chromium\`" >&2
+    exit 3
+fi
+exec "$exe" "$@"

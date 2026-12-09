@@ -150,6 +150,21 @@ The empty `credential.helper=` clears the bridge for this invocation only.
 
 **Fix:** run `toolbox-refresh` from anywhere inside the repo (`toolbox-refresh graphify` for one tool). It re-runs the installers of the tools the repo opted in to and re-syncs the global agent skills; a repo that never ran `graphify-init`, `codegraph-init` or `pwcli-init` is left alone.
 
+## impeccable finds no browser, or its URL scan times out
+
+**Symptom:** `impeccable detect <url>` or `impeccable shot` stops with ``playwright-chromium: … missing; run `playwright install chromium` ``, or a scan fails with `Navigation timeout of 30000 ms exceeded`.
+
+**Cause:** the first is Playwright's Chromium not downloaded yet: the shell start sync is best-effort and skips it offline ([Playwright browser cache sync](internals/shell-start.md#playwright-browser-cache-sync)). The second is the page itself: impeccable waits for the network to go quiet, and a page that keeps polling (tracking scripts, live widgets) never does. impeccable offers no setting for that wait.
+
+**Fix:** run `playwright install chromium`. For a page that never goes quiet, load it in a headless browser you start yourself (the container has no display) and scan that page through its DevTools port, once the port answers:
+
+```sh
+playwright-chromium --headless --remote-debugging-port=9333 --user-data-dir="$(mktemp -d)" <url> &
+until curl -sf http://127.0.0.1:9333/json/version >/dev/null; do sleep 0.2; done
+impeccable detect --cdp 9333
+kill %1
+```
+
 ## A commit made from the host fails with "`pre-commit` not found"
 
 **Symptom:** in a repo where you ran `pre-commit install` inside the toolbox, a commit made on the host (terminal or a git GUI) stops with `` `pre-commit` not found.  Did you forget to activate your virtualenv? ``.
