@@ -56,7 +56,7 @@ GO_VERSION      := $(shell .github/scripts/go-version.sh)
 # an inline `# renovate:` directive here, it would be a second, dead mechanism.
 GO_IMAGE_VERSION := 1.27.5
 GO_IMAGE        := golang:$(GO_IMAGE_VERSION)
-GOLANGCI_VERSION := v2.15.0
+GOLANGCI_VERSION := v2.16.0
 GOLANGCI_IMAGE  := golangci/golangci-lint:$(GOLANGCI_VERSION)-alpine
 GO_MOD_VOL      := toolbox-gomod
 DOCKERGATE_IMAGE := toolbox-dockergate:$(or $(WORKTREE),local)
