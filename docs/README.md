@@ -218,6 +218,7 @@ host-CLI primitives, the static-analysis and coverage gates.
 - [DO_NOT_TRACK + claude wrapper](internals/image-build.md#do_not_track--claude-wrapper)
 - [Claude progress summaries left on](internals/image-build.md#claude-progress-summaries-left-on)
 - [codegraph optional-locks wrapper](internals/image-build.md#codegraph-optional-locks-wrapper)
+- [Playwright Chromium wrapper](internals/image-build.md#playwright-chromium-wrapper)
 - [Two Docker version streams](internals/image-build.md#two-docker-version-streams)
 - [Go version single source of truth](internals/image-build.md#go-version-single-source-of-truth)
 - [Tools removal](internals/image-build.md#tools-removal)

@@ -724,10 +724,12 @@ check_required "paplay shim" sh -c "test -x /usr/local/bin/paplay && grep -q bri
 # is the whole surface; anything else is a usage error, which is the one
 # message this shim is allowed to print.
 check_required "paplay usage error" sh -c "/usr/local/bin/paplay one two >/dev/null 2>&1; test \$? -eq 2 && echo exit2"
-# IMPECCABLE_BROWSER names the Playwright Chromium wrapper, and the wrapper
-# still finds playwright: exit 3 (browser not downloaded yet, the build case)
-# or a version both prove it; a moved package exits 1, a missing node 127.
-check_required "playwright-chromium wrapper" sh -c "test \"\$IMPECCABLE_BROWSER\" = /usr/local/bin/playwright-chromium && { /usr/local/bin/playwright-chromium --version; rc=\$?; test \$rc -eq 0 || test \$rc -eq 3; } && echo present"
+# CHROME_PATH names the Playwright Chromium wrapper, and the wrapper still
+# finds playwright: exit 3 (browser not downloaded, the CI build case) or a
+# version (a local run over a filled cache) both prove it; a moved package
+# exits 1, a missing node 127. The exec of a real browser is pinned only where
+# the cache is filled, never in CI.
+check_required "playwright-chromium wrapper" sh -c "test \"\$CHROME_PATH\" = /usr/local/bin/playwright-chromium && { /usr/local/bin/playwright-chromium --version; rc=\$?; test \$rc -eq 0 || test \$rc -eq 3; } && echo present"
 # entrypoint registers the credential helper in the system gitconfig when the
 # bridge is installed — assert the wiring is present.
 check_required "git credential helper wired" sh -c "grep -q 'credential.helper' /usr/local/bin/entrypoint && grep -q git-credential-toolbox /usr/local/bin/entrypoint && echo present"

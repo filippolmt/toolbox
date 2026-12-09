@@ -208,6 +208,12 @@ Fix: `fetch-codegraph` replaces the npm `/usr/local/bin/codegraph` symlink with 
 
 Known cost: every process codegraph spawns inherits the variable, but only git reads it. The fix holds while codegraph's git calls stay read-only: the variable drops only the optional lock a reader takes, so a codegraph that started writing the index would contend for `index.lock` again, wrapper or not.
 
+## Playwright Chromium wrapper
+
+The image's one browser is Playwright's Chromium, which the [cache sync](shell-start.md#playwright-browser-cache-sync) downloads at runtime under a path carrying the revision and the arch (`chromium-<rev>/chrome-linux*/chrome`). `/usr/local/bin/playwright-chromium` gives it a stable path: it asks playwright for `chromium.executablePath()` and execs it with the caller's arguments, or exits 3 with a `playwright install chromium` hint while the cache holds no browser. The smoke test (`playwright-chromium wrapper`) asserts the env var and that the wrapper resolves playwright; in CI it reaches the exit-3 branch only, since the build never downloads the browser.
+
+The image exports it as `CHROME_PATH`. impeccable's URL scans (`detect`, `shot`) look for Chrome, Edge or Brave by install name and find none in the image; they also honour `CHROME_PATH`, `PUPPETEER_EXECUTABLE_PATH` and `IMPECCABLE_BROWSER`. `IMPECCABLE_BROWSER` is the wrong one to set image-wide: impeccable's `--open` opens the live overlay in it first, ahead of the project config, `BROWSER` (the [host bridge](../bridge.md)) and the agent harness's own browser, so the overlay would land in a container Chromium with no display. `PUPPETEER_EXECUTABLE_PATH` would push this Chromium onto every Puppeteer project in the workspace, whatever revision that Puppeteer expects. `CHROME_PATH` is read by launchers that want a Chrome and by nothing that opens a page for the user.
+
 ## Two Docker version streams
 
 `DOCKER_CLI_VERSION` in the Dockerfile pins the CLI binary inside the container (currently 29.x); the SDK the CLI launcher uses lives in `go.mod` as the moby modules `github.com/moby/moby/client` (own v0.x series) + `github.com/moby/moby/api` (versioned after the Engine API, v1.x) — the deprecated `github.com/docker/docker` module is gone. The client negotiates the API version by default, so version drift between CLI binary, SDK, and daemon is expected and handled. Don't try to "align" them numerically.
