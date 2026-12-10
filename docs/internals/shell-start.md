@@ -40,7 +40,7 @@ The block that opens `zshrc.sh` restores it in a shell with `HC_TERMINAL_ID` set
 
 - **Source: the container's main process**, which `entrypoint.sh` ends in with `exec "$@"` and `pgrep -o -P 1` finds as the oldest child of PID 1. Not PID 1 itself: `tini` starts before the entrypoint, so its environ lacks what the entrypoint exports, such as the CA bundle variables when `/etc/toolbox/certs` holds a cert. PID 1 is only the fallback.
 - **Every variable the terminal lacks, and `PATH` always**: the terminal's `PATH` has the image's entries in another order, and `~/.local/bin` must stay last. The terminal keeps what it set itself (`HC_*`, `TERM`).
-- **Skipped**: the per-shell bookkeeping zsh owns (`PWD`, `SHLVL`, …), names that are not identifiers (`export` would fail at every terminal start), and `TOOLBOX_RELOAD_MARKER`: no host process waits on a herdr.app terminal, so `toolbox-reload` there would leave a request the next `toolbox herdr shell` acts on at exit by recreating the Shell.
+- **Skipped**: the per-shell bookkeeping zsh owns (`PWD`, `SHLVL`, …), names that are not identifiers (`export` would fail at every terminal start), and `TOOLBOX_RELOAD_MARKER`: no host process waits on a herdr.app terminal, so `toolbox-reload` there would leave a request the next `toolbox herdr shell` acts on at exit by recreating the Shell. Without the marker the command refuses, and it and the update banner name `toolbox herdr` rather than an old CLI.
 - **Once per terminal** (`TOOLBOX_HC_ENV_RESTORED`): `HC_TERMINAL_ID` is exported, so a nested zsh would otherwise reset the `PATH` its parent changed (an activated venv).
 - **First in the file**, because later sections prepend to `PATH`.
 

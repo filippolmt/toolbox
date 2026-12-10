@@ -365,6 +365,24 @@ cli_latest=
         echo "    got: $out"; return 1
     }
 
+    # q2d. A herdr.app terminal lacks the marker whatever the CLI, and its
+    # Shell is not reopened by `toolbox stop`: the advice is `toolbox herdr`.
+    _zsh_banner_ready_herdr_check() {
+        _zsh_banner_seed "image_update=1
+image_latest=sha256:bbb
+image_state=ready
+cli_update=0
+cli_latest=
+" || return 1
+        out=$(env -u TOOLBOX_RELOAD_MARKER HC_TERMINAL_ID=smoke TOOLBOX_HC_ENV_RESTORED=1 \
+              zsh -i -c "_toolbox_update_precmd" 2>/dev/null)
+        _zsh_banner_cleanup
+        case "$out" in *toolbox-reload*|*"toolbox stop"*)
+            echo "    advises a command that cannot work here: $out"; return 1 ;;
+        esac
+        case "$out" in *"toolbox herdr"*) return 0 ;; esac
+        echo "    got: $out"; return 1
+    }
     # q2c. One reload covers both axes, so both-axes is ONE line, and the brew
     # upgrade comes first: the reload re-execs the binary on disk, which is
     # what makes the chain work. Two lines here would read as two choices.
@@ -469,6 +487,8 @@ cli_latest=
 
     # r2. In a herdr.app terminal the marker is withheld by design, not by an
     # old CLI: the refusal must point at `toolbox herdr`, never at brew.
+    # TOOLBOX_HC_ENV_RESTORED skips the env restore, which would otherwise
+    # import the environment of this probe from the container main process.
     _zsh_reload_herdr_refusal_check() {
         out=$(env -u TOOLBOX_RELOAD_MARKER HC_TERMINAL_ID=smoke TOOLBOX_HC_ENV_RESTORED=1 \
               zsh -i -c "toolbox-reload; print STILL_ALIVE" 2>&1)
@@ -506,6 +526,7 @@ cli_latest=
     _zsh_assert "update banner silent"         _zsh_banner_none_check
     _zsh_assert "update banner ready"          _zsh_banner_ready_check
     _zsh_assert "update banner ready, old CLI" _zsh_banner_ready_old_cli_check
+    _zsh_assert "update banner ready, herdr terminal" _zsh_banner_ready_herdr_check
     _zsh_assert "update banner both axes"      _zsh_banner_both_axes_check
     _zsh_assert "update banner CLI already current" _zsh_banner_cli_current_check
     _zsh_assert "update banner unavailable"    _zsh_banner_unavailable_check
