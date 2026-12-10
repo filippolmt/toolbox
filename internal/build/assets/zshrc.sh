@@ -331,7 +331,7 @@ if [ -z "${TOOLBOX_NO_UPDATE_CHECK:-}" ] && [ -n "${HOME:-}" ]; then
         if [[ -n ${TOOLBOX_RELOAD_MARKER:-} ]]; then
             adopt="run %Btoolbox-reload%b to move this session onto it (recreates the container)"
         elif [[ -n ${HC_TERMINAL_ID:-} ]]; then
-            adopt="run %Btoolbox herdr%b on the host, which offers to recreate the Shell on it"
+            adopt="run %Btoolbox herdr%b on the host, which offers to recreate the Shell on it (or %Btoolbox herdr stop%b, then %Btoolbox herdr%b)"
         else
             adopt="exit the shell and run %Btoolbox stop%b, then reopen it"
         fi

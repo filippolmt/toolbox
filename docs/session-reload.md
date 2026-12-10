@@ -179,7 +179,8 @@ in two directions that are not symmetric:
   whatever the CLI, because no host process waits on it
   ([why](internals/shell-start.md#herdrapp-terminal-env)). The command refuses
   there too, and both it and the banner name `toolbox herdr`, which offers to
-  recreate the Shell on the newer image.
+  recreate the Shell on the newer image (a CLI too old to offer it:
+  `toolbox herdr stop`, then `toolbox herdr`).
 - **Newer CLI, older image.** `toolbox-reload` does not exist yet:
   `command not found`, loud and lossless, and it heals in one exit-and-reopen.
   There is a chicken-and-egg worth stating plainly — to *get* the command you

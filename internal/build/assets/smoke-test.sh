@@ -365,7 +365,7 @@ cli_latest=
         echo "    got: $out"; return 1
     }
 
-    # q2d. A herdr.app terminal lacks the marker whatever the CLI, and its
+    # q2b2. A herdr.app terminal lacks the marker whatever the CLI, and its
     # Shell is not reopened by `toolbox stop`: the advice is `toolbox herdr`.
     _zsh_banner_ready_herdr_check() {
         _zsh_banner_seed "image_update=1
@@ -380,9 +380,10 @@ cli_latest=
         case "$out" in *toolbox-reload*|*"toolbox stop"*)
             echo "    advises a command that cannot work here: $out"; return 1 ;;
         esac
-        case "$out" in *"toolbox herdr"*) return 0 ;; esac
+        case "$out" in *"toolbox herdr stop"*) return 0 ;; esac
         echo "    got: $out"; return 1
     }
+
     # q2c. One reload covers both axes, so both-axes is ONE line, and the brew
     # upgrade comes first: the reload re-execs the binary on disk, which is
     # what makes the chain work. Two lines here would read as two choices.
