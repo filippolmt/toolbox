@@ -496,7 +496,7 @@ cli_latest=
         case "$out" in *"does not support reload"*)
             echo "    blames the CLI in a herdr.app terminal: $out"; return 1 ;;
         esac
-        case "$out" in *"toolbox herdr"*STILL_ALIVE*) return 0 ;; esac
+        case "$out" in *"toolbox herdr stop"*STILL_ALIVE*) return 0 ;; esac
         echo "    no herdr refusal, or it ended the shell: $out"; return 1
     }
 
