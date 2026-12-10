@@ -277,6 +277,11 @@ fi
 # reload re-execs whatever CLI is on disk, so upgrading first is what makes one
 # act cover both axes, and both-axes therefore renders as a single line.
 # → docs/session-reload.md
+#
+# How a herdr.app terminal adopts an image, shared by the banner and the
+# toolbox-reload refusal so the two cannot drift. The fallback covers a CLI too
+# old to offer the Detached Shell Refresh.
+_toolbox_herdr_adopt="run %Btoolbox herdr%b on the host, which offers to recreate the Shell when a newer image is available (or %Btoolbox herdr stop%b, then %Btoolbox herdr%b)"
 if [ -z "${TOOLBOX_NO_UPDATE_CHECK:-}" ] && [ -n "${HOME:-}" ]; then
     typeset -g _toolbox_update_cache="${HOME}/.toolbox-state/update-check"
     # The last result THIS shell displayed. A shell variable, never a file on
@@ -331,7 +336,7 @@ if [ -z "${TOOLBOX_NO_UPDATE_CHECK:-}" ] && [ -n "${HOME:-}" ]; then
         if [[ -n ${TOOLBOX_RELOAD_MARKER:-} ]]; then
             adopt="run %Btoolbox-reload%b to move this session onto it (recreates the container)"
         elif [[ -n ${HC_TERMINAL_ID:-} ]]; then
-            adopt="run %Btoolbox herdr%b on the host, which offers to recreate the Shell when a newer image is available (or %Btoolbox herdr stop%b, then %Btoolbox herdr%b)"
+            adopt=$_toolbox_herdr_adopt
         else
             adopt="exit the shell and run %Btoolbox stop%b, then reopen it"
         fi
@@ -392,9 +397,8 @@ toolbox-reload() {
         # A herdr.app terminal lacks the marker on purpose (the env restore
         # above skips it): no host process waits on it, so blaming the CLI
         # would send the developer to a `brew upgrade` that changes nothing.
-        # The stop-and-start fallback covers a CLI too old to offer the refresh.
         if [ -n "${HC_TERMINAL_ID:-}" ]; then
-            print -u2 -P "%F{yellow}toolbox:%f reload is not available in a herdr.app terminal — no host process waits on it: run %Btoolbox herdr%b on the host, which offers to recreate the Shell when a newer image is available (or %Btoolbox herdr stop%b, then %Btoolbox herdr%b)."
+            print -u2 -P "%F{yellow}toolbox:%f reload is not available in a herdr.app terminal — no host process waits on it: $_toolbox_herdr_adopt."
         else
             print -u2 -P "%F{yellow}toolbox:%f the toolbox CLI running this session${TOOLBOX_CLI_VERSION:+ ($TOOLBOX_CLI_VERSION)} does not support reload — run %B'brew upgrade toolbox'%b on the host, then exit and reopen this shell once."
         fi
