@@ -365,6 +365,25 @@ cli_latest=
         echo "    got: $out"; return 1
     }
 
+    # q2b2. A herdr.app terminal lacks the marker whatever the CLI, and its
+    # Shell is not reopened by `toolbox stop`: the advice is `toolbox herdr`.
+    _zsh_banner_ready_herdr_check() {
+        _zsh_banner_seed "image_update=1
+image_latest=sha256:bbb
+image_state=ready
+cli_update=0
+cli_latest=
+" || return 1
+        out=$(env -u TOOLBOX_RELOAD_MARKER HC_TERMINAL_ID=smoke TOOLBOX_HC_ENV_RESTORED=1 \
+              zsh -i -c "_toolbox_update_precmd" 2>/dev/null)
+        _zsh_banner_cleanup
+        case "$out" in *toolbox-reload*|*"toolbox stop"*)
+            echo "    advises a command that cannot work here: $out"; return 1 ;;
+        esac
+        case "$out" in *"toolbox herdr stop"*) return 0 ;; esac
+        echo "    got: $out"; return 1
+    }
+
     # q2c. One reload covers both axes, so both-axes is ONE line, and the brew
     # upgrade comes first: the reload re-execs the binary on disk, which is
     # what makes the chain work. Two lines here would read as two choices.
@@ -467,6 +486,38 @@ cli_latest=
         echo "    refusal ended the shell: $out"; return 1
     }
 
+    # r2. In a herdr.app terminal the marker is withheld by design, not by an
+    # old CLI: the refusal must point at `toolbox herdr`, never at brew.
+    # TOOLBOX_HC_ENV_RESTORED skips the env restore, which would otherwise
+    # import the environment of this probe from the container main process.
+    _zsh_reload_herdr_refusal_check() {
+        out=$(env -u TOOLBOX_RELOAD_MARKER HC_TERMINAL_ID=smoke TOOLBOX_HC_ENV_RESTORED=1 \
+              zsh -i -c "toolbox-reload; print STILL_ALIVE" 2>&1)
+        case "$out" in *"does not support reload"*)
+            echo "    blames the CLI in a herdr.app terminal: $out"; return 1 ;;
+        esac
+        case "$out" in *"toolbox herdr stop"*STILL_ALIVE*) return 0 ;; esac
+        echo "    no herdr refusal, or it ended the shell: $out"; return 1
+    }
+
+    # r3. A profiled Herdr Core Shell (machine toolbox-<profile>) is reached
+    # only with its --profile, and the default one needs none. The raw profile
+    # name is not in the container (the machine name is sanitized), so the
+    # advice asks for the same --profile rather than spelling one.
+    _zsh_reload_herdr_profile_check() {
+        local profiled plain
+        profiled=$(env -u TOOLBOX_RELOAD_MARKER HC_TERMINAL_ID=smoke TOOLBOX_HC_ENV_RESTORED=1 \
+              TOOLBOX_HERDR_MACHINE=toolbox-work zsh -i -c "toolbox-reload" 2>&1)
+        plain=$(env -u TOOLBOX_RELOAD_MARKER HC_TERMINAL_ID=smoke TOOLBOX_HC_ENV_RESTORED=1 \
+              TOOLBOX_HERDR_MACHINE=toolbox zsh -i -c "toolbox-reload" 2>&1)
+        case "$profiled" in *--profile*) ;; *)
+            echo "    profiled Shell, no --profile: $profiled"; return 1 ;;
+        esac
+        case "$plain" in *--profile*)
+            echo "    default Shell asked for a --profile: $plain"; return 1 ;;
+        esac
+    }
+
     # Run the assertions in order. The per-plugin loop expands to 4 entries.
     _zsh_assert "binary"                       _zsh_binary_check
     _zsh_assert "oh-my-zsh.sh"                 _zsh_omz_sh_check
@@ -494,11 +545,14 @@ cli_latest=
     _zsh_assert "update banner silent"         _zsh_banner_none_check
     _zsh_assert "update banner ready"          _zsh_banner_ready_check
     _zsh_assert "update banner ready, old CLI" _zsh_banner_ready_old_cli_check
+    _zsh_assert "update banner ready, herdr terminal" _zsh_banner_ready_herdr_check
     _zsh_assert "update banner both axes"      _zsh_banner_both_axes_check
     _zsh_assert "update banner CLI already current" _zsh_banner_cli_current_check
     _zsh_assert "update banner unavailable"    _zsh_banner_unavailable_check
     _zsh_assert "update banner shown per shell" _zsh_banner_scope_check
     _zsh_assert "toolbox-reload refuses without marker" _zsh_reload_refusal_check
+    _zsh_assert "toolbox-reload refuses in herdr terminal" _zsh_reload_herdr_refusal_check
+    _zsh_assert "toolbox-reload names the profile in herdr" _zsh_reload_herdr_profile_check
 }
 
 # playwright-cli per-repo skill install (functional, offline). `playwright-cli

@@ -175,6 +175,13 @@ in two directions that are not symmetric:
   So the command **refuses at the prompt without exiting**, naming
   `brew upgrade toolbox` and leaving your session intact. The banner falls back
   to the pre-reload wording for the same reason.
+- **Not a skew: a herdr.app terminal.** The terminal never gets the marker,
+  whatever the CLI, because no host process waits on it
+  ([why](internals/shell-start.md#herdrapp-terminal-env)). The command refuses
+  there too, and both it and the banner name `toolbox herdr`, which offers to
+  recreate the Shell on the newer image (a CLI too old to offer it:
+  `toolbox herdr stop`, then `toolbox herdr`). A profiled Shell asks for its
+  `--profile` on each.
 - **Newer CLI, older image.** `toolbox-reload` does not exist yet:
   `command not found`, loud and lossless, and it heals in one exit-and-reopen.
   There is a chicken-and-egg worth stating plainly — to *get* the command you

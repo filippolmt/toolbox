@@ -277,6 +277,15 @@ fi
 # reload re-execs whatever CLI is on disk, so upgrading first is what makes one
 # act cover both axes, and both-axes therefore renders as a single line.
 # → docs/session-reload.md
+#
+# How a herdr.app terminal adopts an image, shared by the banner and the
+# toolbox-reload refusal so the two cannot drift. The fallback covers a CLI too
+# old to offer the Detached Shell Refresh.
+# A profiled Shell registers as toolbox-<profile> and is reached only with its
+# --profile; the machine name is sanitized, so the advice cannot spell the raw
+# profile and asks for the same one instead.
+_toolbox_herdr_adopt="run %Btoolbox herdr%b on the host, which offers to recreate the Shell when a newer image is available (or %Btoolbox herdr stop%b, then %Btoolbox herdr%b)"
+[[ ${TOOLBOX_HERDR_MACHINE:-} == toolbox-* ]] && _toolbox_herdr_adopt+=", each with the --profile this Shell was started with"
 if [ -z "${TOOLBOX_NO_UPDATE_CHECK:-}" ] && [ -n "${HOME:-}" ]; then
     typeset -g _toolbox_update_cache="${HOME}/.toolbox-state/update-check"
     # The last result THIS shell displayed. A shell variable, never a file on
@@ -324,10 +333,14 @@ if [ -z "${TOOLBOX_NO_UPDATE_CHECK:-}" ] && [ -n "${HOME:-}" ]; then
         # can know about the CLI driving it: whether the reload marker was
         # injected. Without it the CLI is older than the command, so advising
         # `toolbox-reload` would advise a refusal — the pre-reload wording is
-        # still true there, and still works.
+        # still true there, and still works. A herdr.app terminal lacks the
+        # marker whatever the CLI (see toolbox-reload), and its Shell is not
+        # reopened by `toolbox stop`.
         local adopt
         if [[ -n ${TOOLBOX_RELOAD_MARKER:-} ]]; then
             adopt="run %Btoolbox-reload%b to move this session onto it (recreates the container)"
+        elif [[ -n ${HC_TERMINAL_ID:-} ]]; then
+            adopt=$_toolbox_herdr_adopt
         else
             adopt="exit the shell and run %Btoolbox stop%b, then reopen it"
         fi
@@ -378,12 +391,21 @@ fi
 # `brew upgrade` is yours to run), and that CLI would write nothing, notice
 # nothing, and tear the session down for good. Refusing here costs a message;
 # not refusing costs the session. The refusal deliberately names no required
-# version — presence is all this side ever learns.
+# version — presence is all this side ever learns. A herdr.app terminal is the
+# one place absence means something else: the env restore at the top of this
+# file withholds the marker, so the refusal there names `toolbox herdr`.
 # → docs/session-reload.md
 toolbox-reload() {
     emulate -L zsh
     if [ -z "${TOOLBOX_RELOAD_MARKER:-}" ]; then
-        print -u2 -P "%F{yellow}toolbox:%f the toolbox CLI running this session${TOOLBOX_CLI_VERSION:+ ($TOOLBOX_CLI_VERSION)} does not support reload — run %B'brew upgrade toolbox'%b on the host, then exit and reopen this shell once."
+        # A herdr.app terminal lacks the marker on purpose (the env restore
+        # above skips it): no host process waits on it, so blaming the CLI
+        # would send the developer to a `brew upgrade` that changes nothing.
+        if [ -n "${HC_TERMINAL_ID:-}" ]; then
+            print -u2 -P "%F{yellow}toolbox:%f reload is not available in a herdr.app terminal — no host process waits on it: $_toolbox_herdr_adopt."
+        else
+            print -u2 -P "%F{yellow}toolbox:%f the toolbox CLI running this session${TOOLBOX_CLI_VERSION:+ ($TOOLBOX_CLI_VERSION)} does not support reload — run %B'brew upgrade toolbox'%b on the host, then exit and reopen this shell once."
+        fi
         return 1
     fi
     # Atomic: write beside the target and rename over it, so a host reading the
