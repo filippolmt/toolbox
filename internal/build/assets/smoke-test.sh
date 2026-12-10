@@ -500,6 +500,24 @@ cli_latest=
         echo "    no herdr refusal, or it ended the shell: $out"; return 1
     }
 
+    # r3. A profiled Herdr Core Shell (machine toolbox-<profile>) is reached
+    # only with its --profile, and the default one needs none. The raw profile
+    # name is not in the container (the machine name is sanitized), so the
+    # advice asks for the same --profile rather than spelling one.
+    _zsh_reload_herdr_profile_check() {
+        local profiled plain
+        profiled=$(env -u TOOLBOX_RELOAD_MARKER HC_TERMINAL_ID=smoke TOOLBOX_HC_ENV_RESTORED=1 \
+              TOOLBOX_HERDR_MACHINE=toolbox-work zsh -i -c "toolbox-reload" 2>&1)
+        plain=$(env -u TOOLBOX_RELOAD_MARKER HC_TERMINAL_ID=smoke TOOLBOX_HC_ENV_RESTORED=1 \
+              TOOLBOX_HERDR_MACHINE=toolbox zsh -i -c "toolbox-reload" 2>&1)
+        case "$profiled" in *--profile*) ;; *)
+            echo "    profiled Shell, no --profile: $profiled"; return 1 ;;
+        esac
+        case "$plain" in *--profile*)
+            echo "    default Shell asked for a --profile: $plain"; return 1 ;;
+        esac
+    }
+
     # Run the assertions in order. The per-plugin loop expands to 4 entries.
     _zsh_assert "binary"                       _zsh_binary_check
     _zsh_assert "oh-my-zsh.sh"                 _zsh_omz_sh_check
@@ -534,6 +552,7 @@ cli_latest=
     _zsh_assert "update banner shown per shell" _zsh_banner_scope_check
     _zsh_assert "toolbox-reload refuses without marker" _zsh_reload_refusal_check
     _zsh_assert "toolbox-reload refuses in herdr terminal" _zsh_reload_herdr_refusal_check
+    _zsh_assert "toolbox-reload names the profile in herdr" _zsh_reload_herdr_profile_check
 }
 
 # playwright-cli per-repo skill install (functional, offline). `playwright-cli

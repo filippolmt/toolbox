@@ -281,7 +281,11 @@ fi
 # How a herdr.app terminal adopts an image, shared by the banner and the
 # toolbox-reload refusal so the two cannot drift. The fallback covers a CLI too
 # old to offer the Detached Shell Refresh.
+# A profiled Shell registers as toolbox-<profile> and is reached only with its
+# --profile; the machine name is sanitized, so the advice cannot spell the raw
+# profile and asks for the same one instead.
 _toolbox_herdr_adopt="run %Btoolbox herdr%b on the host, which offers to recreate the Shell when a newer image is available (or %Btoolbox herdr stop%b, then %Btoolbox herdr%b)"
+[[ ${TOOLBOX_HERDR_MACHINE:-} == toolbox-* ]] && _toolbox_herdr_adopt+=", each with the --profile this Shell was started with"
 if [ -z "${TOOLBOX_NO_UPDATE_CHECK:-}" ] && [ -n "${HOME:-}" ]; then
     typeset -g _toolbox_update_cache="${HOME}/.toolbox-state/update-check"
     # The last result THIS shell displayed. A shell variable, never a file on
