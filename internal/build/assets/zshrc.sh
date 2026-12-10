@@ -382,6 +382,13 @@ fi
 # → docs/session-reload.md
 toolbox-reload() {
     emulate -L zsh
+    # A herdr.app terminal lacks the marker on purpose (the env restore above
+    # skips it): no host process waits on it, so blaming the CLI would send the
+    # developer to a `brew upgrade` that changes nothing.
+    if [ -z "${TOOLBOX_RELOAD_MARKER:-}" ] && [ -n "${HC_TERMINAL_ID:-}" ]; then
+        print -u2 -P "%F{yellow}toolbox:%f reload is not available in a herdr.app terminal — no host process waits on it. Run %B'toolbox herdr'%b on the host: it offers to recreate the Shell on the newer image."
+        return 1
+    fi
     if [ -z "${TOOLBOX_RELOAD_MARKER:-}" ]; then
         print -u2 -P "%F{yellow}toolbox:%f the toolbox CLI running this session${TOOLBOX_CLI_VERSION:+ ($TOOLBOX_CLI_VERSION)} does not support reload — run %B'brew upgrade toolbox'%b on the host, then exit and reopen this shell once."
         return 1

@@ -467,6 +467,18 @@ cli_latest=
         echo "    refusal ended the shell: $out"; return 1
     }
 
+    # r2. In a herdr.app terminal the marker is withheld by design, not by an
+    # old CLI: the refusal must point at `toolbox herdr`, never at brew.
+    _zsh_reload_herdr_refusal_check() {
+        out=$(env -u TOOLBOX_RELOAD_MARKER HC_TERMINAL_ID=smoke TOOLBOX_HC_ENV_RESTORED=1 \
+              zsh -i -c "toolbox-reload; print STILL_ALIVE" 2>&1)
+        case "$out" in *"does not support reload"*)
+            echo "    blames the CLI in a herdr.app terminal: $out"; return 1 ;;
+        esac
+        case "$out" in *"toolbox herdr"*STILL_ALIVE*) return 0 ;; esac
+        echo "    no herdr refusal, or it ended the shell: $out"; return 1
+    }
+
     # Run the assertions in order. The per-plugin loop expands to 4 entries.
     _zsh_assert "binary"                       _zsh_binary_check
     _zsh_assert "oh-my-zsh.sh"                 _zsh_omz_sh_check
@@ -499,6 +511,7 @@ cli_latest=
     _zsh_assert "update banner unavailable"    _zsh_banner_unavailable_check
     _zsh_assert "update banner shown per shell" _zsh_banner_scope_check
     _zsh_assert "toolbox-reload refuses without marker" _zsh_reload_refusal_check
+    _zsh_assert "toolbox-reload refuses in herdr terminal" _zsh_reload_herdr_refusal_check
 }
 
 # playwright-cli per-repo skill install (functional, offline). `playwright-cli
