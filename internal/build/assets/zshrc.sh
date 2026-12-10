@@ -331,7 +331,7 @@ if [ -z "${TOOLBOX_NO_UPDATE_CHECK:-}" ] && [ -n "${HOME:-}" ]; then
         if [[ -n ${TOOLBOX_RELOAD_MARKER:-} ]]; then
             adopt="run %Btoolbox-reload%b to move this session onto it (recreates the container)"
         elif [[ -n ${HC_TERMINAL_ID:-} ]]; then
-            adopt="run %Btoolbox herdr%b on the host, which offers to recreate the Shell on it (or %Btoolbox herdr stop%b, then %Btoolbox herdr%b)"
+            adopt="run %Btoolbox herdr%b on the host, which offers to recreate the Shell when a newer image is available (or %Btoolbox herdr stop%b, then %Btoolbox herdr%b)"
         else
             adopt="exit the shell and run %Btoolbox stop%b, then reopen it"
         fi
@@ -394,7 +394,7 @@ toolbox-reload() {
         # would send the developer to a `brew upgrade` that changes nothing.
         # The stop-and-start fallback covers a CLI too old to offer the refresh.
         if [ -n "${HC_TERMINAL_ID:-}" ]; then
-            print -u2 -P "%F{yellow}toolbox:%f reload is not available in a herdr.app terminal — no host process waits on it. Run %B'toolbox herdr'%b on the host: it offers to recreate the Shell when a newer image is available (or %B'toolbox herdr stop'%b, then %B'toolbox herdr'%b)."
+            print -u2 -P "%F{yellow}toolbox:%f reload is not available in a herdr.app terminal — no host process waits on it: run %Btoolbox herdr%b on the host, which offers to recreate the Shell when a newer image is available (or %Btoolbox herdr stop%b, then %Btoolbox herdr%b)."
         else
             print -u2 -P "%F{yellow}toolbox:%f the toolbox CLI running this session${TOOLBOX_CLI_VERSION:+ ($TOOLBOX_CLI_VERSION)} does not support reload — run %B'brew upgrade toolbox'%b on the host, then exit and reopen this shell once."
         fi
