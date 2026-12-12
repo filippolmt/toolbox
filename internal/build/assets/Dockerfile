@@ -54,7 +54,7 @@ ARG YQ_VERSION=4.54.3
 ARG STARSHIP_VERSION=1.28.0
 ARG PNPM_VERSION=12.29.0
 ARG BUN_VERSION=1.4.5
-ARG UV_VERSION=0.13.14
+ARG UV_VERSION=0.13.15
 # sonarqube-cli tags carry no `v` prefix and use a 4-segment
 # MAJOR.MINOR.PATCH.BUILD scheme (Renovate: loose versioning).
 ARG SONARQUBE_CLI_VERSION=1.14.0.18819
