@@ -206,8 +206,16 @@ stdout *is* your terminal:
    the digest your container was created from* — read back off the running
    container (`TOOLBOX_IMAGE_DIGEST`, injected at creation), so it stays right
    when you attach to a container another terminal created. The result is
-   written to a cache file; the in-container zsh `precmd` hook reads only that
-   file and renders the line.
+   written to a cache file, with that digest beside it; the in-container zsh
+   `precmd` hook reads only that file and renders the line.
+
+The cache is shared by every session, so the image line renders only in a
+shell whose own container the verdict was computed for. A Detached Shell (a
+herdr.app or Orca terminal) has no prefetch behind it, so its terminals stay
+silent on a verdict about another container. A Herdr Core Shell learns of a
+newer image when `toolbox herdr` joins it. A CLI older than the image writes
+no digest, and the banner then renders as before
+([ADR 0027](adr/0027-update-banner-names-its-container.md)).
 
 The CLI axis rides along: the host compares its own build version against the
 GitHub `releases/latest` tag. Nothing in the container polls anything.
@@ -246,6 +254,7 @@ The result file is `key=value`, one per line:
 | `image_update` | `1` when this session is behind the local store. Per-session, and the cache is shared — so each session restates it for itself. |
 | `image_latest` | The digest the registry currently serves. |
 | `image_state` | `none` / `ready` / `unavailable` — added *alongside* `image_update`, never replacing it, so an older image still renders its own (still true) sentence. |
+| `image_container` | The container digest `image_update` and `image_state` were computed against. A shell whose `TOOLBOX_IMAGE_DIGEST` differs renders neither; absent (an older CLI), both render as before. |
 | `cli_update`, `cli_latest` | The CLI axis. |
 
 The poller's ticker is only an alarm: every tick re-reads the stamp, and the
