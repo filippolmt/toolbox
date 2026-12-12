@@ -60,6 +60,9 @@ type Running struct {
 	Casualties []string
 	// Quiescent is true when nothing outside the Shell's baseline would end.
 	Quiescent bool
+	// Change is what a replacement changes besides the image, said above
+	// the question; empty when nothing.
+	Change string
 }
 
 // Directive tells the container lifecycle how to honour the start-up
@@ -123,6 +126,7 @@ func (s *Session) PrepareStart(ctx context.Context, kind StartKind, running Runn
 			ContainerImageID: running.ContainerImageID,
 			Casualties:       running.Casualties,
 			Quiescent:        running.Quiescent,
+			Change:           running.Change,
 			SkipRegistry:     s.in.NoUpdateCheck,
 		}
 	}

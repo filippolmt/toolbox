@@ -120,6 +120,9 @@ type Running struct {
 	// Quiescent is true when nothing outside the Shell's baseline would end:
 	// the only case an unanswered window may answer yes.
 	Quiescent bool
+	// Change is what the replacement changes besides the image, printed
+	// before the question; empty when nothing.
+	Change string
 	// SkipRegistry is TOOLBOX_NO_UPDATE_CHECK: no registry probe, though a
 	// store ahead of the container is still offered.
 	SkipRegistry bool
@@ -435,8 +438,12 @@ func storeAheadOfContainer(ctx context.Context, cli imageSource, ref string, run
 	return running.ContainerDigest != "" && imageref.RepoDigest(ref, res.RepoDigests) != running.ContainerDigest
 }
 
-// printCasualties shows what a replacement would end, above the question.
+// printCasualties shows what a replacement would change and end, above the
+// question.
 func printCasualties(running Running) {
+	if running.Change != "" {
+		ui.Info(running.Change)
+	}
 	switch {
 	case len(running.Casualties) > 0:
 		ui.Info("Replacing the Shell would end:")

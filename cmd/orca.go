@@ -50,10 +50,12 @@ the desktop app lists it as the environment toolbox (toolbox-<profile>);
 
 The workspace is the absolute dir argument, or the orca_workspace config key,
 or else the running Orca Shell's.
-One Orca Shell per host and --profile. On a running one the command creates
-nothing and reports its state; a different server version needs 'toolbox
-orca stop' first. 'toolbox orca shell' opens a terminal in it. See
-docs/orca.md.`,
+One Orca Shell per host and --profile. On a running one the command reports
+its state and creates nothing unless its image is behind: then it lists what a
+replacement would end, names the server version the replacement would run when
+it differs from the running one's, and asks (a Detached Shell Refresh; no tty,
+no offer). Otherwise a different server version needs 'toolbox orca stop'
+first. 'toolbox orca shell' opens a terminal in it. See docs/orca.md.`,
 	Args: usageArgs(cobra.MaximumNArgs(1)),
 	RunE: runOrca,
 }
