@@ -34,13 +34,13 @@ func (orcaDaemon) ContainerInspect(context.Context, string, client.ContainerInsp
 // pairing store holds envs. Changes to the store land in log when set.
 type fakeDesktop struct {
 	version string
-	envs    []string
+	envs    []orca.Environment
 	log     *[]string
 }
 
-func (d fakeDesktop) Version() (string, error)         { return d.version, nil }
-func (d fakeDesktop) Environments() ([]string, error)  { return d.envs, nil }
-func (d fakeDesktop) OpenPairingLink(url string) error { return d.note("open " + url) }
+func (d fakeDesktop) Version() (string, error)                  { return d.version, nil }
+func (d fakeDesktop) Environments() ([]orca.Environment, error) { return d.envs, nil }
+func (d fakeDesktop) OpenPairingLink(url string) error          { return d.note("open " + url) }
 func (d fakeDesktop) AddEnvironment(name, url string) error {
 	return d.note("add " + name + " " + url)
 }
@@ -110,7 +110,7 @@ func TestOrcaStartsTheOrcaShellAndAddsItsEnvironmentToTheDesktopApp(t *testing.T
 	attached, _ := orcaHarness(t, "1.4.262",
 		`{"type":"orca_server_ready","pairing":{"available":true,"url":"orca://pair#fresh"}}`+"\n")
 	var calls []string
-	orcaDesktop = fakeDesktop{envs: []string{"laptop"}, log: &calls}
+	orcaDesktop = fakeDesktop{envs: []orca.Environment{{Name: "laptop"}}, log: &calls}
 	asked := fakeOffer(t)
 	orcaCmd.SetOut(&bytes.Buffer{})
 	t.Cleanup(func() { orcaCmd.SetOut(nil) })
@@ -137,7 +137,7 @@ func TestOrcaStartsTheOrcaShellAndAddsItsEnvironmentToTheDesktopApp(t *testing.T
 func TestOrcaMakesNoPairingCallWhenTheAppHasTheEnvironment(t *testing.T) {
 	orcaHarness(t, "1.4.262", readyRecord)
 	var calls []string
-	orcaDesktop = fakeDesktop{envs: []string{"toolbox"}, log: &calls}
+	orcaDesktop = fakeDesktop{envs: []orca.Environment{{Name: "toolbox"}}, log: &calls}
 	asked := fakeOffer(t)
 	orcaCmd.SetOut(&bytes.Buffer{})
 	t.Cleanup(func() { orcaCmd.SetOut(nil) })
@@ -150,11 +150,35 @@ func TestOrcaMakesNoPairingCallWhenTheAppHasTheEnvironment(t *testing.T) {
 	}
 }
 
+// staleShellEnv is the app's environment for the Orca Shell, left from the
+// server an earlier start ran.
+var staleShellEnv = orca.Environment{Name: "toolbox", RuntimeID: "old-runtime", Endpoints: []string{"ws://127.0.0.1:6768"}}
+
+// TestOrcaRePairsAnEnvironmentOfAnotherServer: a recreated data volume gives
+// the server a new runtime ID, and the environment the app kept from the old
+// one cannot connect, so the start replaces it.
+func TestOrcaRePairsAnEnvironmentOfAnotherServer(t *testing.T) {
+	orcaHarness(t, "1.4.262",
+		`{"type":"orca_server_ready","runtimeId":"new-runtime","pairing":{"available":true,"url":"orca://pair#fresh","endpoint":"ws://127.0.0.1:6768"}}`+"\n")
+	var calls []string
+	orcaDesktop = fakeDesktop{envs: []orca.Environment{staleShellEnv}, log: &calls}
+	orcaCmd.SetOut(&bytes.Buffer{})
+	t.Cleanup(func() { orcaCmd.SetOut(nil) })
+
+	if err := runOrca(orcaCmd, []string{sessionWorkspace(t, "src")}); err != nil {
+		t.Fatalf("runOrca: %v", err)
+	}
+	want := []string{"rm toolbox", "add toolbox orca://pair?code=toolbox-orca"}
+	if !slices.Equal(calls, want) {
+		t.Errorf("desktop calls %q, want %q", calls, want)
+	}
+}
+
 func TestOrcaUnderAProfileAddsTheProfileNamedEnvironment(t *testing.T) {
 	orcaHarness(t, "1.4.262", readyRecord)
 	orcaProfile = "work"
 	var calls []string
-	orcaDesktop = fakeDesktop{envs: []string{"toolbox"}, log: &calls}
+	orcaDesktop = fakeDesktop{envs: []orca.Environment{{Name: "toolbox"}}, log: &calls}
 	orcaCmd.SetOut(&bytes.Buffer{})
 	t.Cleanup(func() { orcaCmd.SetOut(nil) })
 
@@ -170,7 +194,7 @@ func TestOrcaPairRemovesAndReAddsTheEnvironment(t *testing.T) {
 	orcaHarness(t, "", "")
 	orcaProfile = "work"
 	var calls []string
-	orcaDesktop = fakeDesktop{envs: []string{"toolbox", "toolbox-work"}, log: &calls}
+	orcaDesktop = fakeDesktop{envs: []orca.Environment{{Name: "toolbox"}, {Name: "toolbox-work"}}, log: &calls}
 	orcaPairCmd.SetOut(&bytes.Buffer{})
 	t.Cleanup(func() { orcaPairCmd.SetOut(nil) })
 
@@ -392,6 +416,47 @@ func TestOrcaJoinMakesNoCreateAndPrintsStateAndEndpoint(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output %q lacks %q", out.String(), want)
 		}
+	}
+}
+
+// TestOrcaJoinRePairsAnEnvironmentOfAnotherServer: a join reads the running
+// Orca Shell's latest start from the top of the log, and an environment the
+// app kept from an earlier start's server is replaced there too.
+func TestOrcaJoinRePairsAnEnvironmentOfAnotherServer(t *testing.T) {
+	orcaHarness(t, "1.4.262", "")
+	ws := sessionWorkspace(t, "src")
+	newDockerClient = func() (client.APIClient, error) {
+		return runningOrcaDaemon{version: "v1.4.262", workspace: ws}, nil
+	}
+	shellFn = func(ctx context.Context, cli client.APIClient, p *sessionplan.SessionPlan) (*reload.From, error) {
+		log := p.OrcaLogPath()
+		if err := os.MkdirAll(filepath.Dir(log), 0o755); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(log, []byte("toolbox: orca v1.4.262: start x\n"+
+			`{"type":"orca_server_ready","runtimeId":"old-runtime","pairing":{"available":true,"url":"orca://pair#old","endpoint":"ws://127.0.0.1:6768"}}`+"\n"+
+			"toolbox: orca: server stopped with status 0\n"+
+			"toolbox: orca v1.4.262: start y\n"+
+			`{"type":"orca_server_ready","runtimeId":"new-runtime","pairing":{"available":true,"url":"orca://pair#new","endpoint":"ws://127.0.0.1:6768"}}`+"\n"), 0o600); err != nil {
+			return nil, err
+		}
+		return container.Shell(ctx, cli, p)
+	}
+	var calls []string
+	orcaDesktop = fakeDesktop{envs: []orca.Environment{staleShellEnv}, log: &calls}
+	var out bytes.Buffer
+	orcaCmd.SetOut(&out)
+	t.Cleanup(func() { orcaCmd.SetOut(nil) })
+
+	if err := runOrca(orcaCmd, []string{ws}); err != nil {
+		t.Fatalf("runOrca: %v", err)
+	}
+	if !strings.Contains(out.String(), "already running") {
+		t.Fatalf("output %q does not report a join", out.String())
+	}
+	want := []string{"rm toolbox", "add toolbox orca://pair?code=toolbox-orca"}
+	if !slices.Equal(calls, want) {
+		t.Errorf("desktop calls %q, want %q", calls, want)
 	}
 }
 
