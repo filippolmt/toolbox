@@ -37,25 +37,50 @@ func observeRunning(ctx context.Context, cli client.APIClient, plan *sessionplan
 	if err != nil {
 		return running
 	}
-	running.Casualties, running.Quiescent = detachedCasualties(top.Titles, top.Processes)
+	// Only the Herdr Core Shell offers the refresh so far.
+	running.Casualties, running.Quiescent = detachedCasualties(herdrCoreShell, top.Titles, top.Processes)
 	return running
 }
 
-// detachedBaseline is what an idle Herdr Core Shell carries besides its
-// shells: tini, the entrypoint, herdr-core's serve, hold and connect, and the
-// proximo hosts watcher. The watcher's `sleep` and the Herdr TUI server
-// (`herdr`) are baseline by their parent instead, see detachedCasualties.
+// detachedKind is the Detached Shell a process table is judged as: each kind
+// has its own baseline, and one kind's processes are never another's.
+type detachedKind int
+
+const (
+	herdrCoreShell detachedKind = iota
+	orcaShell
+)
+
+// detachedBaseline is what an idle Detached Shell carries besides its shells,
+// by kind. Both carry tini, the entrypoint and the proximo hosts watcher, whose
+// `sleep` is baseline by its parent instead, see detachedCasualties.
+//
+// The Herdr Core Shell adds herdr-core's serve, hold and connect; the Herdr
+// TUI server (`herdr`) is baseline by its parent too. The Orca Shell adds
+// 80-orca.sh and the Orca server's node processes, keyed by orcadKey; the
+// terminals its daemon opens are shells.
 //
 // Unlike reloadBaseline this one steers a decision: the countdown's default
 // answer. A person still answers, and the list is printed above the question,
 // so a stale entry costs a default, never a container nobody chose to end.
-var detachedBaseline = map[string]bool{
-	"tini":               true,
-	"entrypoint":         true,
-	"herdr-core serve":   true,
-	"herdr-core hold":    true,
-	"herdr-core connect": true,
-	"proximo-hosts":      true,
+var detachedBaseline = map[detachedKind]map[string]bool{
+	herdrCoreShell: {
+		"tini":               true,
+		"entrypoint":         true,
+		"herdr-core serve":   true,
+		"herdr-core hold":    true,
+		"herdr-core connect": true,
+		"proximo-hosts":      true,
+	},
+	orcaShell: {
+		"tini":                         true,
+		"entrypoint":                   true,
+		"proximo-hosts":                true,
+		"80-orca.sh":                   true,
+		"orcad/out/cli/index.js serve": true,
+		"orcad/orcad-server.js":        true,
+		"orcad/daemon-entry.js":        true,
+	},
 }
 
 // detachedCasualties reduces a ContainerTop result to the processes a
@@ -67,8 +92,8 @@ var detachedBaseline = map[string]bool{
 // herdr-core. Shells are never listed themselves, since what makes one a
 // casualty is a child that is listed. A table without the PID, PPID and
 // command columns yields no list and not quiescent.
-func detachedCasualties(titles []string, processes [][]string) ([]string, bool) {
-	tree, ok := readProcessTree(titles, processes)
+func detachedCasualties(kind detachedKind, titles []string, processes [][]string) ([]string, bool) {
+	tree, ok := readProcessTree(kind, titles, processes)
 	if !ok {
 		return nil, false
 	}
@@ -82,9 +107,10 @@ func detachedCasualties(titles []string, processes [][]string) ([]string, bool) 
 	return out, len(out) == 0
 }
 
-// processTree is a ContainerTop table by PID, with each process's children
-// and the memoised baseline verdicts.
+// processTree is a ContainerTop table by PID, with each process's children,
+// the kind it is judged as and the memoised verdicts.
 type processTree struct {
+	kind     detachedKind
 	procs    map[string]topProcess
 	children map[string][]string
 	order    []string
@@ -98,12 +124,12 @@ type topProcess struct {
 
 // readProcessTree indexes a ContainerTop table by PID; false when it lacks
 // the PID, PPID or command column.
-func readProcessTree(titles []string, processes [][]string) (processTree, bool) {
+func readProcessTree(kind detachedKind, titles []string, processes [][]string) (processTree, bool) {
 	col, pidCol, ppidCol := commandColumn(titles), titleColumn(titles, "PID"), titleColumn(titles, "PPID")
 	if col < 0 || pidCol < 0 || ppidCol < 0 {
 		return processTree{}, false
 	}
-	t := processTree{procs: map[string]topProcess{}, children: map[string][]string{}, memo: map[string]bool{}}
+	t := processTree{kind: kind, procs: map[string]topProcess{}, children: map[string][]string{}, memo: map[string]bool{}}
 	width := max(col, pidCol, ppidCol)
 	for _, p := range processes {
 		if width >= len(p) {
@@ -139,22 +165,44 @@ func (t processTree) baseline(pid string) bool {
 
 // judge is one process's baseline verdict, see detachedBaseline.
 func (t processTree) judge(pid string) bool {
-	p := t.procs[pid]
+	p, base := t.procs[pid], detachedBaseline[t.kind]
 	parent, hasParent := t.procs[p.ppid]
 	switch key := baselineKey(p.fields); {
 	case t.isShell(pid):
 		return !slices.ContainsFunc(t.children[pid], func(c string) bool { return !t.baseline(c) })
 	case key == "sleep":
 		return hasParent && baselineKey(parent.fields) == "proximo-hosts"
-	case key == "herdr":
+	case key == "herdr" && t.kind == herdrCoreShell:
 		// The TUI server runs daemonised; a `herdr` a terminal shell runs is a
 		// client someone has open.
 		return !hasParent || !t.isShell(p.ppid)
 	case key == "herdr-core" && len(p.fields) > 1:
-		return detachedBaseline[key+" "+p.fields[1]]
+		return base[key+" "+p.fields[1]]
+	case key == "node":
+		return base[orcadKey(p.fields)]
 	default:
-		return detachedBaseline[key]
+		return base[key]
 	}
+}
+
+// orcadKey names a node process by the Orca server script it runs, relative
+// to the server's orcad directory, plus the subcommand when one follows the
+// script: "orcad/out/cli/index.js serve". Empty for a node running anything
+// else, so a bare node is never baseline for being node.
+func orcadKey(fields []string) string {
+	i := slices.IndexFunc(fields[1:], func(f string) bool { return !strings.HasPrefix(f, "-") }) + 1
+	if i == 0 {
+		return ""
+	}
+	_, script, ok := strings.Cut(fields[i], "/orcad/")
+	if !ok {
+		return ""
+	}
+	key := "orcad/" + script
+	if i+1 < len(fields) && !strings.HasPrefix(fields[i+1], "-") {
+		key += " " + fields[i+1]
+	}
+	return key
 }
 
 // titleColumn locates a ContainerTop column by its title, ignoring case and
