@@ -216,7 +216,8 @@ silent on a verdict about another container. A Herdr Core Shell learns of a
 newer image when `toolbox herdr` joins it. A cache written by a CLI older
 than the image has no digest field and renders as before; the first write from
 a newer CLI, on either axis, stamps the field, after which an older CLI's
-verdict stays silent until the image axis is published again
+verdict stays silent in every shell with a non-empty `TOOLBOX_IMAGE_DIGEST`
+until the image axis is published again
 ([ADR 0027](adr/0027-update-banner-names-its-container.md)).
 
 The CLI axis rides along: the host compares its own build version against the

@@ -991,7 +991,8 @@ digest the verdict was computed against, and the renderer shows
 `TOOLBOX_IMAGE_DIGEST` equals it. Elsewhere the image axis stays silent. A
 cache without the field (written by an older CLI) renders as before, until any
 write from a newer CLI stamps it, empty over an older CLI's verdict, which
-then stays silent until the image axis is published again. The
+then stays silent in every shell with a non-empty `TOOLBOX_IMAGE_DIGEST`
+until the image axis is published again. The
 banner speaks only for its own container; a Herdr Core Shell learns of a
 newer image from the [Detached Shell Refresh](#detached-shell-refresh)
 offer. →
