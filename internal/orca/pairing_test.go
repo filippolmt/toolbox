@@ -17,6 +17,7 @@ type fakeApp struct {
 	envs    []Environment
 	noCLI   bool
 	openErr error
+	rmErr   error
 	calls   []string
 }
 
@@ -38,6 +39,9 @@ func (a *fakeApp) AddEnvironment(name, url string) error {
 
 func (a *fakeApp) RemoveEnvironment(name string) error {
 	a.calls = append(a.calls, "rm "+name)
+	if a.rmErr != nil {
+		return a.rmErr
+	}
 	a.envs = slices.DeleteFunc(a.envs, func(e Environment) bool { return e.Name == name })
 	return nil
 }
@@ -152,6 +156,20 @@ func TestPairKeepsAnotherServersEnvironmentWhenNoOfferComes(t *testing.T) {
 	}
 	if !slices.Equal(app.calls, []string{"list"}) {
 		t.Errorf("desktop calls = %q, want no removal before an offer", app.calls)
+	}
+}
+
+func TestPairDoesNotAnnounceARePairingThatFailedToRemove(t *testing.T) {
+	app := &fakeApp{envs: []Environment{{Name: "toolbox", RuntimeID: "old-runtime", Endpoints: []string{shellEndpoint}}},
+		rmErr: errors.New("store locked")}
+	asked := 0
+	var out bytes.Buffer
+	serving := Server{RuntimeID: "new-runtime", Endpoint: shellEndpoint}
+	if err := Pair(app, "toolbox", serving, false, offerOf("orca://pair?code=h", &asked), &out); err == nil {
+		t.Fatal("Pair succeeded although the removal failed")
+	}
+	if out.Len() != 0 {
+		t.Errorf("output %q announces a re-pairing that did not happen", out.String())
 	}
 }
 

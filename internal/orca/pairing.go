@@ -44,13 +44,13 @@ func Pair(d Desktop, name string, serving Server, force bool, offer func() (stri
 	if err != nil {
 		return openOrPrint(d, url, out)
 	}
-	if stale && !force {
-		_, _ = fmt.Fprintf(out, "Orca's environment %s was paired with another server; pairing it with this Orca Shell's.\n", name)
-	}
 	if present {
 		if err := d.RemoveEnvironment(name); err != nil {
 			return fmt.Errorf("orca: removing the environment %s: %w", name, err)
 		}
+	}
+	if stale && !force {
+		_, _ = fmt.Fprintf(out, "Orca's environment %s was paired with another server; pairing it with this Orca Shell's.\n", name)
 	}
 	if err := d.AddEnvironment(name, url); err != nil {
 		return fmt.Errorf("orca: adding the environment %s: %w", name, err)
