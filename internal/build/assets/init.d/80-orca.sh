@@ -31,6 +31,20 @@ set -euo pipefail
 data="${ORCA_USER_DATA_PATH:?ORCA_USER_DATA_PATH unset in an Orca Shell}"
 log="${TOOLBOX_ORCA_LOG:?TOOLBOX_ORCA_LOG unset in an Orca Shell}"
 
+# The desktop app's folder browser opens at this home, so the workspace the
+# Orca Shell serves is linked there, under a name its collation lists before
+# every dot directory. A link from an earlier container is re-pointed; anything
+# else at that path is the developer's and stays. Never fails the start.
+ws="${TOOLBOX_HOST_WORKSPACE:-}"
+link="$HOME/_workspace"
+if [ -d "$ws" ]; then
+    if [ -L "$link" ] || [ ! -e "$link" ]; then
+        ln -sfn "$ws" "$link" || echo "  orca: could not link $link to $ws"
+    else
+        echo "  orca: $link exists and is not a link; leaving it (the workspace is $ws)"
+    fi
+fi
+
 if [ "${1:-}" != "--foreground" ]; then
     mkdir -p "$data" "$(dirname "$log")"
     setsid nohup bash "$0" --foreground >/dev/null 2>&1 </dev/null &
