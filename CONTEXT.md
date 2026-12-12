@@ -2260,7 +2260,8 @@ fixed name `toolbox-orca` or `toolbox-orca-<profile>`
 server log on the state mount (`TOOLBOX_ORCA_LOG`), the workspace from the `dir`
 argument, `orca_workspace`, or else the running Orca Shell's own (a start
 uses it; a join keeps the running Orca Shell's workspace and version and
-`toolbox orca` reports any difference; one check
+`toolbox orca` reports any difference, unless a
+[Detached Shell Refresh](#detached-shell-refresh) is accepted; one check
 for all: an existing directory, never the home itself, which would mount the
 whole home), a host-port probe
 on create, and `Detached` — unless `OrcaAttach`
@@ -2372,38 +2373,50 @@ because Orca offers no way to move its sockets.
 
 ### Detached Shell Refresh
 
-The offer a [Herdr Core Shell](#herdr-core-shell)'s own start command makes,
-on a running Shell whose image is behind, to replace it with one on the newer
-image.
+The offer a [Detached Shell](#detached-shell)'s own start command makes
+(`toolbox herdr` for the [Herdr Core Shell](#herdr-core-shell), `toolbox orca`
+for the [Orca Shell](#orca-shell)), on a running Shell whose image is behind,
+to replace it with one on the newer image.
 
-Concretely: a `toolbox herdr` that joins a running Shell compares the image
+Concretely: a start command that joins a running Shell compares the image
 the container was created from with the local store (by image ID when it runs
 the base, so every local build counts; by repo digest under a `:local`
 overlay) and, through the [Image Prefetch](#image-prefetch)'s probe cache, the
 store with the registry.
 Behind on either, it lists what the recreate would end (`ContainerTop`, the
 [Session Reload](#session-reload)'s casualty look) and asks. The Shell is
-**quiescent** when nothing outside its baseline would end: tini, the
-entrypoint shell, herdr-core's own processes and connection, the proximo
-watcher, the Herdr TUI server, and terminal shells with no children. Quiescent,
-the default answer is yes; otherwise no. Everything that can fail (the pull)
-runs before the teardown, and the replacement counts as a container the run
-created, so the machine is updated and `hc` installed again. No tty, no probe
+**quiescent** when nothing outside its kind's baseline would end
+(`container.detachedBaseline`, one set per kind, neither counting the
+other's processes): tini, the entrypoint shell, the proximo watcher and
+terminal shells with no children in both; herdr-core's own processes and
+connection and the Herdr TUI server in a Herdr Core Shell; `80-orca.sh` and
+the Orca server's `node` processes, keyed by the script each runs under the
+server's `orcad/` directory (`container.orcadKey`), in an Orca Shell.
+Quiescent, the default answer is yes; otherwise no. Everything that can fail
+(the pull) runs before the teardown, and the replacement counts as a
+container the run created: `toolbox herdr` updates the machine, so `hc` is
+installed again; `toolbox orca` waits for the new server past the log as it
+stood before the session (`orca.WaitPairing` takes a stop line only after a
+start past that offset) and prints no join report. An Orca Shell's
+replacement runs the server version the command resolved, and the offer
+names it when it differs from the running one's; a version difference alone,
+on an image that is not behind, still joins. No tty, no probe
 and no offer, as for the [Start-up Refresh Prompt](#start-up-refresh-prompt).
 The pull policy (`pull: never`, `TOOLBOX_NO_UPDATE_CHECK`) silences the
 registry probe only: a store newer than the container, a local
-`toolbox build` included, is still offered. The replacement keeps the running
-Shell's workspace, never a different one the command was given. Only
-`toolbox herdr` offers it: `toolbox herdr shell` does not register the
-machine, so a recreate there would leave herdr.app unable to reach the Shell.
-Decision and alternatives:
+`toolbox build` included, is still offered. A Herdr Core Shell's replacement keeps
+the running Shell's workspace, never a different one the command was given.
+`toolbox herdr shell` and `toolbox orca shell` do not offer it
+(`SessionPlan.RefreshOnJoin`): the first does not register the machine, so a
+recreate there would leave herdr.app unable to reach the Shell. Decision and alternatives, the Orca
+baseline and pairing wait in its amendment:
 [ADR 0026](docs/adr/0026-a-running-herdr-core-shell-is-refreshed-on-offer.md).
 
 Why the term exists: a Detached Shell has no attached host process, so no
 Image Prefetch polls behind it and the [Idle Reload](#idle-reload), a `precmd`
 trigger in an attached shell, cannot reach it either; without this, a Shell
 left up for days stays on its image until a stop. It is an offer and not an
-automatic act because herdr-core keeps agents alive with nobody attached:
+automatic act because herdr-core and Orca keep agents alive with nobody attached:
 only the person who typed the command can tell an idle agent from one worth
 keeping.
 
