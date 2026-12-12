@@ -40,6 +40,9 @@ func TestPlanOrcaShell(t *testing.T) {
 			if !plan.RefreshOnJoin {
 				t.Error("an Orca Shell plan does not offer a Detached Shell Refresh on join")
 			}
+			if plan.OrcaVersion != "v1.4.262" {
+				t.Errorf("OrcaVersion = %q, want the version the plan runs", plan.OrcaVersion)
+			}
 			if plan.ContainerName != tc.name {
 				t.Errorf("ContainerName = %q, want %q", plan.ContainerName, tc.name)
 			}
@@ -142,8 +145,8 @@ func TestPlanOrdinaryShellCarriesNoOrca(t *testing.T) {
 	if len(plan.PortBindings) != 0 {
 		t.Errorf("ordinary plan publishes %v", plan.PortBindings)
 	}
-	if plan.DataVolume.Name != "" {
-		t.Errorf("ordinary plan names an Orca data volume %q", plan.DataVolume.Name)
+	if plan.DataVolume.Name != "" || plan.OrcaVersion != "" {
+		t.Errorf("ordinary plan names an Orca data volume %q or version %q", plan.DataVolume.Name, plan.OrcaVersion)
 	}
 	for _, b := range plan.Binds {
 		if strings.Contains(b.Source, "orca") || strings.Contains(b.Target, "orca") {

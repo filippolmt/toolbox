@@ -27,7 +27,11 @@ func offersRefresh(plan *sessionplan.SessionPlan, op runplan.Op) bool {
 // table the daemon will not give is "not quiescent", so an unanswered window
 // never replaces a Shell nobody could look into.
 func observeRunning(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, inspect container.InspectResponse, op runplan.Op) imagefreshness.Running {
-	running := imagefreshness.Running{ContainerDigest: createdImageDigest(plan, inspect, op), Change: orcaVersionChange(plan, inspect)}
+	running := imagefreshness.Running{ContainerDigest: createdImageDigest(plan, inspect, op), ReplacementOrca: plan.OrcaVersion}
+	if inspect.Config != nil {
+		// A join keeps the running Shell's Orca, a create runs the plan's.
+		running.Orca = sessionplan.EnvValue(inspect.Config.Env, sessionplan.OrcaVersionEnv)
+	}
 	if inspect.Config != nil && inspect.Config.Image == plan.Image.Ref {
 		// Created from the base, not a `:local` overlay: its image ID is
 		// comparable with the store's.
@@ -41,24 +45,10 @@ func observeRunning(ctx context.Context, cli client.APIClient, plan *sessionplan
 	return running
 }
 
-// orcaVersionChange names the Orca version a replacement would run when it is
-// not the running Orca Shell's: a join keeps the running one, a create runs
-// the one the command resolved. Empty for any other Shell.
-func orcaVersionChange(plan *sessionplan.SessionPlan, inspect container.InspectResponse) string {
-	want := sessionplan.EnvValue(plan.Env, sessionplan.OrcaVersionEnv)
-	if want == "" || inspect.Config == nil {
-		return ""
-	}
-	if running := sessionplan.EnvValue(inspect.Config.Env, sessionplan.OrcaVersionEnv); running != want {
-		return "The replacement runs Orca " + want + " in place of " + running + "."
-	}
-	return ""
-}
-
-// kindOf is the Detached Shell a refresh plan describes: the Orca Shell is the
-// one carrying the Orca env gate, the Herdr Core Shell every other.
+// kindOf is the Detached Shell a refresh plan describes: the Orca Shell's
+// plan names its Orca version, the Herdr Core Shell's does not.
 func kindOf(plan *sessionplan.SessionPlan) detachedKind {
-	if sessionplan.EnvValue(plan.Env, sessionplan.OrcaVersionEnv) != "" {
+	if plan.OrcaVersion != "" {
 		return orcaShell
 	}
 	return herdrCoreShell

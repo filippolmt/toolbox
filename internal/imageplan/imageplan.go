@@ -120,9 +120,10 @@ type Running struct {
 	// Quiescent is true when nothing outside the Shell's baseline would end:
 	// the only case an unanswered window may answer yes.
 	Quiescent bool
-	// Change is what the replacement changes besides the image, printed
-	// before the question; empty when nothing.
-	Change string
+	// Orca and ReplacementOrca are the Orca versions the running Orca Shell
+	// and its replacement run, named before the question when they differ;
+	// empty for every other Shell.
+	Orca, ReplacementOrca string
 	// SkipRegistry is TOOLBOX_NO_UPDATE_CHECK: no registry probe, though a
 	// store ahead of the container is still offered.
 	SkipRegistry bool
@@ -441,8 +442,8 @@ func storeAheadOfContainer(ctx context.Context, cli imageSource, ref string, run
 // printCasualties shows what a replacement would change and end, above the
 // question.
 func printCasualties(running Running) {
-	if running.Change != "" {
-		ui.Info(running.Change)
+	if running.Orca != running.ReplacementOrca {
+		ui.Info("The replacement runs Orca " + running.ReplacementOrca + " in place of " + running.Orca + ".")
 	}
 	switch {
 	case len(running.Casualties) > 0:
