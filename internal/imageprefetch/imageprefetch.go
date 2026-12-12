@@ -271,8 +271,7 @@ func publishFromStore(ctx context.Context, cli registryStore, in Input, synced b
 		return
 	}
 	mutateResult(in.StateDir, func(res *result) bool {
-		res.imageUpdate = in.ContainerDigest != "" && local != in.ContainerDigest
-		res.imageContainer = in.ContainerDigest
+		res.judgeSession(local, in.ContainerDigest)
 
 		remote, known := knownRemoteResult(in.StateDir, *res)
 		switch {
@@ -437,6 +436,15 @@ type result struct {
 	cliLatest      string
 }
 
+// judgeSession sets the image verdict and the container it is about in one
+// place, so the two cannot drift apart: an update is worth a reload when the
+// local store holds an image other than the one this container was created
+// from.
+func (res *result) judgeSession(local, containerDigest string) {
+	res.imageUpdate = containerDigest != "" && local != containerDigest
+	res.imageContainer = containerDigest
+}
+
 // collect runs both axes without holding the result lock: registry probes and
 // image pulls can be slow, while the lock protects only the short merge that
 // follows. The reached flags let that merge replace only the axes that got an
@@ -469,8 +477,7 @@ func collectImage(ctx context.Context, cli registryStore, in Input, res result) 
 	}
 	// The reload-worthiness comparison: local store against what this
 	// container was created from, not against the remote.
-	res.imageUpdate = in.ContainerDigest != "" && local != in.ContainerDigest
-	res.imageContainer = in.ContainerDigest
+	res.judgeSession(local, in.ContainerDigest)
 	res.imageState = imageState(in.StateDir, local != remote, res.imageUpdate)
 	return res, true
 }
