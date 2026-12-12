@@ -102,7 +102,7 @@ func TestPairReplacesAnEnvironmentOfAnotherServer(t *testing.T) {
 
 // TestPairKeepsAnEnvironmentUnlessItIsKnownToBeAnotherServers: only two
 // known, different identities replace an environment; a missing one (an
-// older Orca CLI, a record without it) keeps today's behaviour.
+// older Orca CLI, a record without it) keeps the environment.
 func TestPairKeepsAnEnvironmentUnlessItIsKnownToBeAnotherServers(t *testing.T) {
 	for _, tc := range []struct{ name, saved, serving string }{
 		{"same server", "runtime-a", "runtime-a"},

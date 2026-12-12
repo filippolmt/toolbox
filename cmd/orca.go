@@ -152,7 +152,7 @@ func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 			}
 		}
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Orca is serving on 127.0.0.1:%s.\n", sessionplan.OrcaPort)
-		// Unreadable is unknown: Pair then keeps a listed environment as before.
+		// Unreadable is unknown: Pair then keeps a listed environment.
 		serving, _ := orca.Serving(logPath, offset)
 		return pairOrcaShell(ctx, cli, plan.ContainerName, serving, false, cmd)
 	}, nil
