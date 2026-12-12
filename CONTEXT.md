@@ -2391,7 +2391,7 @@ other's processes): tini, the entrypoint shell, the proximo watcher and
 terminal shells with no children in both; herdr-core's own processes and
 connection and the Herdr TUI server in a Herdr Core Shell; `80-orca.sh` and
 the Orca server's `node` processes, keyed by the script each runs under the
-server's `orcad/` directory (`container.orcadKey`), in an Orca Shell.
+server's `orcad/` directory (`container.orcaShellKey`), in an Orca Shell.
 Quiescent, the default answer is yes; otherwise no. Everything that can fail
 (the pull) runs before the teardown, and the replacement counts as a
 container the run created: `toolbox herdr` updates the machine, so `hc` is

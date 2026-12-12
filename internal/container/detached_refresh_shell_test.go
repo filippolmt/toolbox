@@ -381,3 +381,28 @@ func TestShellOrcaRefreshNamesTheWorkspaceChange(t *testing.T) {
 		t.Errorf("workspace %q → %q, want /work/running → %q", lastRunning.Workspace, lastRunning.ReplacementWorkspace, want)
 	}
 }
+
+// The Herdr Core Shell plans the running Shell's own workspace, so a
+// replacement never moves it: the offer is told no workspace, whatever the
+// two strings read.
+func TestShellHerdrRefreshNamesNoWorkspaceChange(t *testing.T) {
+	_, restore := stubExecShell()
+	defer restore()
+	mock, _ := refreshMock("herdr1")
+	read := mock.inspectFn
+	mock.inspectFn = func(ctx context.Context, name string) (container.InspectResponse, error) {
+		inspect, err := read(ctx, name)
+		if err == nil {
+			inspect.Config.Env = append(inspect.Config.Env, sessionplan.HostWorkspaceEnv+"=/work/running/")
+		}
+		return inspect, err
+	}
+	stubRefresh(t, mock, imagefreshness.Proceed)
+
+	if _, err := Shell(context.Background(), mock, refreshPlan(t)); err != nil {
+		t.Fatalf("Shell() error: %v", err)
+	}
+	if lastRunning.Workspace != "" || lastRunning.ReplacementWorkspace != "" {
+		t.Errorf("workspace %q → %q, want none", lastRunning.Workspace, lastRunning.ReplacementWorkspace)
+	}
+}

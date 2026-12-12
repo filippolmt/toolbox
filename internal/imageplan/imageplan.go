@@ -121,13 +121,13 @@ type Running struct {
 	// the only case an unanswered window may answer yes.
 	Quiescent bool
 	// Orca and ReplacementOrca are the Orca versions the running Orca Shell
-	// and its replacement run, named before the question when they differ;
-	// empty for every other Shell.
+	// and its replacement run, named before the question when they differ
+	// and the running one's is known; empty for every other Shell.
 	Orca, ReplacementOrca string
 	// Workspace and ReplacementWorkspace are the host workspaces the running
-	// Shell and its replacement mount, named before the question when they
-	// differ and the running one's is known: a join keeps the running one's,
-	// a replacement takes the command's.
+	// Orca Shell and its replacement mount, named before the question when
+	// they differ and the running one's is known: a join keeps the running
+	// one's, a replacement takes the command's. Empty for every other Shell.
 	Workspace, ReplacementWorkspace string
 	// SkipRegistry is TOOLBOX_NO_UPDATE_CHECK: no registry probe, though a
 	// store ahead of the container is still offered.
@@ -447,7 +447,7 @@ func storeAheadOfContainer(ctx context.Context, cli imageSource, ref string, run
 // printCasualties shows what a replacement would change and end, above the
 // question.
 func printCasualties(running Running) {
-	if running.Orca != running.ReplacementOrca {
+	if running.Orca != "" && running.Orca != running.ReplacementOrca {
 		ui.Info("The replacement runs Orca " + running.ReplacementOrca + " in place of " + running.Orca + ".")
 	}
 	if running.Workspace != "" && running.Workspace != running.ReplacementWorkspace {
