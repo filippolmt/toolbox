@@ -76,6 +76,23 @@ func TestWaitPairingSeesARecordWrittenWhileWaiting(t *testing.T) {
 	}
 }
 
+// A stop line belongs to the start before it: one past the offset with no
+// start ahead of it is an earlier server's, written by its teardown after a
+// replacement noted the offset, and the wait goes on to the new start.
+func TestWaitPairingWaitsPastAnEarlierServersStopLine(t *testing.T) {
+	log := writeLog(t, stale+ExitedMarker+" with status 143\n")
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		f, _ := os.OpenFile(log, os.O_APPEND|os.O_WRONLY, 0)
+		_, _ = f.WriteString("toolbox: orca v1: start y\n" + `{"type":"orca_server_ready","pairing":{"available":true,"url":"orca://pair#new"}}` + "\n")
+		_ = f.Close()
+	}()
+	got, err := WaitPairing(log, int64(len(stale)), 3*time.Second)
+	if err != nil || got != "orca://pair#new" {
+		t.Errorf("WaitPairing = %q, %v; want the new start's link", got, err)
+	}
+}
+
 // A fatal line from the installer ends the wait at once with ErrNotStarted
 // and the installer's reason; only the attempt's own lines count.
 func TestWaitPairingStopsAtTheInstallersFatalLine(t *testing.T) {

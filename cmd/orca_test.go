@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
 	dockercontainer "github.com/moby/moby/api/types/container"
@@ -575,5 +576,58 @@ func TestOrcaStopWithoutAnOrcaShellIsQuiet(t *testing.T) {
 	}
 	if strings.Contains(strings.ToLower(stderr), "not found") {
 		t.Errorf("stderr %q warns about a missing Orca Shell", stderr)
+	}
+}
+
+// A Detached Shell Refresh that replaces the running Orca Shell leaves the old
+// server's readiness record in the shared log, then its stop line from the
+// teardown, before the new server writes anything: the wait takes only what
+// the new container writes, and no "already running" line describes the
+// Shell that is gone.
+func TestOrcaRefreshAcceptedWaitsForTheNewServerWithoutAJoinReport(t *testing.T) {
+	first, _ := orcaHarness(t, "1.4.262", "toolbox: orca v1.4.262: start x\n"+
+		`{"type":"orca_server_ready","runtimeId":"old-runtime","pairing":{"available":true,"url":"orca://pair#old","endpoint":"ws://127.0.0.1:6768"}}`+"\n")
+	ws := sessionWorkspace(t, "src")
+	orcaCmd.SetOut(&bytes.Buffer{})
+	if err := runOrca(orcaCmd, []string{ws}); err != nil {
+		t.Fatalf("first runOrca: %v", err)
+	}
+	log := (*first).OrcaLogPath()
+
+	replaced := false
+	newDockerClient = func() (client.APIClient, error) {
+		return replacingDaemon{runningOrcaDaemon: runningOrcaDaemon{version: "v1.4.262", workspace: ws}, replaced: &replaced}, nil
+	}
+	appendLog := func(s string) error {
+		f, err := os.OpenFile(log, os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		_, err = f.WriteString(s)
+		return errors.Join(err, f.Close())
+	}
+	shellFn = func(context.Context, client.APIClient, *sessionplan.SessionPlan) (*reload.From, error) {
+		replaced = true
+		go func() {
+			time.Sleep(500 * time.Millisecond) // past a poll or two of the wait
+			_ = appendLog("toolbox: orca v1.4.262: start y\n" +
+				`{"type":"orca_server_ready","runtimeId":"new-runtime","pairing":{"available":true,"url":"orca://pair#new","endpoint":"ws://127.0.0.1:6768"}}` + "\n")
+		}()
+		return nil, appendLog(orca.ExitedMarker + " with status 143\n")
+	}
+	var calls []string
+	orcaDesktop = fakeDesktop{envs: []orca.Environment{staleShellEnv}, log: &calls}
+	var out bytes.Buffer
+	orcaCmd.SetOut(&out)
+	t.Cleanup(func() { orcaCmd.SetOut(nil) })
+
+	if err := runOrca(orcaCmd, []string{ws}); err != nil {
+		t.Fatalf("runOrca: %v", err)
+	}
+	if strings.Contains(out.String(), "already running") {
+		t.Errorf("output %q reports a join of the Shell it replaced", out.String())
+	}
+	if want := []string{"rm toolbox", "add toolbox orca://pair?code=toolbox-orca"}; !slices.Equal(calls, want) {
+		t.Errorf("desktop calls %q, want %q (the new server's record)", calls, want)
 	}
 }
