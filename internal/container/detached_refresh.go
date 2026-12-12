@@ -13,8 +13,8 @@ import (
 	"github.com/filippolmt/toolbox/internal/sessionplan"
 )
 
-// Detached Shell Refresh: the offer a join of a running Herdr Core Shell makes
-// when its image is behind. → CONTEXT.md, Detached Shell Refresh.
+// Detached Shell Refresh: the offer a join of a running Herdr Core Shell or
+// Orca Shell makes when its image is behind. → CONTEXT.md, Detached Shell Refresh.
 
 // offersRefresh reports whether this session joins a running Detached Shell
 // whose plan may offer to replace it.
@@ -27,7 +27,7 @@ func offersRefresh(plan *sessionplan.SessionPlan, op runplan.Op) bool {
 // table the daemon will not give is "not quiescent", so an unanswered window
 // never replaces a Shell nobody could look into.
 func observeRunning(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, inspect container.InspectResponse, op runplan.Op) imagefreshness.Running {
-	running := imagefreshness.Running{ContainerDigest: createdImageDigest(plan, inspect, op)}
+	running := imagefreshness.Running{ContainerDigest: createdImageDigest(plan, inspect, op), Change: orcaVersionChange(plan, inspect)}
 	if inspect.Config != nil && inspect.Config.Image == plan.Image.Ref {
 		// Created from the base, not a `:local` overlay: its image ID is
 		// comparable with the store's.
@@ -37,9 +37,31 @@ func observeRunning(ctx context.Context, cli client.APIClient, plan *sessionplan
 	if err != nil {
 		return running
 	}
-	// Only the Herdr Core Shell offers the refresh so far.
-	running.Casualties, running.Quiescent = detachedCasualties(herdrCoreShell, top.Titles, top.Processes)
+	running.Casualties, running.Quiescent = detachedCasualties(kindOf(plan), top.Titles, top.Processes)
 	return running
+}
+
+// orcaVersionChange names the Orca version a replacement would run when it is
+// not the running Orca Shell's: a join keeps the running one, a create runs
+// the one the command resolved. Empty for any other Shell.
+func orcaVersionChange(plan *sessionplan.SessionPlan, inspect container.InspectResponse) string {
+	want := sessionplan.EnvValue(plan.Env, sessionplan.OrcaVersionEnv)
+	if want == "" || inspect.Config == nil {
+		return ""
+	}
+	if running := sessionplan.EnvValue(inspect.Config.Env, sessionplan.OrcaVersionEnv); running != want {
+		return "The replacement runs Orca " + want + " in place of " + running + "."
+	}
+	return ""
+}
+
+// kindOf is the Detached Shell a refresh plan describes: the Orca Shell is the
+// one carrying the Orca env gate, the Herdr Core Shell every other.
+func kindOf(plan *sessionplan.SessionPlan) detachedKind {
+	if sessionplan.EnvValue(plan.Env, sessionplan.OrcaVersionEnv) != "" {
+		return orcaShell
+	}
+	return herdrCoreShell
 }
 
 // detachedKind is the Detached Shell a process table is judged as: each kind

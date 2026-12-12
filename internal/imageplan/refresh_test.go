@@ -231,6 +231,7 @@ func TestSyncRefreshPrintsTheCasualtiesBeforeTheQuestion(t *testing.T) {
 		{"agents listed", Running{Casualties: []string{"claude"}}, "claude", "Could not read"},
 		{"unreadable table", Running{}, "Could not read", "Replacing the Shell would end"},
 		{"quiescent", Running{Quiescent: true}, "", "Could not read"},
+		{"another version", Running{Quiescent: true, Change: "The replacement runs Orca v2."}, "The replacement runs Orca v2.", "Could not read"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var put asked

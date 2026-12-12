@@ -102,8 +102,9 @@ type SessionPlan struct {
 	ProbeHostPorts bool
 	// RefreshOnJoin lets the container edge offer a Detached Shell Refresh
 	// when it joins a running Detached Shell under this plan's name: set for
-	// `toolbox herdr` alone, never under HerdrAttach, which registers no
-	// machine. → CONTEXT.md, Detached Shell Refresh.
+	// `toolbox herdr` and `toolbox orca`, never under HerdrAttach or
+	// OrcaAttach, which open a terminal in it. → CONTEXT.md, Detached Shell
+	// Refresh.
 	RefreshOnJoin bool
 	// RequestedWorkspace is the workspace the command asked for. It differs
 	// from the planned one only when a running Herdr Core Shell kept its own;
@@ -397,7 +398,7 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 		DataVolume:         single.volume,
 		RuntimeDir:         runtimeDir,
 		Migration:          migration,
-		RefreshOnJoin:      herdrDetached(in),
+		RefreshOnJoin:      orcaDetached(in) || herdrDetached(in),
 		RequestedWorkspace: single.requested,
 	}, nil
 }
