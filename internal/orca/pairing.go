@@ -21,10 +21,11 @@ func EnvironmentName(shell string) string {
 // Pair registers the Orca Shell's runtime with the desktop app as the
 // environment name. An environment already there is kept unless force, or
 // unless it is this Orca Shell's own left from a server other than serving,
-// the one running now (staleFor): either replaces it. offer asks the Orca Shell for a pairing link; it
-// runs only when a link is needed, and before any removal, so a failed offer
-// leaves the app as it was. Without an Orca CLI the link goes to the app's URL scheme, and
-// is printed in any case: the scheme is the last automatic path.
+// the one running now (staleFor): either replaces it. offer asks the Orca
+// Shell for a pairing link; it runs only when a link is needed, and before
+// any removal, so a failed offer leaves the app as it was. Without an Orca
+// CLI the link goes to the app's URL scheme, and is printed in any case: the
+// scheme is the last automatic path.
 func Pair(d Desktop, name string, serving Server, force bool, offer func() (string, error), out io.Writer) error {
 	envs, err := d.Environments()
 	if err != nil && !errors.Is(err, ErrNoCLI) {
