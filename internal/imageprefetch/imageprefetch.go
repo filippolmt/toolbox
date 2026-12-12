@@ -271,7 +271,7 @@ func publishFromStore(ctx context.Context, cli registryStore, in Input, synced b
 		return
 	}
 	mutateResult(in.StateDir, func(res *result) bool {
-		res.imageUpdate = in.ContainerDigest != "" && local != in.ContainerDigest
+		res.judgeSession(local, in.ContainerDigest)
 
 		remote, known := knownRemoteResult(in.StateDir, *res)
 		switch {
@@ -410,6 +410,7 @@ func Poll(ctx context.Context, cli registryStore, in Input) {
 			res.imageUpdate = next.imageUpdate
 			res.imageLatest = next.imageLatest
 			res.imageState = next.imageState
+			res.imageContainer = next.imageContainer
 		}
 		if cliReached {
 			res.cliUpdate = next.cliUpdate
@@ -426,8 +427,22 @@ type result struct {
 	imageUpdate bool
 	imageLatest string
 	imageState  string
-	cliUpdate   bool
-	cliLatest   string
+	// imageContainer is the ContainerDigest image_update and image_state were
+	// computed against. The state mount is shared, so the verdict on disk may
+	// be about another container: the renderer shows it only to the shell
+	// whose TOOLBOX_IMAGE_DIGEST matches (ADR 0027).
+	imageContainer string
+	cliUpdate      bool
+	cliLatest      string
+}
+
+// judgeSession sets the image verdict and the container it is about in one
+// place, so the two cannot drift apart: an update is worth a reload when the
+// local store holds an image other than the one this container was created
+// from.
+func (res *result) judgeSession(local, containerDigest string) {
+	res.imageUpdate = containerDigest != "" && local != containerDigest
+	res.imageContainer = containerDigest
 }
 
 // collect runs both axes without holding the result lock: registry probes and
@@ -462,7 +477,7 @@ func collectImage(ctx context.Context, cli registryStore, in Input, res result) 
 	}
 	// The reload-worthiness comparison: local store against what this
 	// container was created from, not against the remote.
-	res.imageUpdate = in.ContainerDigest != "" && local != in.ContainerDigest
+	res.judgeSession(local, in.ContainerDigest)
 	res.imageState = imageState(in.StateDir, local != remote, res.imageUpdate)
 	return res, true
 }
@@ -702,6 +717,8 @@ func readResult(stateDir string) result {
 			res.imageLatest = value
 		case "image_state":
 			res.imageState = value
+		case "image_container":
+			res.imageContainer = value
 		case "cli_update":
 			res.cliUpdate = value == "1"
 		case "cli_latest":
@@ -756,6 +773,7 @@ func writeResultUnlocked(stateDir string, res result) {
 		"image_update=" + boolField(res.imageUpdate),
 		"image_latest=" + res.imageLatest,
 		"image_state=" + res.imageState,
+		"image_container=" + res.imageContainer,
 		"cli_update=" + boolField(res.cliUpdate),
 		"cli_latest=" + res.cliLatest,
 		"",

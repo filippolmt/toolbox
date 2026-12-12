@@ -449,6 +449,53 @@ cli_latest=
         echo "    got: $out"; return 1
     }
 
+    # q3b. image_container names the container the image verdict is about.
+    # The state mount is shared, so a cache may carry a verdict about another
+    # container: a Detached Shell has no poller of its own, and two attached
+    # sessions on different images take turns writing it. The image axis
+    # renders only where image_container equals TOOLBOX_IMAGE_DIGEST; a cache
+    # without the field (a CLI older than the image) renders as before, even
+    # beside a set digest. $1 is the image_container line or empty, $2 the
+    # image_state, $3 the session digest, $4 cli_update.
+    _zsh_banner_container_render() {
+        _zsh_banner_seed "image_update=$([ "$2" = ready ] && echo 1 || echo 0)
+image_latest=sha256:fff
+image_state=$2
+${1:+$1
+}cli_update=${4:-0}
+cli_latest=v9.9.9
+" || return 1
+        env -u TOOLBOX_RELOAD_MARKER TOOLBOX_IMAGE_DIGEST="$3" zsh -i -c "_toolbox_update_precmd" 2>/dev/null
+    }
+    _zsh_banner_own_container_check() {
+        out=$(_zsh_banner_container_render image_container=sha256:own ready sha256:own)
+        _zsh_banner_cleanup
+        case "$out" in *"newer runtime image is downloaded"*) return 0 ;; esac
+        echo "    got: $out"; return 1
+    }
+    _zsh_banner_other_container_check() {
+        local out both
+        out=$(_zsh_banner_container_render image_container=sha256:other ready sha256:own)
+        # The CLI axis is not about a container: it still renders alone.
+        both=$(_zsh_banner_container_render image_container=sha256:other ready sha256:own 1)
+        _zsh_banner_cleanup
+        test -z "$out" || { echo "    rendered the verdict about another container: $out"; return 1; }
+        case "$both" in *"runtime image"*) echo "    both axes kept the image half: $both"; return 1 ;; esac
+        case "$both" in *"newer CLI (v9.9.9) is available"*) return 0 ;; esac
+        echo "    CLI line lost: $both"; return 1
+    }
+    _zsh_banner_no_container_field_check() {
+        out=$(_zsh_banner_container_render "" ready sha256:own)
+        _zsh_banner_cleanup
+        case "$out" in *"newer runtime image is downloaded"*) return 0 ;; esac
+        echo "    got: $out"; return 1
+    }
+    _zsh_banner_unavailable_other_container_check() {
+        out=$(_zsh_banner_container_render image_container=sha256:other unavailable sha256:own)
+        _zsh_banner_cleanup
+        test -z "$out" || { echo "    rendered the verdict about another container: $out"; return 1; }
+    }
+
     # q4. Show-once is scoped to the shell and nowhere wider. Both halves are
     # the bug that scoping fixed: inside one shell a stable cache must not
     # re-nag at every prompt, and a NEW shell must still be told, because on
@@ -549,6 +596,10 @@ cli_latest=
     _zsh_assert "update banner both axes"      _zsh_banner_both_axes_check
     _zsh_assert "update banner CLI already current" _zsh_banner_cli_current_check
     _zsh_assert "update banner unavailable"    _zsh_banner_unavailable_check
+    _zsh_assert "update banner ready, own container" _zsh_banner_own_container_check
+    _zsh_assert "update banner silent, other container" _zsh_banner_other_container_check
+    _zsh_assert "update banner ready, no container field" _zsh_banner_no_container_field_check
+    _zsh_assert "update banner unavailable, other container" _zsh_banner_unavailable_other_container_check
     _zsh_assert "update banner shown per shell" _zsh_banner_scope_check
     _zsh_assert "toolbox-reload refuses without marker" _zsh_reload_refusal_check
     _zsh_assert "toolbox-reload refuses in herdr terminal" _zsh_reload_herdr_refusal_check

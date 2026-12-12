@@ -29,15 +29,15 @@ func TestUpdateCheckCacheContract(t *testing.T) {
 	// Every field the writer emits, in the renderer's own parse spelling
 	// (`case $line in <field>=*)`).
 	body := renderedCache(t)
-	for _, field := range []string{"image_update", "image_latest", "image_state", "cli_update", "cli_latest"} {
+	for _, field := range []string{"image_update", "image_latest", "image_state", "image_container", "cli_update", "cli_latest"} {
 		if !strings.Contains(body, field+"=") {
 			t.Errorf("writer emits no %q field", field)
 		}
 	}
-	// The four the renderer actually reads back. image_latest is written but
+	// The five the renderer actually reads back. image_latest is written but
 	// never parsed: it is what makes the rendered body change when a new
 	// digest lands, which is what re-fires a banner the shell already showed.
-	for _, field := range []string{"image_update", "image_state", "cli_update", "cli_latest"} {
+	for _, field := range []string{"image_update", "image_state", "image_container", "cli_update", "cli_latest"} {
 		if !strings.Contains(zshrc, field+"=*)") {
 			t.Errorf("zshrc.sh does not parse %q", field)
 		}
@@ -48,6 +48,12 @@ func TestUpdateCheckCacheContract(t *testing.T) {
 	// renderer never matches is a state that silently never renders.
 	if !strings.Contains(zshrc, "== "+stateUnavailable) {
 		t.Errorf("zshrc.sh renders nothing for image_state=%s", stateUnavailable)
+	}
+
+	// image_container is compared against the container's own digest stamp:
+	// a renamed env on either side would hide every image banner.
+	if !strings.Contains(zshrc, "${"+sessionplan.ImageDigestEnv+":-}") {
+		t.Errorf("zshrc.sh does not compare image_container against %s", sessionplan.ImageDigestEnv)
 	}
 
 	// The file name, likewise spelled on both sides.
@@ -87,11 +93,12 @@ func renderedCache(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	writeResult(dir, result{
-		imageUpdate: true,
-		imageLatest: "sha256:x",
-		imageState:  stateReady,
-		cliUpdate:   true,
-		cliLatest:   "v1.2.3",
+		imageUpdate:    true,
+		imageLatest:    "sha256:x",
+		imageState:     stateReady,
+		imageContainer: "sha256:c",
+		cliUpdate:      true,
+		cliLatest:      "v1.2.3",
 	})
 	raw, err := os.ReadFile(dir + "/" + cacheFile)
 	if err != nil {

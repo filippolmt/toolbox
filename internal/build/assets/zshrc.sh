@@ -308,21 +308,33 @@ if [ -z "${TOOLBOX_NO_UPDATE_CHECK:-}" ] && [ -n "${HOME:-}" ]; then
         [[ $sig == "$_toolbox_update_shown" ]] && return 0
 
         local image_update=0 image_state=none cli_update=0 cli_latest="" line
+        local image_container="" has_container=0
         while IFS= read -r line; do
             case $line in
                 image_update=*) image_update=${line#image_update=} ;;
                 image_state=*)  image_state=${line#image_state=} ;;
+                image_container=*) image_container=${line#image_container=}; has_container=1 ;;
                 cli_update=*)   cli_update=${line#cli_update=} ;;
                 cli_latest=*)   cli_latest=${line#cli_latest=} ;;
             esac
         done < $_toolbox_update_cache
 
-        # The cache is shared, and a Detached Shell terminal has no host poller
-        # to retract a CLI flag written before the upgrade: a release no newer
-        # than the CLI that created this session is no news. An unstamped CLI
-        # ("dev") has nothing to compare, so the flag stands. Same reading as
-        # the host's imageprefetch.newerVersion: a leading v and any -/+
-        # suffix are dropped before the numeric comparison.
+        # The image verdict is about the container named by image_container,
+        # and the cache is shared: a Detached Shell has no poller of its own,
+        # and attached sessions on other images take turns writing it. Only
+        # the shell running that container may render it. A cache without the
+        # field comes from a CLI older than this image and renders as before.
+        # → docs/adr/0027-update-banner-names-its-container.md
+        if (( has_container )) && [[ $image_container != "${TOOLBOX_IMAGE_DIGEST:-}" ]]; then
+            image_update=0 image_state=none
+        fi
+
+        # The same missing poller means nothing retracts a CLI flag written
+        # before the upgrade: a release no newer than the CLI that created
+        # this session is no news. An unstamped CLI ("dev") has nothing to
+        # compare, so the flag stands. Same reading as the host's
+        # imageprefetch.newerVersion: a leading v and any -/+ suffix are
+        # dropped before the numeric comparison.
         local cur=${${TOOLBOX_CLI_VERSION#v}%%[-+]*} latest=${${cli_latest#v}%%[-+]*}
         if [[ $cli_update == 1 && $cur == [0-9]* && -n $latest ]]; then
             autoload -Uz is-at-least

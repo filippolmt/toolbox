@@ -983,6 +983,21 @@ forever. On the connect
 branch, where the start-up refresh is never offered, that publish is what
 keeps the banner a channel at all.
 
+Restating stops at the attached sessions: a Detached Shell has no poll, and
+two attached sessions on different images still overwrite each other between
+ticks. So every publish of the image axis also writes `image_container`, the
+digest the verdict was computed against, and the renderer shows
+`image_update` and `image_state` only in the shell whose
+`TOOLBOX_IMAGE_DIGEST` equals it. Elsewhere the image axis stays silent. A
+cache without the field (written by an older CLI) renders as before, until any
+write from a newer CLI stamps it, empty over an older CLI's verdict, which
+then stays silent in every shell with a non-empty `TOOLBOX_IMAGE_DIGEST`
+until the image axis is published again. The
+banner speaks only for its own container; a Herdr Core Shell learns of a
+newer image from the [Detached Shell Refresh](#detached-shell-refresh)
+offer. →
+[ADR 0027](docs/adr/0027-update-banner-names-its-container.md)
+
 Every result mutation is a short cross-process transaction under
 `<state>/update-check.lock`: acquire, re-read, merge only the axes this
 publisher owns, atomically replace, release. Probe, pull and local image
