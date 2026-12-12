@@ -20,12 +20,12 @@ func EnvironmentName(shell string) string {
 
 // Pair registers the Orca Shell's runtime with the desktop app as the
 // environment name. An environment already there is kept unless force, or
-// unless it was paired with a server other than serving (the runtime ID of
-// the server running now, "" when unknown): either replaces it. offer asks the Orca Shell for a pairing link; it runs only when
-// a link is needed, and before any removal, so a failed offer leaves the app
-// as it was. Without an Orca CLI the link goes to the app's URL scheme, and
+// unless it was paired with a server other than serving, the one running
+// now: either replaces it. offer asks the Orca Shell for a pairing link; it
+// runs only when a link is needed, and before any removal, so a failed offer
+// leaves the app as it was. Without an Orca CLI the link goes to the app's URL scheme, and
 // is printed in any case: the scheme is the last automatic path.
-func Pair(d Desktop, name, serving string, force bool, offer func() (string, error), out io.Writer) error {
+func Pair(d Desktop, name string, serving Server, force bool, offer func() (string, error), out io.Writer) error {
 	envs, err := d.Environments()
 	if err != nil && !errors.Is(err, ErrNoCLI) {
 		return fmt.Errorf("orca: listing the desktop app's environments: %w", err)
@@ -35,7 +35,7 @@ func Pair(d Desktop, name, serving string, force bool, offer func() (string, err
 	// Another server: both identities known and different. An unknown one is
 	// never read as a mismatch, so a CLI or a server that does not report it
 	// keeps the environment as before.
-	stale := present && serving != "" && envs[i].RuntimeID != "" && envs[i].RuntimeID != serving
+	stale := present && serving.RuntimeID != "" && envs[i].RuntimeID != "" && envs[i].RuntimeID != serving.RuntimeID
 	if err == nil && present && !force && !stale {
 		_, _ = fmt.Fprintf(out, "Orca already lists the environment %s; 'toolbox orca pair' pairs it again.\n", name)
 		return nil

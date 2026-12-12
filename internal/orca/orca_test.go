@@ -113,20 +113,21 @@ func TestWarningsReturnsTheLatestStartsWarnings(t *testing.T) {
 	}
 }
 
-// TestServingRuntimeReadsTheLatestStartsIdentity: the record is shaped like
+// TestServingReadsTheLatestStartsServer: the record is shaped like
 // the one Orca's `serve --json` prints, and an earlier start's server (the one
 // a recreated data volume replaced) is not the one serving.
-func TestServingRuntimeReadsTheLatestStartsIdentity(t *testing.T) {
+func TestServingReadsTheLatestStartsServer(t *testing.T) {
 	log := writeLog(t, "toolbox: orca v1: start x\n"+
 		`{"type":"orca_server_ready","schemaVersion":1,"runtimeId":"old-runtime","pairing":{"available":true,"url":"orca://pair#old"}}`+"\n"+
 		"toolbox: orca: server stopped with status 0\n"+
 		"toolbox: orca v2: start y\n"+
-		`{"type":"orca_server_ready","schemaVersion":1,"runtimeId":"new-runtime","endpoint":"ws://0.0.0.0:6768","pairing":{"available":true,"url":"orca://pair#new","deviceId":"d"},"health":{"pid":480}}`+"\n")
-	if got, err := ServingRuntime(log, 0); err != nil || got != "new-runtime" {
-		t.Errorf("ServingRuntime = %q, %v; want the latest start's new-runtime", got, err)
+		`{"type":"orca_server_ready","schemaVersion":1,"runtimeId":"new-runtime","endpoint":"ws://0.0.0.0:6768","pairing":{"available":true,"url":"orca://pair#new","endpoint":"ws://127.0.0.1:6768","deviceId":"d"},"health":{"pid":480}}`+"\n")
+	want := Server{RuntimeID: "new-runtime", Endpoint: "ws://127.0.0.1:6768"}
+	if got, err := Serving(log, 0); err != nil || got != want {
+		t.Errorf("Serving = %+v, %v; want the latest start's %+v", got, err, want)
 	}
-	if got, err := ServingRuntime(writeLog(t, stale), 0); err != nil || got != "" {
-		t.Errorf("ServingRuntime on a record without runtimeId = %q, %v; want unknown", got, err)
+	if got, err := Serving(writeLog(t, stale), 0); err != nil || got.RuntimeID != "" {
+		t.Errorf("Serving on a record without runtimeId = %+v, %v; want its runtime ID unknown", got, err)
 	}
 }
 

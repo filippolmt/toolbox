@@ -149,7 +149,8 @@ func (d MacDesktop) runCLI(cli string, args []string) (out []byte, ok bool, err 
 }
 
 // Environments reads `orca environment list --json`: the CLI's success
-// envelope, {"result":{"environments":[{"name":…,"runtimeId":…},…]}}.
+// envelope, {"result":{"environments":[{"name":…,"runtimeId":…,
+// "endpoints":[{"endpoint":…},…]},…]}}.
 func (d MacDesktop) Environments() ([]Environment, error) {
 	out, err := d.orca("environment", "list", jsonFlag)
 	if err != nil {
@@ -160,6 +161,9 @@ func (d MacDesktop) Environments() ([]Environment, error) {
 			Environments []struct {
 				Name      string `json:"name"`
 				RuntimeID string `json:"runtimeId"`
+				Endpoints []struct {
+					Endpoint string `json:"endpoint"`
+				} `json:"endpoints"`
 			} `json:"environments"`
 		} `json:"result"`
 	}
@@ -168,7 +172,11 @@ func (d MacDesktop) Environments() ([]Environment, error) {
 	}
 	envs := make([]Environment, 0, len(list.Result.Environments))
 	for _, e := range list.Result.Environments {
-		envs = append(envs, Environment{Name: e.Name, RuntimeID: e.RuntimeID})
+		env := Environment{Name: e.Name, RuntimeID: e.RuntimeID}
+		for _, ep := range e.Endpoints {
+			env.Endpoints = append(env.Endpoints, ep.Endpoint)
+		}
+		envs = append(envs, env)
 	}
 	return envs, nil
 }

@@ -45,6 +45,7 @@ type readiness struct {
 	Pairing   struct {
 		Available bool   `json:"available"`
 		URL       string `json:"url"`
+		Endpoint  string `json:"endpoint"`
 		Reason    string `json:"reason"`
 		Guidance  string `json:"guidance"`
 	} `json:"pairing"`
@@ -98,15 +99,22 @@ func WaitPairing(path string, offset int64, timeout time.Duration) (string, erro
 	}
 }
 
-// ServingRuntime returns the runtime ID the latest start's server reported
-// ready with, past offset: "" when it has not, has stopped, or its record
-// carries none.
-func ServingRuntime(path string, offset int64) (string, error) {
+// Server is the Orca server an Orca Shell runs, as its readiness record
+// names it: its runtime ID and the endpoint it offers pairings for. Either is
+// "" when unknown.
+type Server struct {
+	RuntimeID string
+	Endpoint  string
+}
+
+// Serving returns the server the latest start reported ready, past offset:
+// the zero Server when it has not, or has stopped.
+func Serving(path string, offset int64) (Server, error) {
 	st, err := readLog(path, offset)
 	if err != nil || st.record == nil {
-		return "", err
+		return Server{}, err
 	}
-	return st.record.RuntimeID, nil
+	return Server{RuntimeID: st.record.RuntimeID, Endpoint: st.record.Pairing.Endpoint}, nil
 }
 
 // Warnings returns the latest start attempt's warning lines past offset,

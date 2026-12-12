@@ -25,10 +25,12 @@ type Desktop interface {
 
 // Environment is one entry of the desktop app's pairing store: a paired
 // server saved under Name. RuntimeID is the identity of the server it was
-// paired with, "" when the Orca CLI does not report one.
+// paired with, "" when the Orca CLI does not report one; Endpoints are the
+// addresses the app reaches it at.
 type Environment struct {
 	Name      string
 	RuntimeID string
+	Endpoints []string
 }
 
 // ResolveVersion returns the release tag to run: the --version flag when set,

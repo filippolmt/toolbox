@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os/exec"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -46,6 +47,9 @@ func (a *fakeApp) OpenPairingLink(url string) error {
 	return a.openErr
 }
 
+// shellEndpoint is the address an Orca Shell's server offers pairings for.
+const shellEndpoint = "ws://127.0.0.1:6768"
+
 // offerOf counts the times the Orca Shell is asked for an offer.
 func offerOf(url string, asked *int) func() (string, error) {
 	return func() (string, error) { *asked++; return url, nil }
@@ -54,7 +58,7 @@ func offerOf(url string, asked *int) func() (string, error) {
 func TestPairAddsTheEnvironmentFromTheOrcaShellsOffer(t *testing.T) {
 	app := &fakeApp{envs: []Environment{{Name: "laptop"}}}
 	asked := 0
-	if err := Pair(app, "toolbox", "", false, offerOf("orca://pair?code=a", &asked), &bytes.Buffer{}); err != nil {
+	if err := Pair(app, "toolbox", Server{}, false, offerOf("orca://pair?code=a", &asked), &bytes.Buffer{}); err != nil {
 		t.Fatalf("Pair: %v", err)
 	}
 	if !slices.Equal(app.calls, []string{"list", "add toolbox orca://pair?code=a"}) {
@@ -65,7 +69,7 @@ func TestPairAddsTheEnvironmentFromTheOrcaShellsOffer(t *testing.T) {
 func TestPairSkipsAnEnvironmentTheAppAlreadyHas(t *testing.T) {
 	app := &fakeApp{envs: []Environment{{Name: "toolbox"}}}
 	asked := 0
-	if err := Pair(app, "toolbox", "", false, offerOf("orca://pair?code=a", &asked), &bytes.Buffer{}); err != nil {
+	if err := Pair(app, "toolbox", Server{}, false, offerOf("orca://pair?code=a", &asked), &bytes.Buffer{}); err != nil {
 		t.Fatalf("Pair: %v", err)
 	}
 	if asked != 0 || !slices.Equal(app.calls, []string{"list"}) {
@@ -77,10 +81,10 @@ func TestPairSkipsAnEnvironmentTheAppAlreadyHas(t *testing.T) {
 // gives the Orca Shell's server a new identity, and the environment the app
 // kept under the same name can no longer connect to it.
 func TestPairReplacesAnEnvironmentOfAnotherServer(t *testing.T) {
-	app := &fakeApp{envs: []Environment{{Name: "toolbox", RuntimeID: "old-runtime"}}}
+	app := &fakeApp{envs: []Environment{{Name: "toolbox", RuntimeID: "old-runtime", Endpoints: []string{shellEndpoint}}}}
 	asked := 0
 	var out bytes.Buffer
-	if err := Pair(app, "toolbox", "new-runtime", false, offerOf("orca://pair?code=e", &asked), &out); err != nil {
+	if err := Pair(app, "toolbox", Server{RuntimeID: "new-runtime", Endpoint: shellEndpoint}, false, offerOf("orca://pair?code=e", &asked), &out); err != nil {
 		t.Fatalf("Pair: %v", err)
 	}
 	want := []string{"list", "rm toolbox", "add toolbox orca://pair?code=e"}
@@ -102,9 +106,9 @@ func TestPairKeepsAnEnvironmentUnlessItIsKnownToBeAnotherServers(t *testing.T) {
 		{"serving identity unknown", "runtime-a", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app := &fakeApp{envs: []Environment{{Name: "toolbox", RuntimeID: tc.saved}}}
+			app := &fakeApp{envs: []Environment{{Name: "toolbox", RuntimeID: tc.saved, Endpoints: []string{shellEndpoint}}}}
 			asked := 0
-			if err := Pair(app, "toolbox", tc.serving, false, offerOf("orca://pair?code=f", &asked), &bytes.Buffer{}); err != nil {
+			if err := Pair(app, "toolbox", Server{RuntimeID: tc.serving, Endpoint: shellEndpoint}, false, offerOf("orca://pair?code=f", &asked), &bytes.Buffer{}); err != nil {
 				t.Fatalf("Pair: %v", err)
 			}
 			if asked != 0 || !slices.Equal(app.calls, []string{"list"}) {
@@ -115,9 +119,9 @@ func TestPairKeepsAnEnvironmentUnlessItIsKnownToBeAnotherServers(t *testing.T) {
 }
 
 func TestPairKeepsAnotherServersEnvironmentWhenNoOfferComes(t *testing.T) {
-	app := &fakeApp{envs: []Environment{{Name: "toolbox", RuntimeID: "old-runtime"}}}
+	app := &fakeApp{envs: []Environment{{Name: "toolbox", RuntimeID: "old-runtime", Endpoints: []string{shellEndpoint}}}}
 	offer := func() (string, error) { return "", errors.New("server gone") }
-	if err := Pair(app, "toolbox", "new-runtime", false, offer, &bytes.Buffer{}); err == nil {
+	if err := Pair(app, "toolbox", Server{RuntimeID: "new-runtime", Endpoint: shellEndpoint}, false, offer, &bytes.Buffer{}); err == nil {
 		t.Fatal("Pair succeeded without an offer")
 	}
 	if !slices.Equal(app.calls, []string{"list"}) {
@@ -128,7 +132,7 @@ func TestPairKeepsAnotherServersEnvironmentWhenNoOfferComes(t *testing.T) {
 func TestPairForcedRemovesAndReAddsTheEnvironment(t *testing.T) {
 	app := &fakeApp{envs: []Environment{{Name: "toolbox-work"}}}
 	asked := 0
-	if err := Pair(app, "toolbox-work", "", true, offerOf("orca://pair?code=b", &asked), &bytes.Buffer{}); err != nil {
+	if err := Pair(app, "toolbox-work", Server{}, true, offerOf("orca://pair?code=b", &asked), &bytes.Buffer{}); err != nil {
 		t.Fatalf("Pair: %v", err)
 	}
 	want := []string{"list", "rm toolbox-work", "add toolbox-work orca://pair?code=b"}
@@ -141,7 +145,7 @@ func TestPairWithoutTheCLIOpensTheLink(t *testing.T) {
 	app := &fakeApp{noCLI: true}
 	asked := 0
 	var out bytes.Buffer
-	if err := Pair(app, "toolbox", "", false, offerOf("orca://pair?code=c", &asked), &out); err != nil {
+	if err := Pair(app, "toolbox", Server{}, false, offerOf("orca://pair?code=c", &asked), &out); err != nil {
 		t.Fatalf("Pair: %v", err)
 	}
 	if !slices.Equal(app.calls, []string{"list", "open orca://pair?code=c"}) {
@@ -153,7 +157,7 @@ func TestPairPrintsTheLinkWhenOpeningItFails(t *testing.T) {
 	app := &fakeApp{noCLI: true, openErr: errors.New("no open command")}
 	asked := 0
 	var out bytes.Buffer
-	if err := Pair(app, "toolbox", "", false, offerOf("orca://pair?code=d", &asked), &out); err != nil {
+	if err := Pair(app, "toolbox", Server{}, false, offerOf("orca://pair?code=d", &asked), &out); err != nil {
 		t.Fatalf("Pair: %v", err)
 	}
 	if !bytes.Contains(out.Bytes(), []byte("orca://pair?code=d")) {
@@ -184,7 +188,7 @@ const listJSON = `{
   "ok": true,
   "result": {"environments": [
     {"id": "e1", "name": "laptop"},
-    {"id": "e2", "name": "toolbox", "runtimeId": "9c9234a2", "pairedDeviceId": "d1", "endpoints": [{"kind": "websocket", "endpoint": "ws://127.0.0.1:6768"}]}
+    {"id": "e2", "name": "toolbox", "runtimeId": "9c9234a2", "pairedDeviceId": "d1", "endpoints": [{"id": "ws-e2", "kind": "websocket", "endpoint": "ws://127.0.0.1:6768"}]}
   ]},
   "_meta": {"runtimeId": "local"}
 }`
@@ -192,8 +196,9 @@ const listJSON = `{
 func TestMacDesktopListsWithTheCLIInsideTheApp(t *testing.T) {
 	var ran []string
 	got, err := fakeCLI("/Applications/Orca.app/Contents/Resources/bin/orca", listJSON, &ran).Environments()
-	if err != nil || !slices.Equal(got, []Environment{{Name: "laptop"}, {Name: "toolbox", RuntimeID: "9c9234a2"}}) {
-		t.Fatalf("Environments = %+v, %v; want laptop, and toolbox with its runtime ID", got, err)
+	want := []Environment{{Name: "laptop"}, {Name: "toolbox", RuntimeID: "9c9234a2", Endpoints: []string{"ws://127.0.0.1:6768"}}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("Environments = %+v, %v; want laptop, and toolbox with its runtime ID and endpoint", got, err)
 	}
 	if ran[0] != "/Applications/Orca.app/Contents/Resources/bin/orca environment list --json" {
 		t.Errorf("first command = %q, want the bundled CLI", ran[0])
