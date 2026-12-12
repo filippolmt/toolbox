@@ -114,7 +114,13 @@ them.
   name or workspace check: the `dir` argument and `orca_workspace` pass the
   one check in `sessionplan`. Its init script stays gated on
   `TOOLBOX_ORCA_VERSION`, never blocks the entrypoint, and ends an attempt
-  that starts no server with a `fatal:` log line the host acts on.
+  that starts no server with a `fatal:` log line the host acts on. Behind
+  the gate its `--foreground` child links `~/_workspace` to
+  `TOOLBOX_HOST_WORKSPACE`, re-pointing only a link, naming anything else
+  there in a `warning:` line, and never failing the start on it
+  (`TestOrcaInitLinksTheWorkspaceIntoTheHome`,
+  `TestOrcaInitLinksOverAnOldLinkOnly`,
+  `TestOrcaInitWithoutTheGateLinksNothing`).
   Pinned by `TestPlanOrcaShell`, `TestPlanOrdinaryShellCarriesNoOrca`,
   `TestPlanOrcaWorkspace`, `TestPlanOrcaWorkspaceRefusals`,
   `TestPlanOrcaRefusesHashShapedProfile`,

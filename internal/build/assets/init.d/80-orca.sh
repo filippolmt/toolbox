@@ -50,6 +50,23 @@ on_exit() {
 }
 trap on_exit EXIT
 
+# The desktop app's folder browser opens at this home, so the workspace the
+# Orca Shell serves is linked there, under a name its collation lists before
+# every dot directory. A link already there (an earlier start's, or one the
+# developer made) is re-pointed: the home is the container's own, never host
+# state. Anything else at that path stays, named in a warning: line the host
+# relays to the toolbox orca terminal. Never fails the start.
+ws="${TOOLBOX_HOST_WORKSPACE:-}"
+link="$HOME/_workspace"
+if [ -d "$ws" ]; then
+    if [ -L "$link" ] || [ ! -e "$link" ]; then
+        ln -sfn "$ws" "$link" ||
+            echo "toolbox: orca: warning: could not link $link to the workspace $ws"
+    else
+        echo "toolbox: orca: warning: $link exists and is not a link; left as it is (the workspace is $ws)"
+    fi
+fi
+
 # fail ends an attempt that starts no server with the line the host reads to
 # report the reason and stop the Orca Shell (orca.WaitPairing).
 fail() {

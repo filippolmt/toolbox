@@ -393,3 +393,87 @@ func TestOrcaInitLogsTheServerStopping(t *testing.T) {
 		})
 	}
 }
+
+// runOrcaLink runs the script for home and the workspace ws: as the Orca
+// Shell's --foreground child when gated, else as an ordinary shell's init. It
+// returns the run and the data directory, which holds serve.log.
+func runOrcaLink(t *testing.T, home, ws string, gated bool) (orcaRun, string) {
+	t.Helper()
+	data := filepath.Join(t.TempDir(), "orca")
+	env := []string{"HOME=" + home, sessionplan.HostWorkspaceEnv + "=" + ws}
+	var args []string
+	if gated {
+		env, args = append(env, "TOOLBOX_ORCA_VERSION=v1.4.262"), []string{"--foreground"}
+	}
+	return runOrcaInit(t, data, fakeOrcaRelease(t, "arm64", false), "aarch64", env, args...), data
+}
+
+// The Orca desktop app's folder browser opens at the server's home, so the
+// Orca Shell links the workspace it serves there, under a name the browser
+// lists first (docs/orca.md, "Finding the workspace").
+func TestOrcaInitLinksTheWorkspaceIntoTheHome(t *testing.T) {
+	home, ws := t.TempDir(), t.TempDir()
+	run, _ := runOrcaLink(t, home, ws, true)
+	if run.code != 0 {
+		t.Fatalf("exit %d\n%s", run.code, run.out)
+	}
+	if link, err := os.Readlink(filepath.Join(home, "_workspace")); err != nil || link != ws {
+		t.Errorf("~/_workspace -> %q (%v), want %s", link, err, ws)
+	}
+}
+
+// A link left by an earlier container is pointed at the workspace served now;
+// anything else at that path is the developer's, left as it is and named,
+// and the Orca Shell still starts.
+func TestOrcaInitLinksOverAnOldLinkOnly(t *testing.T) {
+	t.Run("old link", func(t *testing.T) {
+		home, ws := t.TempDir(), t.TempDir()
+		if err := os.Symlink(t.TempDir(), filepath.Join(home, "_workspace")); err != nil {
+			t.Fatal(err)
+		}
+		run, _ := runOrcaLink(t, home, ws, true)
+		if link, err := os.Readlink(filepath.Join(home, "_workspace")); run.code != 0 || err != nil || link != ws {
+			t.Errorf("exit %d, ~/_workspace -> %q (%v); want 0 and %s\n%s", run.code, link, err, ws, run.out)
+		}
+	})
+	for _, kind := range []string{"directory", "file"} {
+		t.Run("real "+kind, func(t *testing.T) {
+			home, ws := t.TempDir(), t.TempDir()
+			mine := filepath.Join(home, "_workspace")
+			var err error
+			if kind == "directory" {
+				err = os.Mkdir(mine, 0o755)
+			} else {
+				err = os.WriteFile(mine, []byte("mine"), 0o644)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			run, data := runOrcaLink(t, home, ws, true)
+			if run.code != 0 {
+				t.Fatalf("exit %d\n%s", run.code, run.out)
+			}
+			if fi, err := os.Lstat(mine); err != nil || fi.Mode()&os.ModeSymlink != 0 || (kind == "directory") != fi.IsDir() {
+				t.Errorf("~/_workspace changed: %v (%v)", fi, err)
+			}
+			if entries, _ := os.ReadDir(mine); kind == "directory" && len(entries) != 0 {
+				t.Errorf("~/_workspace now holds %v, want it untouched", entries)
+			}
+			// The host relays the latest start's warning lines to the
+			// toolbox orca terminal (orca.Warnings): the Orca Shell is detached.
+			warnings, err := orca.Warnings(filepath.Join(data, "serve.log"), 0)
+			if err != nil || len(warnings) != 1 || !strings.Contains(warnings[0], mine) {
+				t.Errorf("warnings = %q (%v), want one naming %s", warnings, err, mine)
+			}
+		})
+	}
+}
+
+// An ordinary shell gets no link: the gate comes first.
+func TestOrcaInitWithoutTheGateLinksNothing(t *testing.T) {
+	home := t.TempDir()
+	runOrcaLink(t, home, t.TempDir(), false)
+	if _, err := os.Lstat(filepath.Join(home, "_workspace")); !os.IsNotExist(err) {
+		t.Errorf("~/_workspace created without the gate (lstat err %v)", err)
+	}
+}
