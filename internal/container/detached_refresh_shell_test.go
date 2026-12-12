@@ -252,3 +252,157 @@ func TestShellDetachedRefreshObservesQuiescence(t *testing.T) {
 		})
 	}
 }
+
+// orcaRefreshPlan is what sessionplan derives for `toolbox orca` at version.
+func orcaRefreshPlan(t *testing.T, version string) *sessionplan.SessionPlan {
+	t.Helper()
+	plan, err := sessionplan.Plan(sessionplan.PlanInput{Host: planHost(t), Cfg: testConfig(),
+		Workspace: testWorkspace(t), OrcaVersion: version})
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	return plan
+}
+
+// runningOrca is a running Orca Shell at version, its process table idle.
+func runningOrca(t *testing.T, mock *mockClient, id, version string) {
+	t.Helper()
+	titles, idle := orcaTop(t, "idle")
+	mock.topFn = func(context.Context, string) (client.ContainerTopResult, error) {
+		return client.ContainerTopResult{Titles: titles, Processes: idle}, nil
+	}
+	read := mock.inspectFn
+	mock.inspectFn = func(ctx context.Context, name string) (container.InspectResponse, error) {
+		inspect, err := read(ctx, name)
+		if err == nil {
+			inspect.ID = id
+			inspect.Config.Env = append(inspect.Config.Env, sessionplan.OrcaVersionEnv+"="+version)
+		}
+		return inspect, err
+	}
+}
+
+// The Orca Shell is judged by its own baseline: its idle server is quiescent,
+// where the Herdr Core Shell's baseline would list the server's processes.
+func TestShellOrcaRefreshYesReplacesTheOrcaShellAndNoLeavesIt(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		directive   imagefreshness.Directive
+		wantReplace bool
+	}{
+		{"yes", imagefreshness.Replace, true},
+		{"no", imagefreshness.Proceed, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			execed, restore := stubExecShell()
+			defer restore()
+			stubPrefetch(t)
+			mock, labels := refreshMock("orca1")
+			runningOrca(t, mock, "orca1", "v1.4.262")
+			refreshes := stubRefresh(t, mock, tc.directive)
+
+			if _, err := Shell(context.Background(), mock, orcaRefreshPlan(t, "v1.4.262")); err != nil {
+				t.Fatalf("Shell() error: %v", err)
+			}
+			if got := refreshKinds(refreshes); !slices.Equal(got, []imagefreshness.StartKind{imagefreshness.StartRefresh}) {
+				t.Errorf("start kinds = %v, want one StartRefresh", got)
+			}
+			if !lastRunning.Quiescent || len(lastRunning.Casualties) != 0 {
+				t.Errorf("an idle Orca Shell: casualties %q, quiescent %v; want none and quiescent",
+					lastRunning.Casualties, lastRunning.Quiescent)
+			}
+			remove, create := slices.Index(mock.calls, "ContainerRemove"), slices.Index(mock.calls, "ContainerCreate")
+			if replaced := remove >= 0 && create > remove; replaced != tc.wantReplace {
+				t.Fatalf("calls %v: replaced %v, want %v", mock.calls, replaced, tc.wantReplace)
+			}
+			if !tc.wantReplace && create >= 0 {
+				t.Errorf("a refresh not taken created a container: %v", mock.calls)
+			}
+			if tc.wantReplace && (*labels)["toolbox.detached"] != "true" {
+				t.Errorf("replacement labels = %v, want it still a Detached Shell", *labels)
+			}
+			if *execed {
+				t.Error("a Detached Shell Refresh of the Orca Shell opened a terminal")
+			}
+		})
+	}
+}
+
+// A replacement runs the version the command resolved, a join keeps the
+// running one's: the offer names the change when the two differ.
+func TestShellOrcaRefreshNamesTheVersionChange(t *testing.T) {
+	for _, tc := range []struct {
+		name, resolved string
+	}{
+		{"another version", "v1.4.263"},
+		{"same version", "v1.4.262"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, restore := stubExecShell()
+			defer restore()
+			mock, _ := refreshMock("orca1")
+			runningOrca(t, mock, "orca1", "v1.4.262")
+			stubRefresh(t, mock, imagefreshness.Proceed)
+
+			if _, err := Shell(context.Background(), mock, orcaRefreshPlan(t, tc.resolved)); err != nil {
+				t.Fatalf("Shell() error: %v", err)
+			}
+			if lastRunning.Orca != "v1.4.262" || lastRunning.ReplacementOrca != tc.resolved {
+				t.Errorf("Orca %q → %q, want v1.4.262 → %q", lastRunning.Orca, lastRunning.ReplacementOrca, tc.resolved)
+			}
+		})
+	}
+}
+
+// A replacement is created on the workspace the command resolved (the dir
+// argument, orca_workspace), a join stays on the running Orca Shell's: the
+// offer is told both, so it can name a change.
+func TestShellOrcaRefreshNamesTheWorkspaceChange(t *testing.T) {
+	_, restore := stubExecShell()
+	defer restore()
+	mock, _ := refreshMock("orca1")
+	runningOrca(t, mock, "orca1", "v1.4.262")
+	read := mock.inspectFn
+	mock.inspectFn = func(ctx context.Context, name string) (container.InspectResponse, error) {
+		inspect, err := read(ctx, name)
+		if err == nil {
+			inspect.Config.Env = append(inspect.Config.Env, sessionplan.HostWorkspaceEnv+"=/work/running")
+		}
+		return inspect, err
+	}
+	stubRefresh(t, mock, imagefreshness.Proceed)
+	plan := orcaRefreshPlan(t, "v1.4.262")
+
+	if _, err := Shell(context.Background(), mock, plan); err != nil {
+		t.Fatalf("Shell() error: %v", err)
+	}
+	want := sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv)
+	if lastRunning.Workspace != "/work/running" || lastRunning.ReplacementWorkspace != want {
+		t.Errorf("workspace %q → %q, want /work/running → %q", lastRunning.Workspace, lastRunning.ReplacementWorkspace, want)
+	}
+}
+
+// The Herdr Core Shell plans the running Shell's own workspace, so a
+// replacement never moves it: the offer is told no workspace, whatever the
+// two strings read.
+func TestShellHerdrRefreshNamesNoWorkspaceChange(t *testing.T) {
+	_, restore := stubExecShell()
+	defer restore()
+	mock, _ := refreshMock("herdr1")
+	read := mock.inspectFn
+	mock.inspectFn = func(ctx context.Context, name string) (container.InspectResponse, error) {
+		inspect, err := read(ctx, name)
+		if err == nil {
+			inspect.Config.Env = append(inspect.Config.Env, sessionplan.HostWorkspaceEnv+"=/work/running/")
+		}
+		return inspect, err
+	}
+	stubRefresh(t, mock, imagefreshness.Proceed)
+
+	if _, err := Shell(context.Background(), mock, refreshPlan(t)); err != nil {
+		t.Fatalf("Shell() error: %v", err)
+	}
+	if lastRunning.Workspace != "" || lastRunning.ReplacementWorkspace != "" {
+		t.Errorf("workspace %q → %q, want none", lastRunning.Workspace, lastRunning.ReplacementWorkspace)
+	}
+}

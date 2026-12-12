@@ -50,10 +50,12 @@ the desktop app lists it as the environment toolbox (toolbox-<profile>);
 
 The workspace is the absolute dir argument, or the orca_workspace config key,
 or else the running Orca Shell's.
-One Orca Shell per host and --profile. On a running one the command creates
-nothing and reports its state; a different server version needs 'toolbox
-orca stop' first. 'toolbox orca shell' opens a terminal in it. See
-docs/orca.md.`,
+One Orca Shell per host and --profile. On a running one the command reports
+its state and creates nothing unless its image is behind: then it lists what a
+replacement would end, names the server version the replacement would run when
+it differs from the running one's, and asks (a Detached Shell Refresh; no tty,
+no offer). Otherwise a different server version needs 'toolbox orca stop'
+first. 'toolbox orca shell' opens a terminal in it. See docs/orca.md.`,
 	Args: usageArgs(cobra.MaximumNArgs(1)),
 	RunE: runOrca,
 }
@@ -124,38 +126,66 @@ func runOrca(cmd *cobra.Command, args []string) error {
 // awaitPairing notes where in the server log this start's readiness record
 // will land, and returns the wait for it. A running Orca Shell is joined: the
 // log as of its latest server start says whether that server still serves,
-// and the report says it was already running. A new one appends past what the
-// log holds now, which may end in an earlier container's record.
+// and the report says it was already running. A new one, or one a Detached
+// Shell Refresh put in place of the joined one, appends past what the log
+// holds now, which may end in an earlier container's record.
 func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, cmd *cobra.Command) (func() error, error) {
 	logPath := plan.OrcaLogPath()
 	var offset int64
 	res, err := cli.ContainerInspect(ctx, plan.ContainerName, client.ContainerInspectOptions{})
 	joining := err == nil && res.Container.State != nil && res.Container.State.Running && runplan.IsDetached(res.Container)
-	if info, statErr := os.Stat(logPath); statErr == nil && !joining {
+	if info, statErr := os.Stat(logPath); statErr == nil {
 		offset = info.Size()
 	}
 	return func() error {
-		_, err := orca.WaitPairing(logPath, offset, orcaReadyTimeout)
-		if errors.Is(err, orca.ErrNotStarted) {
-			// Nothing will ever serve in it: remove it rather than leave it running empty.
-			return errors.Join(err, container.StopByName(ctx, cli, plan.ContainerName))
-		}
-		if err != nil {
-			return fmt.Errorf("%w (the Orca Shell %s keeps running; toolbox orca stop removes it)", err, plan.ContainerName)
-		}
-		if joining && res.Container.Config != nil {
-			reportJoin(cmd.OutOrStdout(), plan, res.Container.Config.Env)
-		}
-		if warnings, err := orca.Warnings(logPath, offset); err == nil {
-			for _, w := range warnings {
-				ui.Warning(w)
+		// A re-read that fails proves no replacement: the join stands, as
+		// toolbox herdr reads it, but no "already running" line vouches for it.
+		var report func()
+		if joining {
+			if replaced, unread := rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID); !replaced {
+				offset = 0
+				if !unread && res.Container.Config != nil {
+					report = func() { reportJoin(cmd.OutOrStdout(), plan, res.Container.Config.Env) }
+				}
 			}
 		}
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Orca is serving on 127.0.0.1:%s.\n", sessionplan.OrcaPort)
-		// Unreadable is unknown: Pair then keeps a listed environment.
-		serving, _ := orca.Serving(logPath, offset)
-		return pairOrcaShell(ctx, cli, plan.ContainerName, serving, false, cmd)
+		return servePairing(ctx, cli, plan, cmd, offset, report)
 	}, nil
+}
+
+// servePairing waits for the readiness record past offset, runs report (a
+// join's, or nil) once the server is up, relays the start's warnings and
+// pairs the desktop app with the server.
+func servePairing(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, cmd *cobra.Command, offset int64, report func()) error {
+	logPath := plan.OrcaLogPath()
+	_, err := orca.WaitPairing(logPath, offset, orcaReadyTimeout)
+	if errors.Is(err, orca.ErrNotStarted) {
+		// Nothing will ever serve in it: remove it rather than leave it running empty.
+		return errors.Join(err, container.StopByName(ctx, cli, plan.ContainerName))
+	}
+	if err != nil {
+		return fmt.Errorf("%w (the Orca Shell %s keeps running; toolbox orca stop removes it)", err, plan.ContainerName)
+	}
+	if report != nil {
+		report()
+	}
+	if warnings, err := orca.Warnings(logPath, offset); err == nil {
+		for _, w := range warnings {
+			ui.Warning(w)
+		}
+	}
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Orca is serving on 127.0.0.1:%s.\n", sessionplan.OrcaPort)
+	// Unreadable is unknown: Pair then keeps a listed environment.
+	serving, _ := orca.Serving(logPath, offset)
+	return pairOrcaShell(ctx, cli, plan.ContainerName, serving, false, cmd)
+}
+
+// rereadJoined reads the Detached Shell a run joined again after its session:
+// replaced when a Detached Shell Refresh put another container in its place,
+// unread when the re-read failed.
+func rereadJoined(ctx context.Context, cli client.APIClient, name, id string) (replaced, unread bool) {
+	after, err := cli.ContainerInspect(ctx, name, client.ContainerInspectOptions{})
+	return err == nil && after.Container.ID != id, err != nil
 }
 
 var orcaShellCmd = &cobra.Command{
