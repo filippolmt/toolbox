@@ -426,23 +426,38 @@ func TestOrcaInitLinksOverAnOldLinkOnly(t *testing.T) {
 			t.Errorf("exit %d, ~/_workspace -> %q (%v); want 0 and %s\n%s", run.code, link, err, ws, run.out)
 		}
 	})
-	t.Run("real directory", func(t *testing.T) {
-		home, ws := t.TempDir(), t.TempDir()
-		mine := filepath.Join(home, "_workspace")
-		if err := os.Mkdir(mine, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		run := runOrcaInit(t, filepath.Join(t.TempDir(), "orca"), fakeOrcaRelease(t, "arm64", false), "aarch64", env(home, ws), "--foreground")
-		if run.code != 0 {
-			t.Fatalf("exit %d\n%s", run.code, run.out)
-		}
-		if entries, err := os.ReadDir(mine); err != nil || len(entries) != 0 {
-			t.Errorf("~/_workspace now holds %v (%v), want it untouched", entries, err)
-		}
-		if !strings.Contains(run.out, mine) {
-			t.Errorf("output %q does not name %s", run.out, mine)
-		}
-	})
+	for _, kind := range []string{"directory", "file"} {
+		t.Run("real "+kind, func(t *testing.T) {
+			home, ws := t.TempDir(), t.TempDir()
+			mine := filepath.Join(home, "_workspace")
+			var err error
+			if kind == "directory" {
+				err = os.Mkdir(mine, 0o755)
+			} else {
+				err = os.WriteFile(mine, []byte("mine"), 0o644)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			data := filepath.Join(t.TempDir(), "orca")
+			run := runOrcaInit(t, data, fakeOrcaRelease(t, "arm64", false), "aarch64", env(home, ws), "--foreground")
+			if run.code != 0 {
+				t.Fatalf("exit %d\n%s", run.code, run.out)
+			}
+			if fi, err := os.Lstat(mine); err != nil || fi.Mode()&os.ModeSymlink != 0 || (kind == "directory") != fi.IsDir() {
+				t.Errorf("~/_workspace changed: %v (%v)", fi, err)
+			}
+			if entries, _ := os.ReadDir(mine); kind == "directory" && len(entries) != 0 {
+				t.Errorf("~/_workspace now holds %v, want it untouched", entries)
+			}
+			// The host relays the latest start's warning lines to the
+			// toolbox orca terminal (orca.Warnings): the Orca Shell is detached.
+			warnings, err := orca.Warnings(filepath.Join(data, "serve.log"), 0)
+			if err != nil || len(warnings) != 1 || !strings.Contains(warnings[0], mine) {
+				t.Errorf("warnings = %q (%v), want one naming %s", warnings, err, mine)
+			}
+		})
+	}
 }
 
 // An ordinary shell gets no link: the gate comes first.
