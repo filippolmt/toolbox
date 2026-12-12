@@ -61,8 +61,8 @@ const shellEndpoint = "ws://127.0.0.1:6768"
 // Two servers of one Orca Shell: the one an environment was paired with
 // before its data volume was recreated, and the one serving now.
 var (
-	oldShellEnv  = Environment{Name: "toolbox", RuntimeID: "old-runtime", Endpoints: []string{shellEndpoint}}
-	newShellServ = Server{RuntimeID: "new-runtime", Endpoint: shellEndpoint}
+	oldShellEnv    = Environment{Name: "toolbox", RuntimeID: "old-runtime", Endpoints: []string{shellEndpoint}}
+	newShellServer = Server{RuntimeID: "new-runtime", Endpoint: shellEndpoint}
 )
 
 // offerOf counts the times the Orca Shell is asked for an offer.
@@ -99,7 +99,7 @@ func TestPairReplacesAnEnvironmentOfAnotherServer(t *testing.T) {
 	app := &fakeApp{envs: []Environment{oldShellEnv}}
 	asked := 0
 	var out bytes.Buffer
-	if err := Pair(app, "toolbox", newShellServ, false, offerOf("orca://pair?code=e", &asked), &out); err != nil {
+	if err := Pair(app, "toolbox", newShellServer, false, offerOf("orca://pair?code=e", &asked), &out); err != nil {
 		t.Fatalf("Pair: %v", err)
 	}
 	want := []string{"list", "rm toolbox", "add toolbox orca://pair?code=e"}
@@ -148,8 +148,7 @@ func TestPairKeepsAnEnvironmentThatPointsElsewhere(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app := &fakeApp{envs: []Environment{{Name: "toolbox", RuntimeID: "old-runtime", Endpoints: tc.endpoints}}}
 			asked := 0
-			serving := newShellServ
-			if err := Pair(app, "toolbox", serving, false, offerOf("orca://pair?code=g", &asked), &bytes.Buffer{}); err != nil {
+			if err := Pair(app, "toolbox", newShellServer, false, offerOf("orca://pair?code=g", &asked), &bytes.Buffer{}); err != nil {
 				t.Fatalf("Pair: %v", err)
 			}
 			if asked != 0 || !slices.Equal(app.calls, []string{"list"}) {
@@ -162,7 +161,7 @@ func TestPairKeepsAnEnvironmentThatPointsElsewhere(t *testing.T) {
 func TestPairKeepsAnotherServersEnvironmentWhenNoOfferComes(t *testing.T) {
 	app := &fakeApp{envs: []Environment{oldShellEnv}}
 	offer := func() (string, error) { return "", errors.New("server gone") }
-	if err := Pair(app, "toolbox", newShellServ, false, offer, &bytes.Buffer{}); err == nil {
+	if err := Pair(app, "toolbox", newShellServer, false, offer, &bytes.Buffer{}); err == nil {
 		t.Fatal("Pair succeeded without an offer")
 	}
 	if !slices.Equal(app.calls, []string{"list"}) {
@@ -174,8 +173,7 @@ func TestPairDoesNotAnnounceARePairingThatFailedToRemove(t *testing.T) {
 	app := &fakeApp{envs: []Environment{oldShellEnv}, rmErr: errors.New("store locked")}
 	asked := 0
 	var out bytes.Buffer
-	serving := newShellServ
-	if err := Pair(app, "toolbox", serving, false, offerOf("orca://pair?code=h", &asked), &out); err == nil {
+	if err := Pair(app, "toolbox", newShellServer, false, offerOf("orca://pair?code=h", &asked), &out); err == nil {
 		t.Fatal("Pair succeeded although the removal failed")
 	}
 	if out.Len() != 0 {
@@ -190,7 +188,7 @@ func TestPairNamesTheWayBackWhenTheReAddFails(t *testing.T) {
 	app := &fakeApp{envs: []Environment{oldShellEnv}, addErr: errors.New("store locked")}
 	asked := 0
 	var out bytes.Buffer
-	err := Pair(app, "toolbox", newShellServ, false, offerOf("orca://pair?code=i", &asked), &out)
+	err := Pair(app, "toolbox", newShellServer, false, offerOf("orca://pair?code=i", &asked), &out)
 	if err == nil || !strings.Contains(err.Error(), "toolbox orca pair") {
 		t.Fatalf("Pair = %v, want an error naming toolbox orca pair", err)
 	}
