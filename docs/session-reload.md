@@ -213,8 +213,10 @@ The cache is shared by every session, so the image line renders only in a
 shell whose own container the verdict was computed for. A Detached Shell (a
 herdr.app or Orca terminal) has no prefetch behind it, so its terminals stay
 silent on a verdict about another container. A Herdr Core Shell learns of a
-newer image when `toolbox herdr` joins it. A CLI older than the image writes
-no digest, and the banner then renders as before
+newer image when `toolbox herdr` joins it. A cache written by a CLI older
+than the image has no digest field and renders as before; the first write from
+a newer CLI, on either axis, stamps the field, after which an older CLI's
+verdict stays silent until the image axis is published again
 ([ADR 0027](adr/0027-update-banner-names-its-container.md)).
 
 The CLI axis rides along: the host compares its own build version against the
@@ -254,7 +256,7 @@ The result file is `key=value`, one per line:
 | `image_update` | `1` when this session is behind the local store. Per-session, and the cache is shared — so each session restates it for itself. |
 | `image_latest` | The digest the registry currently serves. |
 | `image_state` | `none` / `ready` / `unavailable` — added *alongside* `image_update`, never replacing it, so an older image still renders its own (still true) sentence. |
-| `image_container` | The container digest `image_update` and `image_state` were computed against. A shell whose `TOOLBOX_IMAGE_DIGEST` differs renders neither; absent (an older CLI), both render as before. |
+| `image_container` | The container digest `image_update` and `image_state` were computed against. A shell whose `TOOLBOX_IMAGE_DIGEST` differs renders neither; absent (written by an older CLI), both render as before. Every write from a newer CLI includes it, empty when no image verdict of its own is on disk. |
 | `cli_update`, `cli_latest` | The CLI axis. |
 
 The poller's ticker is only an alarm: every tick re-reads the stamp, and the

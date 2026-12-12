@@ -988,8 +988,10 @@ two attached sessions on different images still overwrite each other between
 ticks. So every publish of the image axis also writes `image_container`, the
 digest the verdict was computed against, and the renderer shows
 `image_update` and `image_state` only in the shell whose
-`TOOLBOX_IMAGE_DIGEST` equals it. Elsewhere the image axis stays silent, and a
-cache without the field (a CLI older than the image) renders as before. The
+`TOOLBOX_IMAGE_DIGEST` equals it. Elsewhere the image axis stays silent. A
+cache without the field (written by an older CLI) renders as before, until any
+write from a newer CLI stamps it, empty over an older CLI's verdict, which
+then stays silent until the image axis is published again. The
 banner speaks only for its own container; a Herdr Core Shell learns of a
 newer image from the [Detached Shell Refresh](#detached-shell-refresh)
 offer. →

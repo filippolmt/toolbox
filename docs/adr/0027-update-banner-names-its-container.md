@@ -48,5 +48,9 @@ cases.
 A Detached Shell's terminals show no image banner unless the last writer ran
 the same image, which is the one case where its verdict is true for them. An
 image newer than a running Herdr Core Shell is still announced only by the
-join-time offer, and one newer than the Orca Shell not at all. A host CLI
-that predates `image_container` leaves the banner as it was.
+join-time offer, and one newer than the Orca Shell not at all. A cache with
+no `image_container` field, written by a host CLI that predates it, renders as
+before. The first write from a newer CLI stamps the field, even one that
+touches only the CLI axis, and leaves it empty when the verdict on disk came
+from an older CLI: that verdict is then silent in every shell with a
+`TOOLBOX_IMAGE_DIGEST` until the newer CLI publishes the image axis.
