@@ -60,9 +60,12 @@ type Running struct {
 	Casualties []string
 	// Quiescent is true when nothing outside the Shell's baseline would end.
 	Quiescent bool
-	// Change is what a replacement changes besides the image, said above
-	// the question; empty when nothing.
-	Change string
+	// Orca and ReplacementOrca are the Orca versions the running Orca Shell
+	// and its replacement run; empty for every other Shell.
+	Orca, ReplacementOrca string
+	// Workspace and ReplacementWorkspace are the host workspaces the running
+	// Shell and its replacement mount.
+	Workspace, ReplacementWorkspace string
 }
 
 // Directive tells the container lifecycle how to honour the start-up
@@ -122,12 +125,15 @@ func (s *Session) PrepareStart(ctx context.Context, kind StartKind, running Runn
 	case StartRefresh:
 		reason = imageplan.ReasonRefresh
 		observed = imageplan.Running{
-			ContainerDigest:  running.ContainerDigest,
-			ContainerImageID: running.ContainerImageID,
-			Casualties:       running.Casualties,
-			Quiescent:        running.Quiescent,
-			Change:           running.Change,
-			SkipRegistry:     s.in.NoUpdateCheck,
+			ContainerDigest:      running.ContainerDigest,
+			ContainerImageID:     running.ContainerImageID,
+			Casualties:           running.Casualties,
+			Quiescent:            running.Quiescent,
+			Orca:                 running.Orca,
+			ReplacementOrca:      running.ReplacementOrca,
+			Workspace:            running.Workspace,
+			ReplacementWorkspace: running.ReplacementWorkspace,
+			SkipRegistry:         s.in.NoUpdateCheck,
 		}
 	}
 	outcome := syncImage(ctx, s.cli, s.in.Image, s.in.StateDir, reason, observed)

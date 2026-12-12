@@ -59,8 +59,8 @@ offer, never automatic, its default steered by quiescence. Two choices are
 new.
 
 **A baseline per Shell kind.** Quiescence is judged against the baseline of
-the kind the plan describes (the Orca Shell is the plan carrying the Orca env
-gate), and one kind's processes are never baseline in the other: herdr-core's
+the kind the plan describes (the Orca Shell's plan names its Orca version,
+`SessionPlan.OrcaVersion`), and one kind's processes are never baseline in the other: herdr-core's
 processes in an Orca Shell are listed, and so are the Orca server's in a
 Herdr Core Shell. The Orca baseline is read off process tables recorded from a
 real Orca Shell, idle, with an empty terminal and with an agent at work, kept
@@ -83,7 +83,10 @@ past that offset; a stop line counts only after a start line past the offset,
 so the old server's stop never ends the wait for the new one. A join that kept
 its container still reads the log as of the latest start. A replaced Shell
 gets no "already running" report, since that report describes the container
-that is gone.
+that is gone. That report is also what names a requested workspace that
+differs from the running Shell's, and the replacement is created on the
+requested one, so the offer names the workspace a replacement would run on
+when it differs, as it names the server version.
 
 Either key alone falls short. The offset alone lets the old server's stop
 line, appended past it by the teardown, read as the new server having

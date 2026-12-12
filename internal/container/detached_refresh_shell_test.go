@@ -332,10 +332,10 @@ func TestShellOrcaRefreshYesReplacesTheOrcaShellAndNoLeavesIt(t *testing.T) {
 // running one's: the offer names the change when the two differ.
 func TestShellOrcaRefreshNamesTheVersionChange(t *testing.T) {
 	for _, tc := range []struct {
-		name, resolved, want string
+		name, resolved string
 	}{
-		{"another version", "v1.4.263", "The replacement runs Orca v1.4.263 in place of v1.4.262."},
-		{"same version", "v1.4.262", ""},
+		{"another version", "v1.4.263"},
+		{"same version", "v1.4.262"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, restore := stubExecShell()
@@ -347,9 +347,37 @@ func TestShellOrcaRefreshNamesTheVersionChange(t *testing.T) {
 			if _, err := Shell(context.Background(), mock, orcaRefreshPlan(t, tc.resolved)); err != nil {
 				t.Fatalf("Shell() error: %v", err)
 			}
-			if lastRunning.Change != tc.want {
-				t.Errorf("Change = %q, want %q", lastRunning.Change, tc.want)
+			if lastRunning.Orca != "v1.4.262" || lastRunning.ReplacementOrca != tc.resolved {
+				t.Errorf("Orca %q → %q, want v1.4.262 → %q", lastRunning.Orca, lastRunning.ReplacementOrca, tc.resolved)
 			}
 		})
+	}
+}
+
+// A replacement is created on the workspace the command resolved (the dir
+// argument, orca_workspace), a join stays on the running Orca Shell's: the
+// offer is told both, so it can name a change.
+func TestShellOrcaRefreshNamesTheWorkspaceChange(t *testing.T) {
+	_, restore := stubExecShell()
+	defer restore()
+	mock, _ := refreshMock("orca1")
+	runningOrca(t, mock, "orca1", "v1.4.262")
+	read := mock.inspectFn
+	mock.inspectFn = func(ctx context.Context, name string) (container.InspectResponse, error) {
+		inspect, err := read(ctx, name)
+		if err == nil {
+			inspect.Config.Env = append(inspect.Config.Env, sessionplan.HostWorkspaceEnv+"=/work/running")
+		}
+		return inspect, err
+	}
+	stubRefresh(t, mock, imagefreshness.Proceed)
+	plan := orcaRefreshPlan(t, "v1.4.262")
+
+	if _, err := Shell(context.Background(), mock, plan); err != nil {
+		t.Fatalf("Shell() error: %v", err)
+	}
+	want := sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv)
+	if lastRunning.Workspace != "/work/running" || lastRunning.ReplacementWorkspace != want {
+		t.Errorf("workspace %q → %q, want /work/running → %q", lastRunning.Workspace, lastRunning.ReplacementWorkspace, want)
 	}
 }

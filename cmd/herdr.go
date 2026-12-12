@@ -120,7 +120,10 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 				// created: no join report, and its machine is updated. A
 				// re-read that fails proves neither, so it says nothing and
 				// leaves the binary probe to decide the machine.
-				replaced, unread := rereadJoined(ctx, cli, plan.ContainerName, joined, res.Container.ID)
+				var replaced, unread bool
+				if joined {
+					replaced, unread = rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID)
+				}
 				w := cmd.OutOrStdout()
 				switch {
 				case replaced:

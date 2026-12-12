@@ -27,7 +27,14 @@ func offersRefresh(plan *sessionplan.SessionPlan, op runplan.Op) bool {
 // table the daemon will not give is "not quiescent", so an unanswered window
 // never replaces a Shell nobody could look into.
 func observeRunning(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, inspect container.InspectResponse, op runplan.Op) imagefreshness.Running {
-	running := imagefreshness.Running{ContainerDigest: createdImageDigest(plan, inspect, op), Change: orcaVersionChange(plan, inspect)}
+	running := imagefreshness.Running{ContainerDigest: createdImageDigest(plan, inspect, op), ReplacementOrca: plan.OrcaVersion,
+		ReplacementWorkspace: sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv)}
+	if inspect.Config != nil {
+		// A join keeps the running Shell's Orca and workspace, a create runs
+		// the plan's.
+		running.Orca = sessionplan.EnvValue(inspect.Config.Env, sessionplan.OrcaVersionEnv)
+		running.Workspace = sessionplan.EnvValue(inspect.Config.Env, sessionplan.HostWorkspaceEnv)
+	}
 	if inspect.Config != nil && inspect.Config.Image == plan.Image.Ref {
 		// Created from the base, not a `:local` overlay: its image ID is
 		// comparable with the store's.
@@ -41,24 +48,10 @@ func observeRunning(ctx context.Context, cli client.APIClient, plan *sessionplan
 	return running
 }
 
-// orcaVersionChange names the Orca version a replacement would run when it is
-// not the running Orca Shell's: a join keeps the running one, a create runs
-// the one the command resolved. Empty for any other Shell.
-func orcaVersionChange(plan *sessionplan.SessionPlan, inspect container.InspectResponse) string {
-	want := sessionplan.EnvValue(plan.Env, sessionplan.OrcaVersionEnv)
-	if want == "" || inspect.Config == nil {
-		return ""
-	}
-	if running := sessionplan.EnvValue(inspect.Config.Env, sessionplan.OrcaVersionEnv); running != want {
-		return "The replacement runs Orca " + want + " in place of " + running + "."
-	}
-	return ""
-}
-
-// kindOf is the Detached Shell a refresh plan describes: the Orca Shell is the
-// one carrying the Orca env gate, the Herdr Core Shell every other.
+// kindOf is the Detached Shell a refresh plan describes: the Orca Shell's
+// plan names its Orca version, the Herdr Core Shell's does not.
 func kindOf(plan *sessionplan.SessionPlan) detachedKind {
-	if sessionplan.EnvValue(plan.Env, sessionplan.OrcaVersionEnv) != "" {
+	if plan.OrcaVersion != "" {
 		return orcaShell
 	}
 	return herdrCoreShell
@@ -73,36 +66,60 @@ const (
 	orcaShell
 )
 
-// detachedBaseline is what an idle Detached Shell carries besides its shells,
-// by kind. Both carry tini, the entrypoint and the proximo hosts watcher, whose
-// `sleep` is baseline by its parent instead, see detachedCasualties.
+// shellBaseline is one Detached Shell kind's rules for what an idle Shell
+// carries besides its shells.
+type shellBaseline struct {
+	// names are the baseline processes by the kind's key.
+	names map[string]bool
+	// key names a process for names: baselineKey refined where the kind's
+	// own processes need more than the binary.
+	key func(fields []string) string
+	// daemon is a binary baseline unless a terminal shell runs it.
+	daemon string
+}
+
+// detachedBaseline is each kind's baseline. Every kind carries tini, the
+// entrypoint and the proximo hosts watcher, whose `sleep` is baseline by its
+// parent instead, see judge.
 //
-// The Herdr Core Shell adds herdr-core's serve, hold and connect; the Herdr
-// TUI server (`herdr`) is baseline by its parent too. The Orca Shell adds
-// 80-orca.sh and the Orca server's node processes, keyed by orcadKey; the
-// terminals its daemon opens are shells.
+// The Herdr Core Shell adds herdr-core's serve, hold and connect, and the
+// Herdr TUI server (`herdr`), which runs daemonised: a `herdr` a terminal
+// shell runs is a client someone has open. The Orca Shell adds 80-orca.sh and
+// the Orca server's node processes, keyed by orcadKey; the terminals its
+// daemon opens are shells.
 //
 // Unlike reloadBaseline this one steers a decision: the countdown's default
 // answer. A person still answers, and the list is printed above the question,
 // so a stale entry costs a default, never a container nobody chose to end.
-var detachedBaseline = map[detachedKind]map[string]bool{
+var detachedBaseline = map[detachedKind]shellBaseline{
 	herdrCoreShell: {
-		"tini":               true,
-		"entrypoint":         true,
-		"herdr-core serve":   true,
-		"herdr-core hold":    true,
-		"herdr-core connect": true,
-		"proximo-hosts":      true,
+		names:  withDetachedCommon("herdr-core serve", "herdr-core hold", "herdr-core connect"),
+		key:    herdrCoreKey,
+		daemon: "herdr",
 	},
 	orcaShell: {
-		"tini":                         true,
-		"entrypoint":                   true,
-		"proximo-hosts":                true,
-		"80-orca.sh":                   true,
-		"orcad/out/cli/index.js serve": true,
-		"orcad/orcad-server.js":        true,
-		"orcad/daemon-entry.js":        true,
+		names: withDetachedCommon("80-orca.sh", "orcad/out/cli/index.js serve", "orcad/orcad-server.js", "orcad/daemon-entry.js"),
+		key:   orcadKey,
 	},
+}
+
+// withDetachedCommon is a kind's own baseline plus what every Detached Shell
+// carries.
+func withDetachedCommon(own ...string) map[string]bool {
+	names := map[string]bool{"tini": true, "entrypoint": true, "proximo-hosts": true}
+	for _, n := range own {
+		names[n] = true
+	}
+	return names
+}
+
+// herdrCoreKey names herdr-core by its subcommand: "herdr-core serve".
+func herdrCoreKey(fields []string) string {
+	key := baselineKey(fields)
+	if key == "herdr-core" && len(fields) > 1 {
+		return key + " " + fields[1]
+	}
+	return key
 }
 
 // detachedCasualties reduces a ContainerTop result to the processes a
@@ -187,31 +204,29 @@ func (t processTree) baseline(pid string) bool {
 
 // judge is one process's baseline verdict, see detachedBaseline.
 func (t processTree) judge(pid string) bool {
-	p, base := t.procs[pid], detachedBaseline[t.kind]
+	p, rules := t.procs[pid], detachedBaseline[t.kind]
 	parent, hasParent := t.procs[p.ppid]
 	switch key := baselineKey(p.fields); {
 	case t.isShell(pid):
 		return !slices.ContainsFunc(t.children[pid], func(c string) bool { return !t.baseline(c) })
 	case key == "sleep":
 		return hasParent && baselineKey(parent.fields) == "proximo-hosts"
-	case key == "herdr" && t.kind == herdrCoreShell:
-		// The TUI server runs daemonised; a `herdr` a terminal shell runs is a
-		// client someone has open.
+	case rules.daemon != "" && key == rules.daemon:
 		return !hasParent || !t.isShell(p.ppid)
-	case key == "herdr-core" && len(p.fields) > 1:
-		return base[key+" "+p.fields[1]]
-	case key == "node":
-		return base[orcadKey(p.fields)]
 	default:
-		return base[key]
+		return rules.names[rules.key(p.fields)]
 	}
 }
 
 // orcadKey names a node process by the Orca server script it runs, relative
 // to the server's orcad directory, plus the subcommand when one follows the
 // script: "orcad/out/cli/index.js serve". Empty for a node running anything
-// else, so a bare node is never baseline for being node.
+// else, so a bare node is never baseline for being node; any other process
+// keys as baselineKey does.
 func orcadKey(fields []string) string {
+	if baselineKey(fields) != "node" {
+		return baselineKey(fields)
+	}
 	i := slices.IndexFunc(fields[1:], func(f string) bool { return !strings.HasPrefix(f, "-") }) + 1
 	if i == 0 {
 		return ""

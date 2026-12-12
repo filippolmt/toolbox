@@ -140,12 +140,13 @@ func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 	return func() error {
 		// A re-read that fails proves no replacement: the join stands, as
 		// toolbox herdr reads it, but no "already running" line vouches for it.
-		replaced, unread := rereadJoined(ctx, cli, plan.ContainerName, joining, res.Container.ID)
 		var report func()
-		if joining && !replaced {
-			offset = 0
-			if !unread && res.Container.Config != nil {
-				report = func() { reportJoin(cmd.OutOrStdout(), plan, res.Container.Config.Env) }
+		if joining {
+			if replaced, unread := rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID); !replaced {
+				offset = 0
+				if !unread && res.Container.Config != nil {
+					report = func() { reportJoin(cmd.OutOrStdout(), plan, res.Container.Config.Env) }
+				}
 			}
 		}
 		return servePairing(ctx, cli, plan, cmd, offset, report)
@@ -181,11 +182,8 @@ func servePairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 
 // rereadJoined reads the Detached Shell a run joined again after its session:
 // replaced when a Detached Shell Refresh put another container in its place,
-// unread when the re-read failed. A run that joined nothing reads nothing.
-func rereadJoined(ctx context.Context, cli client.APIClient, name string, joined bool, id string) (replaced, unread bool) {
-	if !joined {
-		return false, false
-	}
+// unread when the re-read failed.
+func rereadJoined(ctx context.Context, cli client.APIClient, name, id string) (replaced, unread bool) {
 	after, err := cli.ContainerInspect(ctx, name, client.ContainerInspectOptions{})
 	return err == nil && after.Container.ID != id, err != nil
 }
