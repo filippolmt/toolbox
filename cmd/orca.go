@@ -152,7 +152,9 @@ func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 			}
 		}
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Orca is serving on 127.0.0.1:%s.\n", sessionplan.OrcaPort)
-		return pairOrcaShell(ctx, cli, plan.ContainerName, false, cmd)
+		// Unreadable is unknown: Pair then keeps a listed environment as before.
+		serving, _ := orca.ServingRuntime(logPath, offset)
+		return pairOrcaShell(ctx, cli, plan.ContainerName, serving, false, cmd)
 	}, nil
 }
 
@@ -251,10 +253,12 @@ func reportJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []string)
 	_, _ = fmt.Fprintln(w, ".")
 }
 
-// pairOrcaShell registers the Orca Shell named shell with the desktop app.
-func pairOrcaShell(ctx context.Context, cli client.APIClient, shell string, force bool, cmd *cobra.Command) error {
+// pairOrcaShell registers the Orca Shell named shell with the desktop app;
+// serving is its server's runtime ID ("" unknown), against which a listed
+// environment is checked.
+func pairOrcaShell(ctx context.Context, cli client.APIClient, shell, serving string, force bool, cmd *cobra.Command) error {
 	offer := func() (string, error) { return orcaOffer(ctx, cli, shell) }
-	return orca.Pair(orcaDesktop, orca.EnvironmentName(shell), force, offer, cmd.OutOrStdout())
+	return orca.Pair(orcaDesktop, orca.EnvironmentName(shell), serving, force, offer, cmd.OutOrStdout())
 }
 
 func runOrcaPair(cmd *cobra.Command, _ []string) error {
@@ -263,7 +267,7 @@ func runOrcaPair(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	return withDocker(func(ctx context.Context, cli client.APIClient) error {
-		return pairOrcaShell(ctx, cli, name, true, cmd)
+		return pairOrcaShell(ctx, cli, name, "", true, cmd)
 	})
 }
 

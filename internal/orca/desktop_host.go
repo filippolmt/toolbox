@@ -94,10 +94,10 @@ func (d MacDesktop) bundleVersion(app string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-func (noDesktop) Environments() ([]string, error)     { return nil, ErrNoCLI }
-func (noDesktop) AddEnvironment(string, string) error { return ErrNoCLI }
-func (noDesktop) RemoveEnvironment(string) error      { return ErrNoCLI }
-func (noDesktop) OpenPairingLink(string) error        { return errNoDesktop }
+func (noDesktop) Environments() ([]Environment, error) { return nil, ErrNoCLI }
+func (noDesktop) AddEnvironment(string, string) error  { return ErrNoCLI }
+func (noDesktop) RemoveEnvironment(string) error       { return ErrNoCLI }
+func (noDesktop) OpenPairingLink(string) error         { return errNoDesktop }
 
 var errNoDesktop = errors.New("toolbox looks for the Orca desktop app on macOS only")
 
@@ -149,8 +149,8 @@ func (d MacDesktop) runCLI(cli string, args []string) (out []byte, ok bool, err 
 }
 
 // Environments reads `orca environment list --json`: the CLI's success
-// envelope, {"result":{"environments":[{"name":…},…]}}.
-func (d MacDesktop) Environments() ([]string, error) {
+// envelope, {"result":{"environments":[{"name":…,"runtimeId":…},…]}}.
+func (d MacDesktop) Environments() ([]Environment, error) {
 	out, err := d.orca("environment", "list", jsonFlag)
 	if err != nil {
 		return nil, err
@@ -158,18 +158,19 @@ func (d MacDesktop) Environments() ([]string, error) {
 	var list struct {
 		Result struct {
 			Environments []struct {
-				Name string `json:"name"`
+				Name      string `json:"name"`
+				RuntimeID string `json:"runtimeId"`
 			} `json:"environments"`
 		} `json:"result"`
 	}
 	if err := json.Unmarshal(out, &list); err != nil {
 		return nil, fmt.Errorf("orca environment list: unreadable output: %w", err)
 	}
-	names := make([]string, 0, len(list.Result.Environments))
+	envs := make([]Environment, 0, len(list.Result.Environments))
 	for _, e := range list.Result.Environments {
-		names = append(names, e.Name)
+		envs = append(envs, Environment{Name: e.Name, RuntimeID: e.RuntimeID})
 	}
-	return names, nil
+	return envs, nil
 }
 
 // AddEnvironment puts the pairing link on the CLI's command line for the

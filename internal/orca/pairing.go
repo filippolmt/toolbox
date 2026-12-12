@@ -19,18 +19,24 @@ func EnvironmentName(shell string) string {
 }
 
 // Pair registers the Orca Shell's runtime with the desktop app as the
-// environment name. An environment already there is kept unless force, which
-// replaces it. offer asks the Orca Shell for a pairing link; it runs only when
+// environment name. An environment already there is kept unless force, or
+// unless it was paired with a server other than serving (the runtime ID of
+// the server running now, "" when unknown): either replaces it. offer asks the Orca Shell for a pairing link; it runs only when
 // a link is needed, and before any removal, so a failed offer leaves the app
 // as it was. Without an Orca CLI the link goes to the app's URL scheme, and
 // is printed in any case: the scheme is the last automatic path.
-func Pair(d Desktop, name string, force bool, offer func() (string, error), out io.Writer) error {
+func Pair(d Desktop, name, serving string, force bool, offer func() (string, error), out io.Writer) error {
 	envs, err := d.Environments()
 	if err != nil && !errors.Is(err, ErrNoCLI) {
 		return fmt.Errorf("orca: listing the desktop app's environments: %w", err)
 	}
-	present := slices.Contains(envs, name)
-	if err == nil && present && !force {
+	i := slices.IndexFunc(envs, func(e Environment) bool { return e.Name == name })
+	present := i >= 0
+	// Another server: both identities known and different. An unknown one is
+	// never read as a mismatch, so a CLI or a server that does not report it
+	// keeps the environment as before.
+	stale := present && serving != "" && envs[i].RuntimeID != "" && envs[i].RuntimeID != serving
+	if err == nil && present && !force && !stale {
 		_, _ = fmt.Fprintf(out, "Orca already lists the environment %s; 'toolbox orca pair' pairs it again.\n", name)
 		return nil
 	}
@@ -40,6 +46,9 @@ func Pair(d Desktop, name string, force bool, offer func() (string, error), out 
 	}
 	if err != nil {
 		return openOrPrint(d, url, out)
+	}
+	if stale && !force {
+		_, _ = fmt.Fprintf(out, "Orca's environment %s was paired with another server; pairing it with this Orca Shell's.\n", name)
 	}
 	if present {
 		if err := d.RemoveEnvironment(name); err != nil {

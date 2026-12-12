@@ -113,6 +113,23 @@ func TestWarningsReturnsTheLatestStartsWarnings(t *testing.T) {
 	}
 }
 
+// TestServingRuntimeReadsTheLatestStartsIdentity: the record is shaped like
+// the one Orca's `serve --json` prints, and an earlier start's server (the one
+// a recreated data volume replaced) is not the one serving.
+func TestServingRuntimeReadsTheLatestStartsIdentity(t *testing.T) {
+	log := writeLog(t, "toolbox: orca v1: start x\n"+
+		`{"type":"orca_server_ready","schemaVersion":1,"runtimeId":"old-runtime","pairing":{"available":true,"url":"orca://pair#old"}}`+"\n"+
+		"toolbox: orca: server stopped with status 0\n"+
+		"toolbox: orca v2: start y\n"+
+		`{"type":"orca_server_ready","schemaVersion":1,"runtimeId":"new-runtime","endpoint":"ws://0.0.0.0:6768","pairing":{"available":true,"url":"orca://pair#new","deviceId":"d"},"health":{"pid":480}}`+"\n")
+	if got, err := ServingRuntime(log, 0); err != nil || got != "new-runtime" {
+		t.Errorf("ServingRuntime = %q, %v; want the latest start's new-runtime", got, err)
+	}
+	if got, err := ServingRuntime(writeLog(t, stale), 0); err != nil || got != "" {
+		t.Errorf("ServingRuntime on a record without runtimeId = %q, %v; want unknown", got, err)
+	}
+}
+
 // A join reads the whole log: only what the latest server start wrote counts,
 // and a server that has since exited is reported as stopped, not as serving
 // the link it printed before it died.

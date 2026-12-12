@@ -2261,7 +2261,9 @@ a stop line, so a join never reports a dead server as ready), removing an
 Orca Shell whose installer logged a `fatal:` line instead and relaying its
 `warning:` lines, then registers it with the desktop app as the environment
 `toolbox` or `toolbox-<profile>`
-(`orca.Pair`, from an offer the server makes through `orca.Offer`). Orca's own data profile is never called a
+(`orca.Pair`, from an offer the server makes through `orca.Offer`; an
+environment the app keeps from a server with another runtime ID, read through
+`orca.ServingRuntime`, is replaced). Orca's own data profile is never called a
 Profile here. Decision and alternatives:
 [ADR 0023](docs/adr/0023-orca-is-a-first-class-toolbox-command.md).
 

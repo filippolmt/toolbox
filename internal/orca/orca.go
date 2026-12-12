@@ -40,8 +40,9 @@ func NormalizeVersion(s string) (string, error) {
 
 // readiness is the part of Orca's `serve --json` readiness record read here.
 type readiness struct {
-	Type    string `json:"type"`
-	Pairing struct {
+	Type      string `json:"type"`
+	RuntimeID string `json:"runtimeId"`
+	Pairing   struct {
 		Available bool   `json:"available"`
 		URL       string `json:"url"`
 		Reason    string `json:"reason"`
@@ -95,6 +96,17 @@ func WaitPairing(path string, offset int64, timeout time.Duration) (string, erro
 		}
 		time.Sleep(pollInterval)
 	}
+}
+
+// ServingRuntime returns the runtime ID the latest start's server reported
+// ready with, past offset: "" when it has not, has stopped, or its record
+// carries none.
+func ServingRuntime(path string, offset int64) (string, error) {
+	st, err := readLog(path, offset)
+	if err != nil || st.record == nil {
+		return "", err
+	}
+	return st.record.RuntimeID, nil
 }
 
 // Warnings returns the latest start attempt's warning lines past offset,

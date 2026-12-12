@@ -11,9 +11,9 @@ import (
 type Desktop interface {
 	// Version returns the app's release version, "" when no app is installed.
 	Version() (string, error)
-	// Environments lists the names in the app's pairing store; ErrNoCLI when
-	// no Orca CLI can read it.
-	Environments() ([]string, error)
+	// Environments lists the app's pairing store; ErrNoCLI when no Orca CLI
+	// can read it.
+	Environments() ([]Environment, error)
 	// AddEnvironment saves a paired runtime under name from an orca://pair link.
 	AddEnvironment(name, pairingURL string) error
 	// RemoveEnvironment drops the environment called name.
@@ -21,6 +21,14 @@ type Desktop interface {
 	// OpenPairingLink hands an orca:// pairing link to the app through the OS
 	// URL scheme.
 	OpenPairingLink(url string) error
+}
+
+// Environment is one entry of the desktop app's pairing store: a paired
+// server saved under Name. RuntimeID is the identity of the server it was
+// paired with, "" when the Orca CLI does not report one.
+type Environment struct {
+	Name      string
+	RuntimeID string
 }
 
 // ResolveVersion returns the release tag to run: the --version flag when set,

@@ -132,8 +132,11 @@ them.
   `TestOrcaStopsTheOrcaShellWhenNoServerStarts`. Pairing reaches the desktop
   app only through the `orca.Desktop` seam, which refuses a link that is not
   `orca://` and a Spotlight result that is not an absolute `.app`; an
-  environment already there is left alone, and no error carries the pairing
-  code. Pinned by `TestOrcaMakesNoPairingCallWhenTheAppHasTheEnvironment`,
+  environment already there is left alone unless both runtime IDs are known
+  and differ, and no error carries the pairing code. Pinned by
+  `TestOrcaMakesNoPairingCallWhenTheAppHasTheEnvironment`,
+  `TestOrcaRePairsAnEnvironmentOfAnotherServer`,
+  `TestPairKeepsAnEnvironmentUnlessItIsKnownToBeAnotherServers`,
   `TestOrcaPairRemovesAndReAddsTheEnvironment`,
   `TestMacDesktopKeepsThePairingCodeOutOfItsErrors`,
   `TestMacDesktopRefusesALinkThatIsNotOrcas` and
