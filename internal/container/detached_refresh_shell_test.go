@@ -353,3 +353,31 @@ func TestShellOrcaRefreshNamesTheVersionChange(t *testing.T) {
 		})
 	}
 }
+
+// A replacement is created on the workspace the command resolved (the dir
+// argument, orca_workspace), a join stays on the running Orca Shell's: the
+// offer is told both, so it can name a change.
+func TestShellOrcaRefreshNamesTheWorkspaceChange(t *testing.T) {
+	_, restore := stubExecShell()
+	defer restore()
+	mock, _ := refreshMock("orca1")
+	runningOrca(t, mock, "orca1", "v1.4.262")
+	read := mock.inspectFn
+	mock.inspectFn = func(ctx context.Context, name string) (container.InspectResponse, error) {
+		inspect, err := read(ctx, name)
+		if err == nil {
+			inspect.Config.Env = append(inspect.Config.Env, sessionplan.HostWorkspaceEnv+"=/work/running")
+		}
+		return inspect, err
+	}
+	stubRefresh(t, mock, imagefreshness.Proceed)
+	plan := orcaRefreshPlan(t, "v1.4.262")
+
+	if _, err := Shell(context.Background(), mock, plan); err != nil {
+		t.Fatalf("Shell() error: %v", err)
+	}
+	want := sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv)
+	if lastRunning.Workspace != "/work/running" || lastRunning.ReplacementWorkspace != want {
+		t.Errorf("workspace %q → %q, want /work/running → %q", lastRunning.Workspace, lastRunning.ReplacementWorkspace, want)
+	}
+}

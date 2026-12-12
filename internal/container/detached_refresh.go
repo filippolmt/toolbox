@@ -27,10 +27,13 @@ func offersRefresh(plan *sessionplan.SessionPlan, op runplan.Op) bool {
 // table the daemon will not give is "not quiescent", so an unanswered window
 // never replaces a Shell nobody could look into.
 func observeRunning(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, inspect container.InspectResponse, op runplan.Op) imagefreshness.Running {
-	running := imagefreshness.Running{ContainerDigest: createdImageDigest(plan, inspect, op), ReplacementOrca: plan.OrcaVersion}
+	running := imagefreshness.Running{ContainerDigest: createdImageDigest(plan, inspect, op), ReplacementOrca: plan.OrcaVersion,
+		ReplacementWorkspace: sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv)}
 	if inspect.Config != nil {
-		// A join keeps the running Shell's Orca, a create runs the plan's.
+		// A join keeps the running Shell's Orca and workspace, a create runs
+		// the plan's.
 		running.Orca = sessionplan.EnvValue(inspect.Config.Env, sessionplan.OrcaVersionEnv)
+		running.Workspace = sessionplan.EnvValue(inspect.Config.Env, sessionplan.HostWorkspaceEnv)
 	}
 	if inspect.Config != nil && inspect.Config.Image == plan.Image.Ref {
 		// Created from the base, not a `:local` overlay: its image ID is

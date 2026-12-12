@@ -124,6 +124,11 @@ type Running struct {
 	// and its replacement run, named before the question when they differ;
 	// empty for every other Shell.
 	Orca, ReplacementOrca string
+	// Workspace and ReplacementWorkspace are the host workspaces the running
+	// Shell and its replacement mount, named before the question when they
+	// differ and the running one's is known: a join keeps the running one's,
+	// a replacement takes the command's.
+	Workspace, ReplacementWorkspace string
 	// SkipRegistry is TOOLBOX_NO_UPDATE_CHECK: no registry probe, though a
 	// store ahead of the container is still offered.
 	SkipRegistry bool
@@ -444,6 +449,9 @@ func storeAheadOfContainer(ctx context.Context, cli imageSource, ref string, run
 func printCasualties(running Running) {
 	if running.Orca != running.ReplacementOrca {
 		ui.Info("The replacement runs Orca " + running.ReplacementOrca + " in place of " + running.Orca + ".")
+	}
+	if running.Workspace != "" && running.Workspace != running.ReplacementWorkspace {
+		ui.Info("The replacement runs on " + running.ReplacementWorkspace + " in place of " + running.Workspace + ".")
 	}
 	switch {
 	case len(running.Casualties) > 0:
