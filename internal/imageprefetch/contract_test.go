@@ -29,7 +29,7 @@ func TestUpdateCheckCacheContract(t *testing.T) {
 	// Every field the writer emits, in the renderer's own parse spelling
 	// (`case $line in <field>=*)`).
 	body := renderedCache(t)
-	for _, field := range []string{"image_update", "image_latest", "image_state", "cli_update", "cli_latest"} {
+	for _, field := range []string{"image_update", "image_latest", "image_state", "image_container", "cli_update", "cli_latest"} {
 		if !strings.Contains(body, field+"=") {
 			t.Errorf("writer emits no %q field", field)
 		}
@@ -87,11 +87,12 @@ func renderedCache(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	writeResult(dir, result{
-		imageUpdate: true,
-		imageLatest: "sha256:x",
-		imageState:  stateReady,
-		cliUpdate:   true,
-		cliLatest:   "v1.2.3",
+		imageUpdate:    true,
+		imageLatest:    "sha256:x",
+		imageState:     stateReady,
+		imageContainer: "sha256:c",
+		cliUpdate:      true,
+		cliLatest:      "v1.2.3",
 	})
 	raw, err := os.ReadFile(dir + "/" + cacheFile)
 	if err != nil {
