@@ -2254,11 +2254,10 @@ Shell's version and workspace so a recreate restarts the server. The gate is rea
 `init.d/80-orca.sh`, which installs the verified server under
 `<data>/server/<version>` (pruning the versions older than it, so a
 downgrade keeps the newer one for the next upgrade; offline, the newest
-cached one runs) and starts it in the background, after linking the served
-workspace as `~/_workspace`, where the desktop app's folder browser opens;
-the host waits for the server's readiness record in `serve.log` through the
-state mount
-(`internal/orca.WaitPairing`, as of the latest start: a run that ended wrote
+cached one runs) and starts it in a detached child, which first links the
+served workspace as `~/_workspace`, where the desktop app's folder browser
+opens; the host waits for the server's readiness record in `serve.log`
+through the state mount (`internal/orca.WaitPairing`, as of the latest start: a run that ended wrote
 a stop line, so a join never reports a dead server as ready), removing an
 Orca Shell whose installer logged a `fatal:` line instead and relaying its
 `warning:` lines, then registers it with the desktop app as the environment

@@ -52,9 +52,10 @@ trap on_exit EXIT
 
 # The desktop app's folder browser opens at this home, so the workspace the
 # Orca Shell serves is linked there, under a name its collation lists before
-# every dot directory. A link from an earlier container is re-pointed; anything
-# else at that path is the developer's and stays, named in a warning: line the
-# host relays to the toolbox orca terminal. Never fails the start.
+# every dot directory. A link already there (an earlier start's, or one the
+# developer made) is re-pointed: the home is the container's own, never host
+# state. Anything else at that path stays, named in a warning: line the host
+# relays to the toolbox orca terminal. Never fails the start.
 ws="${TOOLBOX_HOST_WORKSPACE:-}"
 link="$HOME/_workspace"
 if [ -d "$ws" ]; then
