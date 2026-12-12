@@ -138,6 +138,7 @@ them.
   Pinned by
   `TestOrcaMakesNoPairingCallWhenTheAppHasTheEnvironment`,
   `TestOrcaRePairsAnEnvironmentOfAnotherServer`,
+  `TestOrcaJoinRePairsAnEnvironmentOfAnotherServer`,
   `TestPairKeepsAnEnvironmentUnlessItIsKnownToBeAnotherServers`,
   `TestPairKeepsAnEnvironmentThatPointsElsewhere`,
   `TestOrcaPairRemovesAndReAddsTheEnvironment`,

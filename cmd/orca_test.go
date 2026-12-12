@@ -415,6 +415,47 @@ func TestOrcaJoinMakesNoCreateAndPrintsStateAndEndpoint(t *testing.T) {
 	}
 }
 
+// TestOrcaJoinRePairsAnEnvironmentOfAnotherServer: a join reads the running
+// Orca Shell's latest start from the top of the log, and an environment the
+// app kept from an earlier start's server is replaced there too.
+func TestOrcaJoinRePairsAnEnvironmentOfAnotherServer(t *testing.T) {
+	orcaHarness(t, "1.4.262", "")
+	ws := sessionWorkspace(t, "src")
+	newDockerClient = func() (client.APIClient, error) {
+		return runningOrcaDaemon{version: "v1.4.262", workspace: ws}, nil
+	}
+	shellFn = func(ctx context.Context, cli client.APIClient, p *sessionplan.SessionPlan) (*reload.From, error) {
+		log := p.OrcaLogPath()
+		if err := os.MkdirAll(filepath.Dir(log), 0o755); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(log, []byte("toolbox: orca v1.4.262: start x\n"+
+			`{"type":"orca_server_ready","runtimeId":"old-runtime","pairing":{"available":true,"url":"orca://pair#old","endpoint":"ws://127.0.0.1:6768"}}`+"\n"+
+			"toolbox: orca: server stopped with status 0\n"+
+			"toolbox: orca v1.4.262: start y\n"+
+			`{"type":"orca_server_ready","runtimeId":"new-runtime","pairing":{"available":true,"url":"orca://pair#new","endpoint":"ws://127.0.0.1:6768"}}`+"\n"), 0o600); err != nil {
+			return nil, err
+		}
+		return container.Shell(ctx, cli, p)
+	}
+	var calls []string
+	orcaDesktop = fakeDesktop{envs: []orca.Environment{{Name: "toolbox", RuntimeID: "old-runtime", Endpoints: []string{"ws://127.0.0.1:6768"}}}, log: &calls}
+	var out bytes.Buffer
+	orcaCmd.SetOut(&out)
+	t.Cleanup(func() { orcaCmd.SetOut(nil) })
+
+	if err := runOrca(orcaCmd, []string{ws}); err != nil {
+		t.Fatalf("runOrca: %v", err)
+	}
+	if !strings.Contains(out.String(), "already running") {
+		t.Fatalf("output %q does not report a join", out.String())
+	}
+	want := []string{"rm toolbox", "add toolbox orca://pair?code=toolbox-orca"}
+	if !slices.Equal(calls, want) {
+		t.Errorf("desktop calls %q, want %q", calls, want)
+	}
+}
+
 // A second `toolbox orca` with no dir and no orca_workspace joins the running
 // Orca Shell on its own workspace, whatever the version resolves from: with no
 // desktop app and no --version its version stands in too, and only a version
