@@ -43,6 +43,12 @@ toolbox uses the CLI bundled inside the app (`Orca.app/Contents/Resources/bin/or
 
 If an open desktop app does not show the new environment, restart it.
 
+### Finding the workspace
+
+The desktop app's **Browse host filesystem** dialog, which opens or creates a project on the `toolbox` environment, starts at the server's home, `/home/toolbox`. The Orca Shell links the workspace it serves there as `~/_workspace`, so it is the first entry: the dialog lists `_` names before the dot directories (`.agents`, `.cache`, …). The link is made at every start of the Orca Shell and follows its workspace. A file or directory of yours already at `~/_workspace` is left alone, and the start says so.
+
+Open a **git** project through the link and Orca records its real path: `~/_workspace/github/app` becomes `/Users/<you>/src/github/app`, the same path as on your Mac. A **folder** project (not a git repository) is recorded under the path you chose, so choose it by its real path, for example by typing it in the dialog's path field. Otherwise Orca keeps `/home/toolbox/_workspace/…`, a path that exists only in the container.
+
 ## Open a terminal in it
 
 ```sh
