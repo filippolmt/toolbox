@@ -21,11 +21,11 @@ func EnvironmentName(shell string) string {
 // Pair registers the Orca Shell's runtime with the desktop app as the
 // environment name. An environment already there is kept unless force, or
 // unless it is this Orca Shell's own left from a server other than serving,
-// the one running now (staleFor): either replaces it. offer asks the Orca
-// Shell for a pairing link; it runs only when a link is needed, and before
-// any removal, so a failed offer leaves the app as it was. Without an Orca
-// CLI the link goes to the app's URL scheme, and is printed in any case: the
-// scheme is the last automatic path.
+// the one running now (Server.replaces): either replaces it. offer asks the
+// Orca Shell for a pairing link; it runs only when a link is needed, and
+// before any removal, so a failed offer leaves the app as it was. Without an
+// Orca CLI the link goes to the app's URL scheme, and is printed in any case:
+// the scheme is the last automatic path.
 func Pair(d Desktop, name string, serving Server, force bool, offer func() (string, error), out io.Writer) error {
 	envs, err := d.Environments()
 	if err != nil && !errors.Is(err, ErrNoCLI) {
@@ -33,7 +33,7 @@ func Pair(d Desktop, name string, serving Server, force bool, offer func() (stri
 	}
 	i := slices.IndexFunc(envs, func(e Environment) bool { return e.Name == name })
 	present := i >= 0
-	stale := present && staleFor(envs[i], serving)
+	stale := present && serving.replaces(envs[i])
 	if err == nil && present && !force && !stale {
 		_, _ = fmt.Fprintf(out, "Orca already lists the environment %s; 'toolbox orca pair' pairs it again.\n", name)
 		return nil
@@ -60,16 +60,16 @@ func Pair(d Desktop, name string, serving Server, force bool, offer func() (stri
 	return nil
 }
 
-// staleFor reports whether env is this Orca Shell's environment left from
-// another server: it points at the endpoint the server running now offers
-// pairings for, so toolbox created it (removing one the user saved for a
-// server of their own would be host state toolbox did not create), and both
-// runtime IDs are known and differ. Anything unknown is never a mismatch.
-func staleFor(env Environment, serving Server) bool {
-	if serving.RuntimeID == "" || env.RuntimeID == "" || env.RuntimeID == serving.RuntimeID {
+// replaces reports whether env is this Orca Shell's environment left from
+// another server than s: it points at the endpoint s offers pairings for, so
+// toolbox created it (removing one the user saved for a server of their own
+// would be host state toolbox did not create), and both runtime IDs are known
+// and differ. Anything unknown is never a mismatch.
+func (s Server) replaces(env Environment) bool {
+	if s.RuntimeID == "" || env.RuntimeID == "" || env.RuntimeID == s.RuntimeID {
 		return false
 	}
-	return serving.Endpoint != "" && slices.Contains(env.Endpoints, serving.Endpoint)
+	return s.Endpoint != "" && slices.Contains(env.Endpoints, s.Endpoint)
 }
 
 // openOrPrint is the fallback without a CLI. The link is printed even after
