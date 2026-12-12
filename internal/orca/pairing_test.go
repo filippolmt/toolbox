@@ -18,6 +18,7 @@ type fakeApp struct {
 	noCLI   bool
 	openErr error
 	rmErr   error
+	addErr  error
 	calls   []string
 }
 
@@ -33,6 +34,9 @@ func (a *fakeApp) Environments() ([]Environment, error) {
 
 func (a *fakeApp) AddEnvironment(name, url string) error {
 	a.calls = append(a.calls, "add "+name+" "+url)
+	if a.addErr != nil {
+		return a.addErr
+	}
 	a.envs = append(a.envs, Environment{Name: name})
 	return nil
 }
@@ -173,6 +177,22 @@ func TestPairDoesNotAnnounceARePairingThatFailedToRemove(t *testing.T) {
 	serving := newShellServ
 	if err := Pair(app, "toolbox", serving, false, offerOf("orca://pair?code=h", &asked), &out); err == nil {
 		t.Fatal("Pair succeeded although the removal failed")
+	}
+	if out.Len() != 0 {
+		t.Errorf("output %q announces a re-pairing that did not happen", out.String())
+	}
+}
+
+// TestPairNamesTheWayBackWhenTheReAddFails: the old environment is gone by
+// then and cannot be restored (its pairing code was single-use), so the
+// output does not claim a re-pairing and the error says how to add it again.
+func TestPairNamesTheWayBackWhenTheReAddFails(t *testing.T) {
+	app := &fakeApp{envs: []Environment{oldShellEnv}, addErr: errors.New("store locked")}
+	asked := 0
+	var out bytes.Buffer
+	err := Pair(app, "toolbox", newShellServ, false, offerOf("orca://pair?code=i", &asked), &out)
+	if err == nil || !strings.Contains(err.Error(), "toolbox orca pair") {
+		t.Fatalf("Pair = %v, want an error naming toolbox orca pair", err)
 	}
 	if out.Len() != 0 {
 		t.Errorf("output %q announces a re-pairing that did not happen", out.String())

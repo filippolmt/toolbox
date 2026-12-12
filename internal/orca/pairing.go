@@ -50,11 +50,15 @@ func Pair(d Desktop, name string, serving Server, force bool, offer func() (stri
 			return fmt.Errorf("orca: removing the environment %s: %w", name, err)
 		}
 	}
-	if stale && !force {
-		_, _ = fmt.Fprintf(out, "Orca's environment %s was paired with another server; pairing it with this Orca Shell's.\n", name)
-	}
 	if err := d.AddEnvironment(name, url); err != nil {
+		if present {
+			// Gone, and not restorable: its pairing code was single-use.
+			return fmt.Errorf("orca: adding the environment %s after removing it: %w; 'toolbox orca pair' adds it again", name, err)
+		}
 		return fmt.Errorf("orca: adding the environment %s: %w", name, err)
+	}
+	if stale && !force {
+		_, _ = fmt.Fprintf(out, "Orca's environment %s was paired with another server; paired it with this Orca Shell's server.\n", name)
 	}
 	_, _ = fmt.Fprintf(out, "Added the environment %s to the Orca desktop app.\n", name)
 	return nil
