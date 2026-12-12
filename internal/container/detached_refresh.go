@@ -89,7 +89,7 @@ type shellBaseline struct {
 // The Herdr Core Shell adds herdr-core's serve, hold and connect, and the
 // Herdr TUI server (`herdr`), which runs daemonised: a `herdr` a terminal
 // shell runs is a client someone has open. The Orca Shell adds 80-orca.sh and
-// the Orca server's node processes, keyed by orcadKey; the terminals its
+// the Orca server's node processes, keyed by orcaShellKey; the terminals its
 // daemon opens are shells.
 //
 // Unlike reloadBaseline this one steers a decision: the countdown's default
@@ -103,7 +103,7 @@ var detachedBaseline = map[detachedKind]shellBaseline{
 	},
 	orcaShell: {
 		names: withDetachedCommon("80-orca.sh", "orcad/out/cli/index.js serve", "orcad/orcad-server.js", "orcad/daemon-entry.js"),
-		key:   orcadKey,
+		key:   orcaShellKey,
 	},
 }
 
@@ -222,14 +222,14 @@ func (t processTree) judge(pid string) bool {
 	}
 }
 
-// orcadKey names a node process by the Orca server script it runs, relative
-// to the server's orcad directory, plus the subcommand when one follows the
-// script: "orcad/out/cli/index.js serve". Empty for a node running anything
-// else, so a bare node is never baseline for being node; any other process
-// keys as baselineKey does.
-func orcadKey(fields []string) string {
-	if baselineKey(fields) != "node" {
-		return baselineKey(fields)
+// orcaShellKey names a node process by the Orca server script it runs,
+// relative to the server's orcad directory, plus the subcommand when one
+// follows the script: "orcad/out/cli/index.js serve". Empty for a node
+// running anything else, so a bare node is never baseline for being node;
+// any other process keys as baselineKey does.
+func orcaShellKey(fields []string) string {
+	if key := baselineKey(fields); key != "node" {
+		return key
 	}
 	i := slices.IndexFunc(fields[1:], func(f string) bool { return !strings.HasPrefix(f, "-") }) + 1
 	if i == 0 {
