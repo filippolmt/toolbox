@@ -124,17 +124,28 @@ func runOrca(cmd *cobra.Command, args []string) error {
 // awaitPairing notes where in the server log this start's readiness record
 // will land, and returns the wait for it. A running Orca Shell is joined: the
 // log as of its latest server start says whether that server still serves,
-// and the report says it was already running. A new one appends past what the
-// log holds now, which may end in an earlier container's record.
+// and the report says it was already running. A new one, or one a Detached
+// Shell Refresh put in place of the joined one, appends past what the log
+// holds now, which may end in an earlier container's record.
 func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, cmd *cobra.Command) (func() error, error) {
 	logPath := plan.OrcaLogPath()
 	var offset int64
 	res, err := cli.ContainerInspect(ctx, plan.ContainerName, client.ContainerInspectOptions{})
 	joining := err == nil && res.Container.State != nil && res.Container.State.Running && runplan.IsDetached(res.Container)
-	if info, statErr := os.Stat(logPath); statErr == nil && !joining {
+	if info, statErr := os.Stat(logPath); statErr == nil {
 		offset = info.Size()
 	}
 	return func() error {
+		// A re-read that fails proves no replacement: the join stands, as
+		// toolbox herdr reads it, but no "already running" line vouches for it.
+		replaced, unread := false, false
+		if joining {
+			after, err := cli.ContainerInspect(ctx, plan.ContainerName, client.ContainerInspectOptions{})
+			replaced, unread = err == nil && after.Container.ID != res.Container.ID, err != nil
+		}
+		if joining && !replaced {
+			offset = 0
+		}
 		_, err := orca.WaitPairing(logPath, offset, orcaReadyTimeout)
 		if errors.Is(err, orca.ErrNotStarted) {
 			// Nothing will ever serve in it: remove it rather than leave it running empty.
@@ -143,7 +154,7 @@ func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 		if err != nil {
 			return fmt.Errorf("%w (the Orca Shell %s keeps running; toolbox orca stop removes it)", err, plan.ContainerName)
 		}
-		if joining && res.Container.Config != nil {
+		if joining && !replaced && !unread && res.Container.Config != nil {
 			reportJoin(cmd.OutOrStdout(), plan, res.Container.Config.Env)
 		}
 		if warnings, err := orca.Warnings(logPath, offset); err == nil {
