@@ -329,12 +329,12 @@ if [ -z "${TOOLBOX_NO_UPDATE_CHECK:-}" ] && [ -n "${HOME:-}" ]; then
             image_update=0 image_state=none
         fi
 
-        # The cache is shared, and a Detached Shell terminal has no host poller
-        # to retract a CLI flag written before the upgrade: a release no newer
-        # than the CLI that created this session is no news. An unstamped CLI
-        # ("dev") has nothing to compare, so the flag stands. Same reading as
-        # the host's imageprefetch.newerVersion: a leading v and any -/+
-        # suffix are dropped before the numeric comparison.
+        # The same missing poller means nothing retracts a CLI flag written
+        # before the upgrade: a release no newer than the CLI that created
+        # this session is no news. An unstamped CLI ("dev") has nothing to
+        # compare, so the flag stands. Same reading as the host's
+        # imageprefetch.newerVersion: a leading v and any -/+ suffix are
+        # dropped before the numeric comparison.
         local cur=${${TOOLBOX_CLI_VERSION#v}%%[-+]*} latest=${${cli_latest#v}%%[-+]*}
         if [[ $cli_update == 1 && $cur == [0-9]* && -n $latest ]]; then
             autoload -Uz is-at-least
