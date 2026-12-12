@@ -251,6 +251,7 @@ them.
   `TestShellOrcaRefreshYesReplacesTheOrcaShellAndNoLeavesIt`,
   `TestShellOrcaRefreshNamesTheVersionChange`,
   `TestShellOrcaRefreshNamesTheWorkspaceChange`,
+  `TestShellHerdrRefreshNamesNoWorkspaceChange`,
   `TestShellDetachedRefreshObservesTheImageIDOfABaseShellOnly`,
   `TestHerdrRefreshAcceptedReportsTheWorkspaceItKept`,
   `TestHerdrUnreadableRereadPrintsNoJoinReport`,

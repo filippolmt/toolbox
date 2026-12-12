@@ -127,7 +127,7 @@ type Running struct {
 	// Workspace and ReplacementWorkspace are the host workspaces the running
 	// Orca Shell and its replacement mount, named before the question when
 	// they differ and the running one's is known: a join keeps the running
-	// one's, a replacement takes the command's.
+	// one's, a replacement takes the command's. Empty for every other Shell.
 	Workspace, ReplacementWorkspace string
 	// SkipRegistry is TOOLBOX_NO_UPDATE_CHECK: no registry probe, though a
 	// store ahead of the container is still offered.
