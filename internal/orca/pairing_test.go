@@ -118,6 +118,32 @@ func TestPairKeepsAnEnvironmentUnlessItIsKnownToBeAnotherServers(t *testing.T) {
 	}
 }
 
+// TestPairKeepsAnEnvironmentThatPointsElsewhere: an environment the user
+// saved as toolbox for a server of their own is not the Orca Shell's to
+// replace (CODING_STANDARDS: removing host state the command did not create
+// is opt-in); only one at the Orca Shell's endpoint is.
+func TestPairKeepsAnEnvironmentThatPointsElsewhere(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		endpoints []string
+	}{
+		{"another address", []string{"ws://192.168.1.20:6768"}},
+		{"no endpoint reported", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := &fakeApp{envs: []Environment{{Name: "toolbox", RuntimeID: "old-runtime", Endpoints: tc.endpoints}}}
+			asked := 0
+			serving := Server{RuntimeID: "new-runtime", Endpoint: shellEndpoint}
+			if err := Pair(app, "toolbox", serving, false, offerOf("orca://pair?code=g", &asked), &bytes.Buffer{}); err != nil {
+				t.Fatalf("Pair: %v", err)
+			}
+			if asked != 0 || !slices.Equal(app.calls, []string{"list"}) {
+				t.Errorf("offers = %d, desktop calls = %q; want the environment kept", asked, app.calls)
+			}
+		})
+	}
+}
+
 func TestPairKeepsAnotherServersEnvironmentWhenNoOfferComes(t *testing.T) {
 	app := &fakeApp{envs: []Environment{{Name: "toolbox", RuntimeID: "old-runtime", Endpoints: []string{shellEndpoint}}}}
 	offer := func() (string, error) { return "", errors.New("server gone") }

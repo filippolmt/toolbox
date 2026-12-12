@@ -29,7 +29,7 @@ The server runs the same version as the Orca desktop app on your Mac, so the two
 
 ### Pairing
 
-`toolbox orca` registers the runtime with the desktop app as the environment `toolbox` (`toolbox-<profile>` under a [profile](#profiles)). When the app already lists that environment for the server now running, it does nothing; when the environment was paired with another server (the data volume was recreated, so the server's runtime ID changed), it replaces it; otherwise it asks the server in the Orca Shell for a pairing offer (`orca-ide pair --address 127.0.0.1`) and adds it with Orca's CLI:
+`toolbox orca` registers the runtime with the desktop app as the environment `toolbox` (`toolbox-<profile>` under a [profile](#profiles)). When the app already lists that environment for the server now running, it does nothing; when that environment points at the Orca Shell's address but was paired with another server (the data volume was recreated, so the server's runtime ID changed), it replaces it; an environment with that name pointing elsewhere is yours and is left alone; otherwise it asks the server in the Orca Shell for a pairing offer (`orca-ide pair --address 127.0.0.1`) and adds it with Orca's CLI:
 
 ```sh
 orca environment add --name toolbox --pairing-code 'orca://pair?code=…'
@@ -39,7 +39,7 @@ The pairing code sits on that command line, visible in the process list for the 
 
 toolbox uses the CLI bundled inside the app (`Orca.app/Contents/Resources/bin/orca`), else an `orca` on your `PATH`. With neither, it opens the `orca://pair` link (the app registers the scheme) and prints it; when the link does not open, it only prints it. Paste a printed link in Orca under **Settings → Remote Orca Servers → Add Server**. Without a CLI toolbox cannot tell whether the app already lists the runtime, so every start offers the link again.
 
-`toolbox orca pair` forces a fresh pairing: it removes the environment and adds it again from a new offer. `toolbox orca` already does this when the app and the server both report a runtime ID and the two differ; use `toolbox orca pair` when either does not, or when the app still cannot connect. With a profile: `toolbox orca pair --profile work`.
+`toolbox orca pair` forces a fresh pairing: it removes the environment and adds it again from a new offer. `toolbox orca` already does this when the environment points at the Orca Shell and the app and the server both report a runtime ID that differs; use `toolbox orca pair` when either does not, or when the app still cannot connect. With a profile: `toolbox orca pair --profile work`.
 
 If an open desktop app does not show the new environment, restart it.
 

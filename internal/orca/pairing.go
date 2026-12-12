@@ -20,8 +20,8 @@ func EnvironmentName(shell string) string {
 
 // Pair registers the Orca Shell's runtime with the desktop app as the
 // environment name. An environment already there is kept unless force, or
-// unless it was paired with a server other than serving, the one running
-// now: either replaces it. offer asks the Orca Shell for a pairing link; it
+// unless it is this Orca Shell's own left from a server other than serving,
+// the one running now (staleFor): either replaces it. offer asks the Orca Shell for a pairing link; it
 // runs only when a link is needed, and before any removal, so a failed offer
 // leaves the app as it was. Without an Orca CLI the link goes to the app's URL scheme, and
 // is printed in any case: the scheme is the last automatic path.
@@ -32,10 +32,7 @@ func Pair(d Desktop, name string, serving Server, force bool, offer func() (stri
 	}
 	i := slices.IndexFunc(envs, func(e Environment) bool { return e.Name == name })
 	present := i >= 0
-	// Another server: both identities known and different. An unknown one is
-	// never read as a mismatch, so a CLI or a server that does not report it
-	// keeps the environment as before.
-	stale := present && serving.RuntimeID != "" && envs[i].RuntimeID != "" && envs[i].RuntimeID != serving.RuntimeID
+	stale := present && staleFor(envs[i], serving)
 	if err == nil && present && !force && !stale {
 		_, _ = fmt.Fprintf(out, "Orca already lists the environment %s; 'toolbox orca pair' pairs it again.\n", name)
 		return nil
@@ -60,6 +57,18 @@ func Pair(d Desktop, name string, serving Server, force bool, offer func() (stri
 	}
 	_, _ = fmt.Fprintf(out, "Added the environment %s to the Orca desktop app.\n", name)
 	return nil
+}
+
+// staleFor reports whether env is this Orca Shell's environment left from
+// another server: it points at the endpoint the server running now offers
+// pairings for, so toolbox created it (removing one the user saved for a
+// server of their own would be host state toolbox did not create), and both
+// runtime IDs are known and differ. Anything unknown is never a mismatch.
+func staleFor(env Environment, serving Server) bool {
+	if serving.RuntimeID == "" || env.RuntimeID == "" || env.RuntimeID == serving.RuntimeID {
+		return false
+	}
+	return serving.Endpoint != "" && slices.Contains(env.Endpoints, serving.Endpoint)
 }
 
 // openOrPrint is the fallback without a CLI. The link is printed even after
