@@ -2400,15 +2400,21 @@ stood before the session (`orca.WaitPairing` takes a stop line only after a
 start past that offset) and prints no join report. An Orca Shell's
 replacement runs the server version the command resolved, and the offer
 names it when it differs from the running one's; a version difference alone,
-on an image that is not behind, still joins. No tty, no probe
+on an image that is not behind, still joins. Its replacement also runs on the
+workspace the command resolved (the `dir` argument, `orca_workspace`, else the
+running Shell's), and the offer names it when it differs, since the join
+report that would say so is not printed after a replacement. No tty, no probe
 and no offer, as for the [Start-up Refresh Prompt](#start-up-refresh-prompt).
 The pull policy (`pull: never`, `TOOLBOX_NO_UPDATE_CHECK`) silences the
 registry probe only: a store newer than the container, a local
 `toolbox build` included, is still offered. A Herdr Core Shell's replacement keeps
 the running Shell's workspace, never a different one the command was given.
 `toolbox herdr shell` and `toolbox orca shell` do not offer it
-(`SessionPlan.RefreshOnJoin`): the first does not register the machine, so a
-recreate there would leave herdr.app unable to reach the Shell. Decision and alternatives, the Orca
+(`SessionPlan.RefreshOnJoin`), for one reason: each opens a terminal without
+what its start command does after a create. The first does not register the
+machine, so a recreate there would leave herdr.app unable to reach the Shell;
+the second neither waits for the new server nor pairs the desktop app with it,
+so a recreate there would leave Orca's app on a server nobody saw start. Decision and alternatives, the Orca
 baseline and pairing wait in its amendment:
 [ADR 0026](docs/adr/0026-a-running-herdr-core-shell-is-refreshed-on-offer.md).
 

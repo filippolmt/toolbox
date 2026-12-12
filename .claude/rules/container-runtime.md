@@ -224,17 +224,15 @@ them.
   through `AheadOfStore` unless `pull: never`, `TOOLBOX_NO_UPDATE_CHECK` or
   no tty; the store half compares image IDs when the Shell runs the base, so
   a local build is seen every time. Quiescence is judged against the Shell
-  kind's own baseline (the Orca Shell is the plan carrying the Orca env gate).
-  Its unanswered window answers yes only on a quiescent Shell, and a failed
-  `ContainerTop` is not quiescent. An Orca Shell's offer names the version a
-  replacement would run when it differs from the running one's; a version
-  difference on an image that is not behind keeps the join. A yes
-  is honoured as `Replace` after the pull, the overlay and the pre-flight;
+  kind's own baseline, the kind read off the plan (`SessionPlan.OrcaVersion`),
+  never off its env. Its unanswered window answers yes only on a quiescent
+  Shell, and a failed `ContainerTop` is not quiescent. The container edge
+  hands the offer facts (versions, workspaces), and `imageplan` words them. A
+  yes is honoured as `Replace` after the pull, the overlay and the pre-flight;
   the second read removes the Shell asked about and keeps one another run
-  put there. A decline neither postpones nor recreates. `toolbox herdr`
-  treats a replaced Shell as one it created; `toolbox orca` waits for the
-  replacement's server past an earlier server's stop line and prints no join
-  report. Pinned by
+  put there. A decline neither postpones nor recreates. What `toolbox herdr`
+  and `toolbox orca` do after a replacement: →
+  [Detached Shell Refresh](../../CONTEXT.md#detached-shell-refresh). Pinned by
   `TestPlanHerdrAttachOffersNoRefresh`,
   `TestPlanOrcaShell`,
   `TestPlanOrcaAttachOffersNoRefresh`,
@@ -252,6 +250,7 @@ them.
   `TestDetachedCasualtiesKnowsTheOrcaServersScriptsOnly`,
   `TestShellOrcaRefreshYesReplacesTheOrcaShellAndNoLeavesIt`,
   `TestShellOrcaRefreshNamesTheVersionChange`,
+  `TestShellOrcaRefreshNamesTheWorkspaceChange`,
   `TestShellDetachedRefreshObservesTheImageIDOfABaseShellOnly`,
   `TestHerdrRefreshAcceptedReportsTheWorkspaceItKept`,
   `TestHerdrUnreadableRereadPrintsNoJoinReport`,
