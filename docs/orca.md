@@ -59,7 +59,15 @@ It attaches a terminal to the running Orca Shell, the agents' own workspace and 
 
 ## Run it again
 
-A second `toolbox orca` on a running Orca Shell recreates nothing. It says the Orca Shell is already running and at which version, prints the endpoint, and [pairs](#pairing) as a fresh start does. With no `dir` argument and no `orca_workspace`, the running Orca Shell's workspace stands in; with neither `--version` nor the desktop app, its version does. A `--version`, `dir` argument or `orca_workspace` that differs from the running Orca Shell's is not applied: it keeps serving its own version and tree, and the report says so (see [Stop](#stop)). When that server has stopped, it fails and names the log instead of reporting a dead server as ready.
+A second `toolbox orca` on a running Orca Shell recreates nothing unless its image is behind (see [Image updates](#image-updates)). It says the Orca Shell is already running and at which version, prints the endpoint, and [pairs](#pairing) as a fresh start does. With no `dir` argument and no `orca_workspace`, the running Orca Shell's workspace stands in; with neither `--version` nor the desktop app, its version does. A `--version`, `dir` argument or `orca_workspace` that differs from the running Orca Shell's is not applied: it keeps serving its own version and tree, and the report says so (see [Stop](#stop)). When that server has stopped, it fails and names the log instead of reporting a dead server as ready.
+
+### Image updates
+
+The Orca Shell has no terminal of its own, so nothing tells you about a new runtime image while it runs. `toolbox orca` is where you find out: when the running Orca Shell is behind, it offers to replace it (a [Detached Shell Refresh](../CONTEXT.md#detached-shell-refresh), [ADR 0026](adr/0026-a-running-herdr-core-shell-is-refreshed-on-offer.md)), as [`toolbox herdr`](herdr.md) does for its Shell. Behind means the local image store holds a newer image than the one the Orca Shell was created from (a pull another session made, or a local `toolbox build`), or the registry holds a newer one than the store.
+
+Before asking, it lists what the replacement would end: an agent running in a terminal Orca opened, say. The Orca server itself and terminals with nothing running in them are not listed. With nothing listed the default answer is yes, otherwise no. The replacement is a fresh start: it runs the [server version](#server-version) and workspace this command resolved, and when that version differs from the running one's (the desktop app updated itself), the offer says so above the question. `toolbox orca` then waits for the new server, not the one it replaced, and [pairs](#pairing) as a fresh start does. A decline keeps the running Orca Shell as it is.
+
+Without a terminal (a script) there is no offer. `pull: never` and `TOOLBOX_NO_UPDATE_CHECK` skip the registry check only: a newer image in the local store is still offered. `toolbox orca shell` never offers.
 
 ## Stop
 
@@ -69,7 +77,7 @@ toolbox orca stop
 
 It removes the Orca Shell, and succeeds quietly when there is none, so scripts can call it unconditionally. `toolbox stop --all` removes it too, and `toolbox list` shows it marked `(detached)`.
 
-To change the server version, stop first: a second `toolbox orca` joins the running Orca Shell, leaves its version as it is, and says so.
+To change the server version, stop first: a second `toolbox orca` joins the running Orca Shell, leaves its version as it is, and says so. An accepted [image update](#image-updates) is the exception: the replacement runs the version you asked for.
 
 ## Profiles
 
