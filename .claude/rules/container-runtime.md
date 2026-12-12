@@ -216,20 +216,28 @@ them.
   [Herdr Core Shell](../../CONTEXT.md#herdr-core-shell)
 
 - **A Detached Shell Refresh is offered, never taken:** only a plan carrying
-  `RefreshOnJoin` (`toolbox herdr`, never `HerdrAttach` or the Orca Shell)
-  leaves `joinDetached` for the image work on a running Detached Shell; every
+  `RefreshOnJoin` (`toolbox herdr` and `toolbox orca`, never `HerdrAttach` or
+  `OrcaAttach`) leaves `joinDetached` for the image work on a running Detached Shell; every
   other detached join returns before it. The decision goes through Image
   Freshness (`StartRefresh`) to `imageplan.Sync` with `ReasonRefresh`: the
   store against the container's digest always, the registry against the store
   through `AheadOfStore` unless `pull: never`, `TOOLBOX_NO_UPDATE_CHECK` or
   no tty; the store half compares image IDs when the Shell runs the base, so
-  a local build is seen every time. Its unanswered window answers yes only
-  on a quiescent Shell, and a failed `ContainerTop` is not quiescent. A yes
+  a local build is seen every time. Quiescence is judged against the Shell
+  kind's own baseline (the Orca Shell is the plan carrying the Orca env gate).
+  Its unanswered window answers yes only on a quiescent Shell, and a failed
+  `ContainerTop` is not quiescent. An Orca Shell's offer names the version a
+  replacement would run when it differs from the running one's; a version
+  difference on an image that is not behind keeps the join. A yes
   is honoured as `Replace` after the pull, the overlay and the pre-flight;
   the second read removes the Shell asked about and keeps one another run
   put there. A decline neither postpones nor recreates. `toolbox herdr`
-  treats a replaced Shell as one it created. Pinned by
+  treats a replaced Shell as one it created; `toolbox orca` waits for the
+  replacement's server past an earlier server's stop line and prints no join
+  report. Pinned by
   `TestPlanHerdrAttachOffersNoRefresh`,
+  `TestPlanOrcaShell`,
+  `TestPlanOrcaAttachOffersNoRefresh`,
   `TestPlanHerdrCoreKeepsTheRunningShellsWorkspace`,
   `TestSyncRefreshOffersOnEitherComparison`,
   `TestSyncRefreshFromTheCacheLeavesTheAttemptStampAlone`,
@@ -238,6 +246,12 @@ them.
   `TestDetachedCasualtiesListsWhatAReplacementWouldEnd`,
   `TestDetachedCasualtiesOfAnIdleShellAreNone`,
   `TestDetachedCasualtiesKnowsHerdrCoresOwnProcessesOnly`,
+  `TestDetachedCasualtiesOfAnIdleOrcaShellAreNone`,
+  `TestDetachedCasualtiesOfABusyOrcaShellListTheAgent`,
+  `TestDetachedCasualtiesJudgeEachKindByItsOwnBaseline`,
+  `TestDetachedCasualtiesKnowsTheOrcaServersScriptsOnly`,
+  `TestShellOrcaRefreshYesReplacesTheOrcaShellAndNoLeavesIt`,
+  `TestShellOrcaRefreshNamesTheVersionChange`,
   `TestShellDetachedRefreshObservesTheImageIDOfABaseShellOnly`,
   `TestHerdrRefreshAcceptedReportsTheWorkspaceItKept`,
   `TestHerdrUnreadableRereadPrintsNoJoinReport`,
@@ -248,7 +262,9 @@ them.
   `TestShellDetachedJoinWithoutTheSwitchOffersNothing`,
   `TestShellDetachedRefreshObservesQuiescence`,
   `TestShellDetachedRefreshPullsBuildsAndPreflightsBeforeTheTeardown` and
-  `TestHerdrRefreshAcceptedUpdatesTheMachineWithoutAJoinReport`. →
+  `TestHerdrRefreshAcceptedUpdatesTheMachineWithoutAJoinReport`,
+  `TestOrcaRefreshAcceptedWaitsForTheNewServerWithoutAJoinReport` and
+  `TestWaitPairingWaitsPastAnEarlierServersStopLine`. →
   [Detached Shell Refresh](../../CONTEXT.md#detached-shell-refresh),
   [ADR 0026](../../docs/adr/0026-a-running-herdr-core-shell-is-refreshed-on-offer.md)
 
