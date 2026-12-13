@@ -2397,9 +2397,9 @@ Quiescent, the default answer is yes; otherwise no. Everything that can fail
 pre-flight does not count the host bindings the running Shell itself
 publishes, the Orca Shell's `OrcaPort` among them: the teardown frees them,
 and counting them would refuse every replacement of a Shell that publishes a
-port. It runs after the second read and only when that read leads to a
-removal: a Shell another run put there while the question stood is joined,
-and creates nothing to pre-flight. The replacement counts as a
+port. It runs after the second read and only when a create follows (a
+removal, or a name already free): a Shell another run put there while the
+question stood is joined, and creates nothing to pre-flight. The replacement counts as a
 container the run created: `toolbox herdr` updates the machine, so `hc` is
 installed again; `toolbox orca` waits for the new server past the log as it
 stood before the session (`orca.WaitPairing` takes a stop line only after a

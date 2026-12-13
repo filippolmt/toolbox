@@ -228,9 +228,9 @@ them.
   never off its env. Its unanswered window answers yes only on a quiescent
   Shell, and a failed `ContainerTop` is not quiescent. The container edge
   hands the offer facts (versions, workspaces), and `imageplan` words them. A
-  yes is honoured as `Replace` after the pull, the overlay and the pre-flight;
-  the second read removes the Shell asked about and keeps one another run
-  put there. A decline neither postpones nor recreates. What `toolbox herdr`
+  yes is honoured as `Replace` after the pull and the overlay; the second
+  read removes the Shell asked about, pre-flighting the create first, and
+  keeps one another run put there. A decline neither postpones nor recreates. What `toolbox herdr`
   and `toolbox orca` do after a replacement: →
   [Detached Shell Refresh](../../CONTEXT.md#detached-shell-refresh). Pinned by
   `TestPlanHerdrAttachOffersNoRefresh`,
@@ -265,7 +265,7 @@ them.
   `TestShellOrcaRefreshYesIsNotRefusedOverItsOwnPort` (the pre-flight does
   not count the ports the running Shell being replaced frees),
   `TestShellOrcaRefreshKeepsAShellReplacedWhileTheQuestionStood` (it runs
-  after the second read, only on a removal),
+  after the second read, only when a create follows),
   `TestHerdrRefreshAcceptedUpdatesTheMachineWithoutAJoinReport`,
   `TestOrcaRefreshAcceptedWaitsForTheNewServerWithoutAJoinReport` and
   `TestWaitPairingWaitsPastAnEarlierServersStopLine`. →
