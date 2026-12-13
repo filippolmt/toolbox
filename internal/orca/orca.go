@@ -151,12 +151,15 @@ func readLog(path string, offset int64) (logState, error) {
 	}
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
+	started := false
 	for sc.Scan() {
 		line := string(bytes.TrimSpace(sc.Bytes()))
 		switch {
 		case startRe.MatchString(line):
-			st = logState{}
-		case strings.HasPrefix(line, ExitedMarker):
+			st, started = logState{}, true
+		// A stop line ends the start before it: with none past the offset, it
+		// is an earlier server's, torn down after the offset was taken.
+		case strings.HasPrefix(line, ExitedMarker) && started:
 			st.record, st.stopped = nil, line
 		case strings.HasPrefix(line, fatalPrefix):
 			st.fatal = strings.TrimPrefix(line, fatalPrefix)

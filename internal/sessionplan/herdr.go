@@ -48,7 +48,7 @@ func herdrCoreNames(profile *mountplan.Profile) (singletonNameSet, error) {
 }
 
 // herdrDetached is `toolbox herdr`: the Herdr Core Shell started detached,
-// which is also the one plan that offers a Detached Shell Refresh on join.
+// which also offers a Detached Shell Refresh on join.
 func herdrDetached(in PlanInput) bool { return in.HerdrCore && !in.HerdrAttach }
 
 // herdrCoreWorkspaces returns the workspace the Shell is planned on and the

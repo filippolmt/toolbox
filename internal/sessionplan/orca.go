@@ -52,7 +52,8 @@ func orcaWorkspace(in PlanInput) (string, error) {
 	return singletonWorkspace(in, config.OrcaShell, in.Cfg.OrcaWorkspace)
 }
 
-// orcaDetached: the Orca Shell starts detached unless a terminal asked for it.
+// orcaDetached: the Orca Shell starts detached unless a terminal asked for
+// it, and then also offers a Detached Shell Refresh on join.
 func orcaDetached(in PlanInput) bool {
 	return in.OrcaVersion != "" && !in.OrcaAttach
 }

@@ -193,7 +193,7 @@ Start the [Orca Shell](../CONTEXT.md#orca-shell): a detached container running O
 | `--profile <name>` | Run the Orca Shell for this [profile](#profiles) (`toolbox-orca-<name>`). |
 | `--share <tools>` | Under `--profile`, as for `toolbox shell`. |
 
-On a running Orca Shell it creates nothing: it says the shell is already running, at which version, prints the endpoint, and pairs as a fresh start does; when that server has stopped, it fails and names the log.
+On a running Orca Shell it says the shell is already running, at which version, prints the endpoint, and pairs as a fresh start does; when that server has stopped, it fails and names the log. When the running Shell's image is behind the local store or the registry, it lists what a replacement would end, names the server version and workspace the replacement would run when they differ from the running Shell's, and offers to replace it (a [Detached Shell Refresh](orca.md#image-updates); no tty, no offer).
 
 `toolbox orca shell [--profile <name>] [--share <tools>]` opens a terminal in the running Orca Shell; exiting it leaves Orca running. With no Orca Shell running it fails and points at `toolbox orca`. Pass the `--share` the Orca Shell was started with: a recreate on the way in (refresh, [reload](session-reload.md)) uses it.
 
