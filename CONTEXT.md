@@ -2393,7 +2393,11 @@ connection and the Herdr TUI server in a Herdr Core Shell; `80-orca.sh` and
 the Orca server's `node` processes, keyed by the script each runs under the
 server's `orcad/` directory (`container.orcaShellKey`), in an Orca Shell.
 Quiescent, the default answer is yes; otherwise no. Everything that can fail
-(the pull) runs before the teardown, and the replacement counts as a
+(the pull, the overlay, the port pre-flight) runs before the teardown. The
+pre-flight does not count the host bindings the running Shell itself
+publishes, the Orca Shell's `OrcaPort` among them: the teardown frees them,
+and counting them would refuse every replacement of a Shell that publishes a
+port. The replacement counts as a
 container the run created: `toolbox herdr` updates the machine, so `hc` is
 installed again; `toolbox orca` waits for the new server past the log as it
 stood before the session (`orca.WaitPairing` takes a stop line only after a

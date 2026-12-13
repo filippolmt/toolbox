@@ -9,10 +9,12 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"net/netip"
 	"slices"
 	"testing"
 
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
 
 	"github.com/filippolmt/toolbox/internal/imagefreshness"
@@ -323,6 +325,62 @@ func TestShellOrcaRefreshYesReplacesTheOrcaShellAndNoLeavesIt(t *testing.T) {
 			}
 			if *execed {
 				t.Error("a Detached Shell Refresh of the Orca Shell opened a terminal")
+			}
+		})
+	}
+}
+
+// The Orca Shell a yes replaces still publishes OrcaPort when the pre-flight
+// runs: that binding is freed by the removal, so neither the container check
+// nor the host probe may refuse the replacement over it. A binding it does
+// not hold, the same port on another host address, is still probed.
+func TestShellOrcaRefreshYesIsNotRefusedOverItsOwnPort(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		heldOn  netip.Addr
+		wantErr bool
+	}{
+		{"the binding the replacement asks for", netip.MustParseAddr("127.0.0.1"), false},
+		{"the port on another host address", netip.IPv4Unspecified(), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, restore := stubExecShell()
+			defer restore()
+			stubPrefetch(t)
+			orig := hostPortFree
+			t.Cleanup(func() { hostPortFree = orig })
+			hostPortFree = func(string) error { return errors.New("address already in use") }
+
+			plan := orcaRefreshPlan(t, "v1.4.262")
+			orcaPort := network.MustParsePort(sessionplan.OrcaPort + "/tcp")
+			mock, _ := refreshMock("orca1")
+			runningOrca(t, mock, "orca1", "v1.4.262")
+			read := mock.inspectFn
+			mock.inspectFn = func(ctx context.Context, name string) (container.InspectResponse, error) {
+				inspect, err := read(ctx, name)
+				if err == nil {
+					inspect.HostConfig.PortBindings = network.PortMap{
+						orcaPort: {{HostIP: tc.heldOn, HostPort: sessionplan.OrcaPort}},
+					}
+				}
+				return inspect, err
+			}
+			self := holderSummary("/"+plan.ContainerName, orcaPort.Num())
+			self.ID = "orca1"
+			mock.listFn = func(context.Context, client.ContainerListOptions) ([]container.Summary, error) {
+				return []container.Summary{self}, nil
+			}
+			stubRefresh(t, mock, imagefreshness.Replace)
+
+			_, err := Shell(context.Background(), mock, plan)
+			if gotErr := err != nil; gotErr != tc.wantErr {
+				t.Fatalf("Shell() error = %v, want error = %v", err, tc.wantErr)
+			}
+			if created := slices.Contains(mock.calls, "ContainerCreate"); created == tc.wantErr {
+				t.Errorf("created = %v, want %v: %v", created, !tc.wantErr, mock.calls)
+			}
+			if tc.wantErr && slices.Contains(mock.calls, "ContainerRemove") {
+				t.Errorf("a refused replacement removed the running Shell: %v", mock.calls)
 			}
 		})
 	}

@@ -261,7 +261,9 @@ them.
   `TestShellDetachedRefreshKeepsAShellReplacedWhileTheQuestionStood`,
   `TestShellDetachedJoinWithoutTheSwitchOffersNothing`,
   `TestShellDetachedRefreshObservesQuiescence`,
-  `TestShellDetachedRefreshPullsBuildsAndPreflightsBeforeTheTeardown` and
+  `TestShellDetachedRefreshPullsBuildsAndPreflightsBeforeTheTeardown`,
+  `TestShellOrcaRefreshYesIsNotRefusedOverItsOwnPort` (the pre-flight does
+  not count the ports the running Shell being replaced frees),
   `TestHerdrRefreshAcceptedUpdatesTheMachineWithoutAJoinReport`,
   `TestOrcaRefreshAcceptedWaitsForTheNewServerWithoutAJoinReport` and
   `TestWaitPairingWaitsPastAnEarlierServersStopLine`. →
