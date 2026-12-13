@@ -417,6 +417,47 @@ func TestShellStartRereadsTheContainerBeforeReplacingIt(t *testing.T) {
 	}
 }
 
+// A sibling shell that started the stopped container while the question
+// stood holds the ports this session publishes: the session joins it, so the
+// pre-flight, which only a create needs, must not refuse it as a holder.
+func TestShellStartJoinsASiblingHoldingThePublishedPorts(t *testing.T) {
+	stubPrefetch(t)
+	execedID := ""
+	origExec := execShellFn
+	execShellFn = func(_ context.Context, _ client.APIClient, id string, _ []string) error {
+		execedID = id
+		return nil
+	}
+	t.Cleanup(func() { execShellFn = origExec })
+	mock := startPathMock("sha256:fresh")
+	stubRefresh(t, mock, imagefreshness.Replace)
+	reads := 0
+	mock.inspectFn = func(ctx context.Context, name string) (container.InspectResponse, error) {
+		reads++
+		if reads == 1 {
+			return stoppedContainer(nil)(ctx, name)
+		}
+		return container.InspectResponse{ID: "stopped123", State: &container.State{Running: true},
+			Config: &container.Config{}}, nil
+	}
+	plan := testPlan(t, testWorkspace(t), []string{"8877:8877"})
+	sibling := holderSummary("/"+plan.ContainerName, 8877)
+	sibling.ID = "stopped123"
+	mock.listFn = func(context.Context, client.ContainerListOptions) ([]container.Summary, error) {
+		return []container.Summary{sibling}, nil
+	}
+
+	if _, err := Shell(context.Background(), mock, plan); err != nil {
+		t.Fatalf("Shell() error: %v", err)
+	}
+	if slices.Contains(mock.calls, "ContainerCreate") {
+		t.Errorf("a create for a session that joins the sibling's container: %v", mock.calls)
+	}
+	if execedID != "stopped123" {
+		t.Errorf("the session attached to %q, want the sibling's stopped123", execedID)
+	}
+}
+
 // A yes at the recreate stake re-reads the container before removing it. When
 // that read finds a stopped container the daemon is reaping — another shell's,
 // left by a hangup — the name is not free until it is gone: it is removed by

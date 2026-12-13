@@ -328,10 +328,13 @@ them.
 - **Prompt settlements are typed:** only `OutcomeAccepted` recreates a stopped
   container. `ReasonStart` defaults elapsed input to no; interruption neither
   declines nor stamps. Pull, overlay build, port preflight and a fresh inspect
-  all happen before removal. Pinned by `TestOutcomeReadsBackAsTheCaseItIs`,
+  all happen before removal; the preflight follows the fresh inspect, so a
+  container a sibling started meanwhile is joined, not refused. Pinned by
+  `TestOutcomeReadsBackAsTheCaseItIs`,
   `TestShellStartKeepsTheContainerWhenTheRecreateCannotSucceed`,
-  `TestShellStartKeepsTheContainerWhenTheOverlayCannotBuild` and
-  `TestShellStartRereadsTheContainerBeforeReplacingIt`. →
+  `TestShellStartKeepsTheContainerWhenTheOverlayCannotBuild`,
+  `TestShellStartRereadsTheContainerBeforeReplacingIt` and
+  `TestShellStartJoinsASiblingHoldingThePublishedPorts`. →
   [Start-up Refresh Prompt](../../CONTEXT.md#start-up-refresh-prompt)
 
 - **Prefetch state is cross-process:** each tick cancels its prior poll; every
