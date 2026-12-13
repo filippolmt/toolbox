@@ -151,9 +151,10 @@ func stopAfterOffer(ctx context.Context, cli client.APIClient, plan *sessionplan
 // The container is read a second time first, because the question held the
 // terminal for seconds and the answer describes what was true when it was
 // asked. The pre-flight runs only on the branches that create (a removal, or
-// a name already free), against the container that read found: a container another run put there while the
-// question stood is joined, and refusing it as a holder of its own ports
-// would fail a start that creates nothing. What the second read finds decides:
+// a name already free), against the container that read found: a container
+// another run put there while the question stood is joined, and refusing it
+// as a holder of its own ports would fail a start that creates nothing. What
+// the second read finds decides:
 //
 //   - still stopped: the case the developer answered about — removed.
 //   - already gone (a `toolbox stop`, a `docker rm`): the name is free, which

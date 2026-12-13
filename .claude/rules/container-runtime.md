@@ -230,8 +230,9 @@ them.
   hands the offer facts (versions, workspaces), and `imageplan` words them. A
   yes is honoured as `Replace` after the pull and the overlay; the second
   read removes the Shell asked about, pre-flighting the create first, and
-  keeps one another run put there. A decline neither postpones nor recreates. What `toolbox herdr`
-  and `toolbox orca` do after a replacement: →
+  keeps one another run put there. A decline neither postpones nor
+  recreates. What `toolbox herdr` and `toolbox orca` do after a
+  replacement: →
   [Detached Shell Refresh](../../CONTEXT.md#detached-shell-refresh). Pinned by
   `TestPlanHerdrAttachOffersNoRefresh`,
   `TestPlanOrcaShell`,
