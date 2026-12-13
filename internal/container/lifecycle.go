@@ -148,9 +148,12 @@ func stopAfterOffer(ctx context.Context, cli client.APIClient, plan *sessionplan
 // container they were asked about and leave them with the daemon's opaque
 // refusal in its place.
 //
-// Then the container is read a second time, because the question held the
+// The container is read a second time first, because the question held the
 // terminal for seconds and the answer describes what was true when it was
-// asked. What the second read finds decides:
+// asked. The pre-flight runs only on the branches that remove, against the
+// container that read found: a container another run put there while the
+// question stood is joined, and refusing it as a holder of its own ports
+// would fail a start that creates nothing. What the second read finds decides:
 //
 //   - still stopped: the case the developer answered about — removed.
 //   - already gone (a `toolbox stop`, a `docker rm`): the name is free, which
@@ -166,12 +169,6 @@ func stopAfterOffer(ctx context.Context, cli client.APIClient, plan *sessionplan
 //     removed like the first case, so the name is free for the create.
 func replaceForRefresh(ctx context.Context, cli client.APIClient, freshness freshnessSession, plan *sessionplan.SessionPlan,
 	asked container.InspectResponse, askedOp runplan.Op) (container.InspectResponse, runplan.Op, error) {
-	if preflightErr := preflightCreate(ctx, cli, plan, asked); preflightErr != nil {
-		// Zero rather than the asked pair: the caller aborts on an error, and
-		// must not be handed something to act on instead.
-		return container.InspectResponse{}, runplan.Op{}, preflightErr
-	}
-
 	res, inspectErr := cli.ContainerInspect(ctx, plan.ContainerName, client.ContainerInspectOptions{})
 	fresh, computeErr := runplan.Compute(res.Container, inspectErr)
 	switch {
@@ -192,6 +189,11 @@ func replaceForRefresh(ctx context.Context, cli client.APIClient, freshness fres
 		// Still stopped — kept, or being reaped — or already gone, or the very
 		// running Detached Shell a Detached Shell Refresh asked about. What the
 		// re-read found goes by its own ID, as in removeReaped.
+		if preflightErr := preflightCreate(ctx, cli, plan, res.Container); preflightErr != nil {
+			// Zero rather than the asked pair: the caller aborts on an error, and
+			// must not be handed something to act on instead.
+			return container.InspectResponse{}, runplan.Op{}, preflightErr
+		}
 		if fresh.Action != runplan.ActionCreate {
 			ui.Info("Recreating container " + plan.ContainerName + " on the newer image...")
 		}

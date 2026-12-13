@@ -386,6 +386,46 @@ func TestShellOrcaRefreshYesIsNotRefusedOverItsOwnPort(t *testing.T) {
 	}
 }
 
+// An Orca Shell another run replaced while the question stood publishes
+// OrcaPort under a new ID: it is kept and joined, so the pre-flight, which
+// only a removal needs, must not refuse it as a holder.
+func TestShellOrcaRefreshKeepsAShellReplacedWhileTheQuestionStood(t *testing.T) {
+	_, restore := stubExecShell()
+	defer restore()
+	stubPrefetch(t)
+	orig := hostPortFree
+	t.Cleanup(func() { hostPortFree = orig })
+	hostPortFree = func(string) error { return errors.New("address already in use") }
+
+	plan := orcaRefreshPlan(t, "v1.4.262")
+	mock, _ := refreshMock("orca1")
+	runningOrca(t, mock, "orca1", "v1.4.262")
+	reads := 0
+	read := mock.inspectFn
+	mock.inspectFn = func(ctx context.Context, name string) (container.InspectResponse, error) {
+		reads++
+		inspect, err := read(ctx, name)
+		if err == nil && reads > 1 {
+			inspect.ID = "orca2"
+			inspect.HostConfig.PortBindings = plan.PortBindings
+		}
+		return inspect, err
+	}
+	other := holderSummary("/"+plan.ContainerName, network.MustParsePort(sessionplan.OrcaPort+"/tcp").Num())
+	other.ID = "orca2"
+	mock.listFn = func(context.Context, client.ContainerListOptions) ([]container.Summary, error) {
+		return []container.Summary{other}, nil
+	}
+	stubRefresh(t, mock, imagefreshness.Replace)
+
+	if _, err := Shell(context.Background(), mock, plan); err != nil {
+		t.Fatalf("Shell() error: %v", err)
+	}
+	if slices.Contains(mock.calls, "ContainerRemove") || slices.Contains(mock.calls, "ContainerCreate") {
+		t.Errorf("a Shell another run had just replaced was replaced again: %v", mock.calls)
+	}
+}
+
 // A replacement runs the version the command resolved, a join keeps the
 // running one's: the offer names the change when the two differ.
 func TestShellOrcaRefreshNamesTheVersionChange(t *testing.T) {

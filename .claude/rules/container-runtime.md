@@ -264,6 +264,8 @@ them.
   `TestShellDetachedRefreshPullsBuildsAndPreflightsBeforeTheTeardown`,
   `TestShellOrcaRefreshYesIsNotRefusedOverItsOwnPort` (the pre-flight does
   not count the ports the running Shell being replaced frees),
+  `TestShellOrcaRefreshKeepsAShellReplacedWhileTheQuestionStood` (it runs
+  after the second read, only on a removal),
   `TestHerdrRefreshAcceptedUpdatesTheMachineWithoutAJoinReport`,
   `TestOrcaRefreshAcceptedWaitsForTheNewServerWithoutAJoinReport` and
   `TestWaitPairingWaitsPastAnEarlierServersStopLine`. →
