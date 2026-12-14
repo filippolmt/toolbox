@@ -17,9 +17,16 @@ toolbox_agent_home() {
 toolbox_agent_skill_root() {
     case "$1" in
         claude) printf '%s/skills\n' "$(toolbox_agent_home claude)" ;;
-        codex|pi) printf '%s/.agents/skills\n' "$HOME" ;;
+        codex|pi|cross-agent) printf '%s/.agents/skills\n' "$HOME" ;;
         *) return 2 ;;
     esac
+}
+
+# The Orca Skills directory (CONTEXT.md, Orca Skill) Claude reads with
+# --add-dir in an Orca pane: init.d/80-orca.sh fills it; bin/claude, a /bin/sh
+# wrapper that sources no library, names it too.
+toolbox_orca_skills_dir() {
+    printf '%s/.orca-skills\n' "$HOME"
 }
 
 toolbox_agent_available() {
@@ -38,7 +45,7 @@ toolbox_for_each_active_skill_root() {
         "$callback" claude "$(toolbox_agent_skill_root claude)"
     fi
     if toolbox_agent_available codex || toolbox_agent_available pi; then
-        "$callback" cross-agent "$(toolbox_agent_skill_root codex)"
+        "$callback" cross-agent "$(toolbox_agent_skill_root cross-agent)"
     fi
 }
 

@@ -55,8 +55,8 @@ Docker restart, a refresh, a start that fails).
 - A `claude` started from a `toolbox orca shell` terminal, not an Orca pane,
   does not get them: there the `orca` CLI the skills describe is not on `PATH`.
   Codex and pi in that terminal do, since `~/.agents` is the container's.
-- `--add-dir` also gives Claude read access to that directory. It is not one of
-  the flags `disableSideloadFlags` refuses.
+- `--add-dir` also gives Claude read and edit access to that directory. It is
+  not one of the flags `disableSideloadFlags` refuses.
 - A failed install or copy prints a `toolbox: orca: warning:` line to the
   server log, which `toolbox orca` relays, and the server starts anyway; the
   wrapper adds nothing when `<dir>/.claude/skills` is missing.

@@ -120,3 +120,51 @@ func TestClaudeWrapperInAnOrcaPaneLeavesPluginDirsWithoutOrcasEntryAlone(t *test
 		t.Error("DO_NOT_TRACK reached claude")
 	}
 }
+
+// orcaSkillsHome is a home whose Orca Skills directory for Claude holds a
+// skill, as the Orca Shell's init script leaves it.
+func orcaSkillsHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, orcaClaudeSkillsDir, "orca-cli"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return home
+}
+
+// In an Orca pane the wrapper passes the Orca Skills directory with --add-dir,
+// in front and in its one-argument form: --add-dir takes several directories,
+// so a later argument (a prompt, a subcommand) is never read as one. The
+// user's own --add-dir and --plugin-dir pass through, and Orca's plugin is
+// still dropped.
+func TestClaudeWrapperInAnOrcaPaneAddsTheOrcaSkillsDir(t *testing.T) {
+	home := orcaSkillsHome(t)
+	run := runClaudeWrapper(t, []string{"HOME=" + home, "ORCA_PANE_KEY=tab-1:pane-1"},
+		"--add-dir", "/opt/mine", "--plugin-dir", orcaPlugin, "--plugin-dir", "/opt/my plugins", "-p", "two words")
+	want := []string{"--add-dir=" + filepath.Join(home, orcaSkillsDir),
+		"--add-dir", "/opt/mine", "--plugin-dir", "/opt/my plugins", "-p", "two words"}
+	if !reflect.DeepEqual(run.argv, want) {
+		t.Errorf("argv = %q, want %q", run.argv, want)
+	}
+}
+
+// Without the skills directory, or outside an Orca pane, argv is unchanged.
+func TestClaudeWrapperAddsNoOrcaSkillsDirWithoutOne(t *testing.T) {
+	args := []string{"--add-dir", "/opt/mine", "-p", "two words"}
+	// The directory without its .claude/skills is no skills directory.
+	bare := t.TempDir()
+	if err := os.Mkdir(filepath.Join(bare, orcaSkillsDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, env := range map[string][]string{
+		"missing":     {"HOME=" + t.TempDir(), "ORCA_PANE_KEY=tab-1:pane-1"},
+		"no skills":   {"HOME=" + bare, "ORCA_PANE_KEY=tab-1:pane-1"},
+		"not in orca": {"HOME=" + orcaSkillsHome(t)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if run := runClaudeWrapper(t, env, args...); !reflect.DeepEqual(run.argv, args) {
+				t.Errorf("argv = %q, want %q", run.argv, args)
+			}
+		})
+	}
+}
