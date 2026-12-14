@@ -2134,6 +2134,27 @@ than the bundled one, while herdr rewrote its skill and worktrunk alone copied a
 baked skill when it differed. One name makes the worktrunk shape the rule, so a
 fifth tool with a skill bakes it instead of fetching it.
 [ADR 0020](docs/adr/0020-global-skills-baked-repo-installs-refreshed-on-demand.md).
+Orca's skills are the one exception, as [Orca Skills](#orca-skill).
+
+### Orca Skill
+
+One of the agent skills Orca ships, which the [Orca Shell](#orca-shell) writes
+at each start, at the version of the Orca server it runs: the whole bundle
+`orca skills list` names. It exists only inside the Orca Shell, so only the
+agents Orca runs see it: no toolbox shell that shares the agent config does,
+and nothing is left behind however the Orca Shell ends.
+
+Why the term exists: a Global Skill is baked at build from the pinned release
+of its tool, but the Orca server is not in the image: it is downloaded at start
+at the desktop app's version, and its skills must match it. So an Orca Skill is
+taken from the server at runtime, the one skill toolbox installs that the image
+does not hold. It is kept out of the shared Claude skill root, which every
+toolbox shell reads and which outlives the Orca Shell: removing it on
+`toolbox orca stop` would still show it to every shell while Orca runs and
+leave it behind whenever the Orca Shell ends another way. Orca's own installer
+is not used: it links that shared root to the container-local `~/.agents`, so
+the links would dangle in every other shell.
+[ADR 0028](docs/adr/0028-orca-skills-live-in-the-orca-shell.md).
 
 ### Repo Install Refresh
 
