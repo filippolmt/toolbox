@@ -132,7 +132,8 @@ them.
   `TestOrcaInitFailedSkillInstallLeavesClaudeNoStaleSkills`,
   `TestOrcaInitInstallsTheCachedVersionsSkillsOffline`,
   `TestOrcaInitServesDespiteAFailedSkillInstall`,
-  `TestOrcaInitWithoutTheGateInstallsNoSkills`).
+  `TestOrcaInitWithoutTheGateInstallsNoSkills`,
+  `TestOrcaInitInstallsTheSkillBundleOverAManualInstall`).
   Pinned by `TestPlanOrcaShell`, `TestPlanOrdinaryShellCarriesNoOrca`,
   `TestPlanOrcaWorkspace`, `TestPlanOrcaWorkspaceRefusals`,
   `TestPlanOrcaRefusesHashShapedProfile`,

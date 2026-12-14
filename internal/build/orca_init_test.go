@@ -662,3 +662,41 @@ func TestOrcaInitFailedSkillInstallLeavesClaudeNoStaleSkills(t *testing.T) {
 		t.Errorf("%s survived a failed install (lstat err %v)", orcaClaudeSkills, err)
 	}
 }
+
+// An earlier `orca skills install` run by hand in the Orca Shell, of an older
+// release, left real copies in the cross-agent root and links into the Claude
+// skill root. The Orca Shell's install still lands the served version's
+// bundle, for Claude too, and serves with no warning. The fake replaces a
+// copy, as Orca's installer updates a copy of a release it shipped; a copy
+// edited by hand, which Orca leaves alone, is not modelled.
+func TestOrcaInitInstallsTheSkillBundleOverAManualInstall(t *testing.T) {
+	home := t.TempDir()
+	manual := t.TempDir()
+	seedOrcaVersion(t, manual, "v1.0.0")
+	cmd := exec.Command(filepath.Join(manual, "server", "v1.0.0", "bin", "orca-ide"), "skills", "install", "--all")
+	cmd.Env = append(os.Environ(), "HOME="+home)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("manual install: %v\n%s", err, out)
+	}
+	if _, err := os.Readlink(filepath.Join(home, ".claude", "skills", orcaSkillBundle[0])); err != nil {
+		t.Fatalf("the manual install left no link in the Claude skill root: %v", err)
+	}
+
+	data := filepath.Join(t.TempDir(), "orca")
+	run := runOrcaInit(t, data, fakeOrcaRelease(t, "arm64", false), "aarch64",
+		[]string{"HOME=" + home, "TOOLBOX_ORCA_VERSION=v1.4.262"}, "--foreground")
+	requireOrcaInitExitZero(t, run, data)
+	if served := readFile(t, filepath.Join(data, "served")); !strings.Contains(served, "orca-ide serve") {
+		t.Errorf("served %q, want the server started", served)
+	}
+	if warnings, err := orca.Warnings(filepath.Join(data, "serve.log"), 0); err != nil || len(warnings) != 0 {
+		t.Errorf("warnings = %q (%v), want none", warnings, err)
+	}
+	for _, root := range []string{filepath.Join(home, ".agents", "skills"), filepath.Join(home, orcaClaudeSkillRoot)} {
+		for _, s := range orcaSkillBundle {
+			if got := readFile(t, filepath.Join(root, s, "SKILL.md")); !strings.Contains(got, "v1.4.262") {
+				t.Errorf("%s/%s is %q, want v1.4.262's", root, s, got)
+			}
+		}
+	}
+}
