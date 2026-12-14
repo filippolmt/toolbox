@@ -2159,15 +2159,10 @@ Concretely: `internal/build/assets/init.d/80-orca.sh` installs the bundle with
 skills directory `~/.orca-skills/.claude/skills` whole, copying the names
 `orca-ide skills list --json` gives; `internal/build/assets/bin/claude`, in an
 Orca pane, prepends `--add-dir=$HOME/.orca-skills` when that directory exists.
-Held by `TestOrcaInitInstallsTheSkillBundleForCodexAndPi`,
-`TestOrcaInitInstallsTheCachedVersionsSkillsOffline`,
-`TestOrcaInitServesDespiteAFailedSkillInstall`,
-`TestOrcaInitWithoutTheGateInstallsNoSkills`,
-`TestOrcaInitCopiesTheSkillBundleForClaude`,
-`TestOrcaInitServesDespiteAFailedClaudeSkillCopy`,
-`TestOrcaInitFailedSkillInstallLeavesClaudeNoStaleSkills`,
-`TestClaudeWrapperInAnOrcaPaneAddsTheOrcaSkillsDir` and
-`TestClaudeWrapperAddsNoOrcaSkillsDirWithoutOne`.
+Held by the `TestOrcaInit*Skill*` tests for the init script and the
+`TestClaudeWrapper*OrcaSkillsDir*` tests for the wrapper, listed in the
+[container-runtime](.claude/rules/container-runtime.md) and
+[image-build](.claude/rules/image-build.md) rules.
 
 ### Repo Install Refresh
 

@@ -143,3 +143,4 @@ To get navigation back, an organisation publishes the `orca-agent-view` plugin i
 - `container toolbox-orca exists and is not detached`: [the not-detached refusal](troubleshooting.md#exists-and-is-not-detached-run-toolbox-stop--first).
 - `orca: no server started` (a `fatal:` line in `serve.log`): [the Orca server does not start](troubleshooting.md#the-orca-server-does-not-start).
 - `pairing is unavailable`: [Orca pairing is unavailable](troubleshooting.md#orca-pairing-is-unavailable).
+- `toolbox: orca: warning: could not install the Orca skills …` or `… could not copy the Orca skills …`: the server runs, but agents in Orca panes lack the skills (after a failed copy, Claude lacks some of them). The installer's own output is in `serve.log` just above the warning; `toolbox orca stop` then `toolbox orca` tries again. See [Orca's skills](#orcas-skills).
