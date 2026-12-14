@@ -121,9 +121,13 @@ To undo them, stop the Orca Shell, then remove the Orca entries from `~/.toolbox
 
 Orca ships agent skills (`orca-cli`, `orchestration`, …) that teach an agent to drive Orca through its CLI. At every start, before the server is served, the Orca Shell installs the whole bundle that server ships, with Orca's own installer and its `universal` target (`orca-ide skills install --all --agent universal`). The skills land in the container's own `~/.agents/skills`, where Codex and pi find them, in an Orca pane and in a `toolbox orca shell` terminal alike. No other toolbox shell sees them, and nothing is left behind when the Orca Shell goes. ([ADR 0028](adr/0028-orca-skills-live-in-the-orca-shell.md))
 
+Claude Code reads them from a directory of their own in the container's home, `~/.orca-skills`, under no bind mount: the Orca Shell copies the bundle there as `~/.orca-skills/.claude/skills/<name>`, rewritten whole at each start, so a skill a newer bundle drops is gone. In an Orca pane (`ORCA_PANE_KEY` set) the `claude` wrapper passes it as `--add-dir=$HOME/.orca-skills`, first and in one argument, whenever `.claude/skills` is there; otherwise Claude starts as it would without Orca. Claude in a plain toolbox shell or a `toolbox orca shell` terminal does not see them: the `orca` CLI is not on `PATH` there.
+
 - **They match the server that runs**: offline, the cached version that starts installs its own skills.
+- **Managed settings**: `--add-dir` is not among the flags `disableSideloadFlags` refuses (`--plugin-dir`, `--plugin-url`, `--agents`, `--mcp-config`), so Claude still starts under it. `strictPluginOnlyCustomization` locking `skills` does stop skills from `--add-dir` directories loading, and Claude then runs without them. `--add-dir` also gives Claude read and edit access to `~/.orca-skills`.
+- **Your own arguments pass through**: the wrapper only adds its `--add-dir`; your `--add-dir` and `--plugin-dir` arguments are left as you gave them (bar Orca's own `orca-agent-view`, [below](#claude-code-and-orcas-agent-view-plugin)).
 - **The shared Claude config is never written**: the `universal` target creates no links into `~/.claude/skills`. Running `orca skills install` by hand in the Orca Shell would link them there, where they dangle in every other shell.
-- **A failed install does not stop Orca**: `toolbox orca` prints the `warning:` line from `serve.log`, and agents run without the skills.
+- **A failed install or copy does not stop Orca**: `toolbox orca` prints the `warning:` line from `serve.log`, and agents run without the skills (or, after a failed copy, Claude without some of them).
 
 ## Claude Code and Orca's agent-view plugin
 

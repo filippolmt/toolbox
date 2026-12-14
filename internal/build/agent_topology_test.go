@@ -197,6 +197,7 @@ func TestAgentTopologyHasOneOwnerAcrossImageScripts(t *testing.T) {
 		"init.d/61-herdr.sh",
 		"init.d/62-worktrunk.sh",
 		"init.d/65-atuin.sh",
+		"init.d/80-orca.sh",
 		"statusline-command.sh",
 		"bin/toolbox-refresh",
 	} {

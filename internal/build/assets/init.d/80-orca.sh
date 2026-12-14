@@ -28,6 +28,9 @@ set -euo pipefail
 
 [ -n "${TOOLBOX_ORCA_VERSION:-}" ] || exit 0
 
+# shellcheck source=../bin/agent-topology-lib.sh source-path=SCRIPTDIR
+. /usr/local/lib/toolbox/agent-topology-lib.sh
+
 data="${ORCA_USER_DATA_PATH:?ORCA_USER_DATA_PATH unset in an Orca Shell}"
 log="${TOOLBOX_ORCA_LOG:?TOOLBOX_ORCA_LOG unset in an Orca Shell}"
 
@@ -151,8 +154,29 @@ fi
 # universal target writes real copies into the container-local ~/.agents/skills
 # (read by Codex and pi) and links nothing into the shared ~/.claude. A failure
 # is a warning: line the host relays; the server starts anyway.
-"$servers/current/bin/orca-ide" skills install --all --agent universal ||
+#
+# Claude reads them from a directory of their own in the container's home,
+# under no bind mount, which the claude wrapper passes with --add-dir in an
+# Orca pane (bin/claude names it too). Rewritten whole at each start, from the
+# bundle's names (`skills list`, the list `--all` installs), so a skill a newer
+# bundle drops is gone and the cross-agent root's other skills are not copied.
+claude_skills="$HOME/.orca-skills"
+copy_claude_skills() {
+    local names name
+    rm -rf "$claude_skills" || return 1
+    names=$("$servers/current/bin/orca-ide" skills list --json | jq -er '.topics[].name') || return 1
+    mkdir -p "$claude_skills/.claude/skills" || return 1
+    for name in $names; do
+        case "$name" in "" | .* | */*) return 1 ;; esac
+        cp -R "$(toolbox_agent_skill_root codex)/$name" "$claude_skills/.claude/skills/" || return 1
+    done
+}
+if ! "$servers/current/bin/orca-ide" skills install --all --agent universal; then
+    rm -rf "$claude_skills" || true
     echo "toolbox: orca: warning: could not install the Orca skills of server $version; agents in Orca panes will not have them"
+elif ! copy_claude_skills; then
+    echo "toolbox: orca: warning: could not copy the Orca skills of server $version to $claude_skills; Claude in Orca panes may lack some"
+fi
 
 # Wildcard bind: Docker's port forward reaches the container's external
 # interface, not its loopback. The advertised address is the host's loopback,

@@ -123,8 +123,13 @@ them.
   `TestOrcaInitWithoutTheGateLinksNothing`). Before serving, it installs the
   served version's Orca Skills with `skills install --all --agent universal`
   only (never a link into the shared `~/.claude`), offline fallback included,
-  and a failure is a `warning:` line, never a failed start
+  and a failure is a `warning:` line, never a failed start; it then rewrites
+  `~/.orca-skills/.claude/skills` whole from the bundle's names for Claude,
+  a failed copy being a `warning:` line too
   (`TestOrcaInitInstallsTheSkillBundleForCodexAndPi`,
+  `TestOrcaInitCopiesTheSkillBundleForClaude`,
+  `TestOrcaInitServesDespiteAFailedClaudeSkillCopy`,
+  `TestOrcaInitFailedSkillInstallLeavesClaudeNoStaleSkills`,
   `TestOrcaInitInstallsTheCachedVersionsSkillsOffline`,
   `TestOrcaInitServesDespiteAFailedSkillInstall`,
   `TestOrcaInitWithoutTheGateInstallsNoSkills`).

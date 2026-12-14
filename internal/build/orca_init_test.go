@@ -26,13 +26,28 @@ const orcaInitScript = "init.d/80-orca.sh"
 // orcaSkillBundle is the bundle every fake server ships.
 var orcaSkillBundle = []string{"orca-cli", "orchestration"}
 
-// fakeSkillsInstaller is the fake orca-ide's answer to `skills install`, as
-// Orca's installer behaves: without --all it only lists names; with it, it
-// writes each bundled skill (its SKILL.md naming version) into the cross-agent
-// root, and unless --agent is universal also links it into Claude's skill
-// root. FAKE_SKILLS_FAIL makes it fail.
+// orcaClaudeSkills is the directory, relative to the container's home, that
+// the init script fills for Claude and the claude wrapper passes with
+// --add-dir: both harnesses name it here, so the two scripts stay in step.
+const orcaClaudeSkills = ".orca-skills"
+
+// fakeSkillsInstaller is the fake orca-ide's answer to `skills list --json`
+// and `skills install`, as Orca's CLI behaves: the list is the bundle's
+// topics; without --all install only lists names; with it, it writes each
+// bundled skill (its SKILL.md naming version) into the cross-agent root, and
+// unless --agent is universal also links it into Claude's skill root.
+// FAKE_SKILLS_FAIL makes install fail; FAKE_SKILLS_SKIPPED names a skill the
+// bundle lists but install leaves out, as the installer does with a copy it
+// skips.
 func fakeSkillsInstaller(version string) string {
-	return `if [ "$1 $2" = "skills install" ]; then
+	return `if [ "$1 $2 $3" = "skills list --json" ]; then
+	printf '{"topics":['
+	sep=""
+	for s in ` + strings.Join(orcaSkillBundle, " ") + ` $FAKE_SKILLS_SKIPPED; do printf '%s{"name":"%s","description":"d"}' "$sep" "$s"; sep=","; done
+	printf ']}\n'
+	exit 0
+fi
+if [ "$1 $2" = "skills install" ]; then
 	[ -z "$FAKE_SKILLS_FAIL" ] || { echo "skills install failed" >&2; exit 1; }
 	all=""; universal=""
 	for a; do case "$a" in --all) all=1 ;; universal | --agent=universal) universal=1 ;; esac; done
@@ -123,7 +138,7 @@ echo "curl $url" >> "$CALLS"
 cp "$FAKE_RELEASE/$(basename "$url")" "$out"
 `)
 	script := filepath.Join(t.TempDir(), "80-orca.sh")
-	writeExecutable(t, script, readAsset(t, orcaInitScript))
+	writeExecutable(t, script, string(wireAgentTopologyForTest(t, filepath.Dir(script), []byte(readAsset(t, orcaInitScript)))))
 
 	cmd := exec.Command("bash", append([]string{script}, args...)...)
 	cmd.Env = append(os.Environ(),
@@ -583,5 +598,68 @@ func TestOrcaInitWithoutTheGateInstallsNoSkills(t *testing.T) {
 		[]string{"HOME=" + home})
 	if entries, _ := os.ReadDir(home); len(entries) != 0 {
 		t.Errorf("home holds %v without the gate, want nothing", entries)
+	}
+}
+
+// Claude reads the Orca Skills from a container-local directory of their own,
+// rewritten whole at each start: a skill an earlier start left there that the
+// bundle no longer names is gone.
+func TestOrcaInitCopiesTheSkillBundleForClaude(t *testing.T) {
+	home := t.TempDir()
+	stale := filepath.Join(home, orcaClaudeSkills, ".claude", "skills", "orca-retired")
+	if err := os.MkdirAll(stale, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data := filepath.Join(t.TempDir(), "orca")
+	run := runOrcaInit(t, data, fakeOrcaRelease(t, "arm64", false), "aarch64",
+		[]string{"HOME=" + home, "TOOLBOX_ORCA_VERSION=v1.4.262"}, "--foreground")
+	if run.code != 0 {
+		t.Fatalf("exit %d\n%s", run.code, readFile(t, filepath.Join(data, "serve.log")))
+	}
+	root := filepath.Join(home, orcaClaudeSkills, ".claude", "skills")
+	if got := skillsIn(t, root); strings.Join(got, " ") != strings.Join(orcaSkillBundle, " ") {
+		t.Errorf("%s holds %v, want the bundle %v", root, got, orcaSkillBundle)
+	}
+	for _, s := range orcaSkillBundle {
+		if got := readFile(t, filepath.Join(root, s, "SKILL.md")); !strings.Contains(got, "v1.4.262") {
+			t.Errorf("%s is %q, want v1.4.262's", s, got)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(home, ".claude")); !os.IsNotExist(err) {
+		t.Errorf("~/.claude written (lstat err %v)", err)
+	}
+}
+
+// A copy for Claude that fails (here a skill the bundle lists but the
+// installer skipped) is a warning: line, and the server is served anyway.
+func TestOrcaInitServesDespiteAFailedClaudeSkillCopy(t *testing.T) {
+	data := filepath.Join(t.TempDir(), "orca")
+	run := runOrcaInit(t, data, fakeOrcaRelease(t, "arm64", false), "aarch64",
+		[]string{"TOOLBOX_ORCA_VERSION=v1.4.262", "FAKE_SKILLS_SKIPPED=orca-linear"}, "--foreground")
+	if run.code != 0 {
+		t.Fatalf("exit %d\n%s", run.code, readFile(t, filepath.Join(data, "serve.log")))
+	}
+	if served := readFile(t, filepath.Join(data, "served")); !strings.Contains(served, "orca-ide serve") {
+		t.Errorf("served %q, want the server started", served)
+	}
+	warnings, err := orca.Warnings(filepath.Join(data, "serve.log"), 0)
+	if err != nil || len(warnings) != 1 || !strings.Contains(warnings[0], orcaClaudeSkills) {
+		t.Errorf("warnings = %q (%v), want one about %s", warnings, err, orcaClaudeSkills)
+	}
+}
+
+// A failed install leaves Claude no skills from an earlier start: they could
+// describe another server version.
+func TestOrcaInitFailedSkillInstallLeavesClaudeNoStaleSkills(t *testing.T) {
+	home := t.TempDir()
+	stale := filepath.Join(home, orcaClaudeSkills, ".claude", "skills", "orca-cli")
+	if err := os.MkdirAll(stale, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data := filepath.Join(t.TempDir(), "orca")
+	runOrcaInit(t, data, fakeOrcaRelease(t, "arm64", false), "aarch64",
+		[]string{"HOME=" + home, "TOOLBOX_ORCA_VERSION=v1.4.262", "FAKE_SKILLS_FAIL=1"}, "--foreground")
+	if _, err := os.Lstat(filepath.Join(home, orcaClaudeSkills)); !os.IsNotExist(err) {
+		t.Errorf("%s survived a failed install (lstat err %v)", orcaClaudeSkills, err)
 	}
 }

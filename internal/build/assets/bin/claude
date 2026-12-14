@@ -8,6 +8,9 @@
 # switch does not reach a remote server (stablyai/orca#26935). Remove this
 # block once Orca fixes that or ships the plugin through a marketplace.
 # Why: docs/orca.md#claude-code-and-orcas-agent-view-plugin
+#
+# In an Orca pane, also pass the Orca Skills directory with --add-dir.
+# Why: docs/orca.md#orcas-skills
 claude_cli=/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe
 
 is_orca_plugin() {
@@ -35,6 +38,14 @@ if [ -n "${ORCA_PANE_KEY-}" ]; then
 		esac
 		set -- "$@" "$arg"
 	done
+	# Orca Skills (CONTEXT.md, Orca Skill): the directory the Orca Shell's init
+	# script fills (init.d/80-orca.sh names it too), only when it holds skills.
+	# In front and as one argument: --add-dir takes several directories, and a
+	# trailing one is an unknown option to subcommands (claude mcp list).
+	orca_skills=${HOME-}/.orca-skills
+	if [ -d "$orca_skills/.claude/skills" ]; then
+		set -- "--add-dir=$orca_skills" "$@"
+	fi
 	if [ -n "${CLAUDE_CODE_PLUGIN_DIRS-}" ]; then
 		# Rewritten only when an Orca entry goes; every other entry stays as is.
 		kept=

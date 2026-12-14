@@ -182,7 +182,7 @@ Image sets `ENV DO_NOT_TRACK=1` ([consoledonottrack.com](https://consoledonottra
 
 Fix: `/usr/local/bin/claude` is the `bin/claude` asset, a `#!/bin/sh` wrapper ending in `exec env -u DO_NOT_TRACK <real-cli> "$@"` — the var is stripped for the claude process only, everything else in the container stays opted out. `fetch-claude-code` asserts the path the wrapper execs and removes the npm symlink. Don't "simplify" the wrapper back to a plain symlink; the smoke test (`claude DO_NOT_TRACK wrapper`) asserts the `env -u` line is present, and `TestClaudeWrapper*` runs it.
 
-The same wrapper drops Orca's sideloaded `orca-agent-view` plugin in an Orca pane (`ORCA_PANE_KEY` set), which managed `disableSideloadFlags` would otherwise turn into a refusal to start: [why and the trade-off](../orca.md#claude-code-and-orcas-agent-view-plugin).
+The same wrapper drops Orca's sideloaded `orca-agent-view` plugin in an Orca pane (`ORCA_PANE_KEY` set), which managed `disableSideloadFlags` would otherwise turn into a refusal to start: [why and the trade-off](../orca.md#claude-code-and-orcas-agent-view-plugin). There it also passes the Orca Skills directory with `--add-dir` when it holds skills: [Orca's skills](../orca.md#orcas-skills).
 
 Known cost: children spawned by claude's Bash tool inherit the stripped environment, so JS tooling launched *from inside* a claude session loses the opt-out. Accepted trade-off — the alternative (no exemption) breaks Remote Control entirely.
 

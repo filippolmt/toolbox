@@ -2154,6 +2154,21 @@ does not hold, and naming it keeps that exception from being "fixed" into a
 Global Skill.
 [ADR 0028](docs/adr/0028-orca-skills-live-in-the-orca-shell.md).
 
+Concretely: `internal/build/assets/init.d/80-orca.sh` installs the bundle with
+`orca-ide skills install --all --agent universal`, then rewrites the Claude
+skills directory `~/.orca-skills/.claude/skills` whole, copying the names
+`orca-ide skills list --json` gives; `internal/build/assets/bin/claude`, in an
+Orca pane, prepends `--add-dir=$HOME/.orca-skills` when that directory exists.
+Held by `TestOrcaInitInstallsTheSkillBundleForCodexAndPi`,
+`TestOrcaInitInstallsTheCachedVersionsSkillsOffline`,
+`TestOrcaInitServesDespiteAFailedSkillInstall`,
+`TestOrcaInitWithoutTheGateInstallsNoSkills`,
+`TestOrcaInitCopiesTheSkillBundleForClaude`,
+`TestOrcaInitServesDespiteAFailedClaudeSkillCopy`,
+`TestOrcaInitFailedSkillInstallLeavesClaudeNoStaleSkills`,
+`TestClaudeWrapperInAnOrcaPaneAddsTheOrcaSkillsDir` and
+`TestClaudeWrapperAddsNoOrcaSkillsDirWithoutOne`.
+
 ### Repo Install Refresh
 
 Re-running a tool's *per-repo* installer in a repo that already opted in to
