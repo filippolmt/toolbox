@@ -2138,22 +2138,20 @@ Orca's skills are the one exception, as [Orca Skills](#orca-skill).
 
 ### Orca Skill
 
-One of the agent skills Orca ships, which the [Orca Shell](#orca-shell) writes
-at each start, at the version of the Orca server it runs: the whole bundle
-`orca skills list` names. It exists only inside the Orca Shell, so only the
-agents Orca runs see it: no toolbox shell that shares the agent config does,
-and nothing is left behind however the Orca Shell ends.
+One of the agent skills Orca ships, which the [Orca Shell](#orca-shell)
+installs at each start from the Orca server about to run, at that server's
+version: the whole bundle it ships. It exists only inside the Orca Shell: Codex and pi read it
+from the container-local `~/.agents/skills`, Claude Code in an Orca pane from a
+container-local directory the `claude` wrapper passes with `--add-dir`. No
+toolbox shell outside the Orca Shell sees it, and nothing is left behind
+however the Orca Shell ends.
 
 Why the term exists: a Global Skill is baked at build from the pinned release
-of its tool, but the Orca server is not in the image: it is downloaded at start
-at the desktop app's version, and its skills must match it. So an Orca Skill is
+of its tool, but the Orca server is not in the image: it is downloaded at
+start, and its skills must match the version that runs. So an Orca Skill is
 taken from the server at runtime, the one skill toolbox installs that the image
-does not hold. It is kept out of the shared Claude skill root, which every
-toolbox shell reads and which outlives the Orca Shell: removing it on
-`toolbox orca stop` would still show it to every shell while Orca runs and
-leave it behind whenever the Orca Shell ends another way. Orca's own installer
-is not used: it links that shared root to the container-local `~/.agents`, so
-the links would dangle in every other shell.
+does not hold, and naming it keeps that exception from being "fixed" into a
+Global Skill.
 [ADR 0028](docs/adr/0028-orca-skills-live-in-the-orca-shell.md).
 
 ### Repo Install Refresh
