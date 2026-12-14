@@ -228,10 +228,11 @@ them.
   never off its env. Its unanswered window answers yes only on a quiescent
   Shell, and a failed `ContainerTop` is not quiescent. The container edge
   hands the offer facts (versions, workspaces), and `imageplan` words them. A
-  yes is honoured as `Replace` after the pull, the overlay and the pre-flight;
-  the second read removes the Shell asked about and keeps one another run
-  put there. A decline neither postpones nor recreates. What `toolbox herdr`
-  and `toolbox orca` do after a replacement: →
+  yes is honoured as `Replace` after the pull and the overlay; the second
+  read removes the Shell asked about, pre-flighting the create first, and
+  keeps one another run put there. A decline neither postpones nor
+  recreates. What `toolbox herdr` and `toolbox orca` do after a
+  replacement: →
   [Detached Shell Refresh](../../CONTEXT.md#detached-shell-refresh). Pinned by
   `TestPlanHerdrAttachOffersNoRefresh`,
   `TestPlanOrcaShell`,
@@ -261,7 +262,11 @@ them.
   `TestShellDetachedRefreshKeepsAShellReplacedWhileTheQuestionStood`,
   `TestShellDetachedJoinWithoutTheSwitchOffersNothing`,
   `TestShellDetachedRefreshObservesQuiescence`,
-  `TestShellDetachedRefreshPullsBuildsAndPreflightsBeforeTheTeardown` and
+  `TestShellDetachedRefreshPullsBuildsAndPreflightsBeforeTheTeardown`,
+  `TestShellOrcaRefreshYesIsNotRefusedOverItsOwnPort` (the pre-flight does
+  not count the ports the running Shell being replaced frees),
+  `TestShellOrcaRefreshKeepsAShellReplacedWhileTheQuestionStood` (it runs
+  after the second read, only when a create follows),
   `TestHerdrRefreshAcceptedUpdatesTheMachineWithoutAJoinReport`,
   `TestOrcaRefreshAcceptedWaitsForTheNewServerWithoutAJoinReport` and
   `TestWaitPairingWaitsPastAnEarlierServersStopLine`. →
@@ -323,10 +328,13 @@ them.
 - **Prompt settlements are typed:** only `OutcomeAccepted` recreates a stopped
   container. `ReasonStart` defaults elapsed input to no; interruption neither
   declines nor stamps. Pull, overlay build, port preflight and a fresh inspect
-  all happen before removal. Pinned by `TestOutcomeReadsBackAsTheCaseItIs`,
+  all happen before removal; the preflight follows the fresh inspect, so a
+  container a sibling started meanwhile is joined, not refused. Pinned by
+  `TestOutcomeReadsBackAsTheCaseItIs`,
   `TestShellStartKeepsTheContainerWhenTheRecreateCannotSucceed`,
-  `TestShellStartKeepsTheContainerWhenTheOverlayCannotBuild` and
-  `TestShellStartRereadsTheContainerBeforeReplacingIt`. →
+  `TestShellStartKeepsTheContainerWhenTheOverlayCannotBuild`,
+  `TestShellStartRereadsTheContainerBeforeReplacingIt` and
+  `TestShellStartJoinsASiblingHoldingThePublishedPorts`. →
   [Start-up Refresh Prompt](../../CONTEXT.md#start-up-refresh-prompt)
 
 - **Prefetch state is cross-process:** each tick cancels its prior poll; every

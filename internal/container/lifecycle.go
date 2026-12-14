@@ -27,6 +27,7 @@ import (
 	"strings"
 
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
 
 	"github.com/filippolmt/toolbox/internal/dockeridentity"
@@ -147,9 +148,13 @@ func stopAfterOffer(ctx context.Context, cli client.APIClient, plan *sessionplan
 // container they were asked about and leave them with the daemon's opaque
 // refusal in its place.
 //
-// Then the container is read a second time, because the question held the
+// The container is read a second time first, because the question held the
 // terminal for seconds and the answer describes what was true when it was
-// asked. What the second read finds decides:
+// asked. The pre-flight runs only on the branches that create (a removal, or
+// a name already free), against the container that read found: a container
+// another run put there while the question stood is joined, and refusing it
+// as a holder of its own ports would fail a start that creates nothing. What
+// the second read finds decides:
 //
 //   - still stopped: the case the developer answered about — removed.
 //   - already gone (a `toolbox stop`, a `docker rm`): the name is free, which
@@ -165,12 +170,6 @@ func stopAfterOffer(ctx context.Context, cli client.APIClient, plan *sessionplan
 //     removed like the first case, so the name is free for the create.
 func replaceForRefresh(ctx context.Context, cli client.APIClient, freshness freshnessSession, plan *sessionplan.SessionPlan,
 	asked container.InspectResponse, askedOp runplan.Op) (container.InspectResponse, runplan.Op, error) {
-	if preflightErr := preflightCreate(ctx, cli, plan); preflightErr != nil {
-		// Zero rather than the asked pair: the caller aborts on an error, and
-		// must not be handed something to act on instead.
-		return container.InspectResponse{}, runplan.Op{}, preflightErr
-	}
-
 	res, inspectErr := cli.ContainerInspect(ctx, plan.ContainerName, client.ContainerInspectOptions{})
 	fresh, computeErr := runplan.Compute(res.Container, inspectErr)
 	switch {
@@ -191,6 +190,11 @@ func replaceForRefresh(ctx context.Context, cli client.APIClient, freshness fres
 		// Still stopped — kept, or being reaped — or already gone, or the very
 		// running Detached Shell a Detached Shell Refresh asked about. What the
 		// re-read found goes by its own ID, as in removeReaped.
+		if preflightErr := preflightCreate(ctx, cli, plan, res.Container); preflightErr != nil {
+			// Zero rather than the asked pair: the caller aborts on an error, and
+			// must not be handed something to act on instead.
+			return container.InspectResponse{}, runplan.Op{}, preflightErr
+		}
 		if fresh.Action != runplan.ActionCreate {
 			ui.Info("Recreating container " + plan.ContainerName + " on the newer image...")
 		}
@@ -267,7 +271,10 @@ func formatPublishMismatch(plan *sessionplan.SessionPlan, inspect container.Insp
 // Best-effort by design: a listing failure, or a port held by a non-Docker
 // host process, waves the create through to the daemon's error rather than
 // blocking a shell on a check that cannot see everything.
-func preflightPortConflicts(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan) error {
+//
+// replacingID, when set, is the running container the create replaces: its
+// ports are freed by the removal that precedes the create, so it holds none.
+func preflightPortConflicts(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, replacingID string) error {
 	list, err := cli.ContainerList(ctx, client.ContainerListOptions{})
 	if err != nil {
 		return nil
@@ -276,7 +283,7 @@ func preflightPortConflicts(ctx context.Context, cli client.APIClient, plan *ses
 	occupied := map[string]string{}
 	workspaces := map[string]string{}
 	for _, c := range list.Items {
-		if len(c.Names) == 0 {
+		if len(c.Names) == 0 || (replacingID != "" && c.ID == replacingID) {
 			continue
 		}
 		name := containerName(c)
@@ -547,7 +554,7 @@ func resolveOp(ctx context.Context, cli client.APIClient, plan *sessionplan.Sess
 		// A create reads the plan, never a record: any here describes a
 		// container that is gone or never was.
 		inspect, op = container.InspectResponse{}, runplan.Op{Action: runplan.ActionCreate}
-		if preflightErr := preflightCreate(ctx, cli, plan); preflightErr != nil {
+		if preflightErr := preflightCreate(ctx, cli, plan, container.InspectResponse{}); preflightErr != nil {
 			return container.InspectResponse{}, runplan.Op{}, preflightErr
 		}
 	}
@@ -677,15 +684,27 @@ func createdImageDigest(plan *sessionplan.SessionPlan, inspect container.Inspect
 // must not cost the user a registry pull or an overlay build first. Skipped
 // when this session publishes nothing, which is the only reason the check ever
 // reaches the daemon.
-func preflightCreate(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan) error {
+//
+// replacing is the running container a Detached Shell Refresh is about to
+// remove (zero otherwise): the ports it publishes are freed by that removal,
+// so neither check counts them. A stopped one holds no port and frees none.
+func preflightCreate(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, replacing container.InspectResponse) error {
 	if len(plan.PortBindings) == 0 {
 		return nil
 	}
-	if err := preflightPortConflicts(ctx, cli, plan); err != nil {
+	var replacingID string
+	var freed network.PortMap
+	if replacing.State != nil && replacing.State.Running {
+		replacingID = replacing.ID
+		if replacing.HostConfig != nil {
+			freed = replacing.HostConfig.PortBindings
+		}
+	}
+	if err := preflightPortConflicts(ctx, cli, plan, replacingID); err != nil {
 		return err
 	}
 	if plan.ProbeHostPorts {
-		return probeHostPorts(plan)
+		return probeHostPorts(plan, freed)
 	}
 	return nil
 }
@@ -701,11 +720,13 @@ var hostPortFree = func(addr string) error {
 
 // probeHostPorts fails when a published host address cannot be bound on this
 // host. It runs after preflightPortConflicts, so a holder it reaches is not a
-// container that check would have named.
-func probeHostPorts(plan *sessionplan.SessionPlan) error {
-	for _, bindings := range plan.PortBindings {
+// container that check would have named. A binding listed in freed, the
+// running container the create replaces, is skipped: that container holds it
+// until the removal that precedes the create.
+func probeHostPorts(plan *sessionplan.SessionPlan, freed network.PortMap) error {
+	for port, bindings := range plan.PortBindings {
 		for _, b := range bindings {
-			if b.HostPort == "" {
+			if b.HostPort == "" || slices.Contains(freed[port], b) {
 				continue
 			}
 			addr := net.JoinHostPort(b.HostIP.String(), b.HostPort)
