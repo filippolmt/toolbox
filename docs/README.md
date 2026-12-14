@@ -134,6 +134,7 @@ sections.** Every `##` of a linked guide needs an entry
 - [Port and log](orca.md#port-and-log)
 - [Offline](orca.md#offline)
 - [What Orca changes in your toolbox config](orca.md#what-orca-changes-in-your-toolbox-config)
+- [Orca's skills](orca.md#orcas-skills)
 - [Claude Code and Orca's agent-view plugin](orca.md#claude-code-and-orcas-agent-view-plugin)
 - [Troubleshooting](orca.md#troubleshooting)
 

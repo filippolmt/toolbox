@@ -146,6 +146,14 @@ if [ -n "$installed" ]; then
     done
 fi
 
+# Orca Skills (CONTEXT.md, Orca Skill; ADR 0028): the whole bundle the server
+# about to run ships, cached fallback included, so the skills match it. The
+# universal target writes real copies into the container-local ~/.agents/skills
+# (read by Codex and pi) and links nothing into the shared ~/.claude. A failure
+# is a warning: line the host relays; the server starts anyway.
+"$servers/current/bin/orca-ide" skills install --all --agent universal ||
+    echo "toolbox: orca: warning: could not install the Orca skills of server $version; agents in Orca panes will not have them"
+
 # Wildcard bind: Docker's port forward reaches the container's external
 # interface, not its loopback. The advertised address is the host's loopback,
 # where the session plan publishes the port (sessionplan.OrcaPort, which the

@@ -117,6 +117,14 @@ To undo them, stop the Orca Shell, then remove the Orca entries from `~/.toolbox
 
 `~/.toolbox/toolbox/state/orca` (and the same directory under `~/.toolbox/profiles/<name>/` for each profile, or under your `mounts_root`) should hold only `serve.log`. Anything else there (`server/`, Orca's old identity and its unencrypted credentials) is left from a toolbox that kept Orca's data on the state mount: stop the Orca Shell and delete the whole directory. An Orca Shell created by that toolbox keeps using the old directory until `toolbox orca stop` and `toolbox orca`; the desktop app then pairs again, since nothing is migrated to the volume.
 
+## Orca's skills
+
+Orca ships agent skills (`orca-cli`, `orchestration`, …) that teach an agent to drive Orca through its CLI. At every start, before the server is served, the Orca Shell installs the whole bundle that server ships, with Orca's own installer and its `universal` target (`orca-ide skills install --all --agent universal`). The skills land in the container's own `~/.agents/skills`, where Codex and pi find them, in an Orca pane and in a `toolbox orca shell` terminal alike. No other toolbox shell sees them, and nothing is left behind when the Orca Shell goes. ([ADR 0028](adr/0028-orca-skills-live-in-the-orca-shell.md))
+
+- **They match the server that runs**: offline, the cached version that starts installs its own skills.
+- **The shared Claude config is never written**: the `universal` target creates no links into `~/.claude/skills`. Running `orca skills install` by hand in the Orca Shell would link them there, where they dangle in every other shell.
+- **A failed install does not stop Orca**: `toolbox orca` prints the `warning:` line from `serve.log`, and agents run without the skills.
+
 ## Claude Code and Orca's agent-view plugin
 
 Orca starts Claude Code in every pane with its `orca-agent-view` plugin sideloaded through `--plugin-dir` and `CLAUDE_CODE_PLUGIN_DIRS`. Under Claude Code managed settings with `disableSideloadFlags`, Claude Code refuses those flags and does not start. Orca's own switch (**Settings → Agents → Claude subagent navigation**) does not reach a remote server: the server keeps its own copy of the setting ([stablyai/orca#26935](https://github.com/stablyai/orca/issues/26935)).

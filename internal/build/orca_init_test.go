@@ -23,18 +23,45 @@ import (
 
 const orcaInitScript = "init.d/80-orca.sh"
 
+// orcaSkillBundle is the bundle every fake server ships.
+var orcaSkillBundle = []string{"orca-cli", "orchestration"}
+
+// fakeSkillsInstaller is the fake orca-ide's answer to `skills install`, as
+// Orca's installer behaves: without --all it only lists names; with it, it
+// writes each bundled skill (its SKILL.md naming version) into the cross-agent
+// root, and unless --agent is universal also links it into Claude's skill
+// root. FAKE_SKILLS_FAIL makes it fail.
+func fakeSkillsInstaller(version string) string {
+	return `if [ "$1 $2" = "skills install" ]; then
+	[ -z "$FAKE_SKILLS_FAIL" ] || { echo "skills install failed" >&2; exit 1; }
+	all=""; universal=""
+	for a; do case "$a" in --all) all=1 ;; universal | --agent=universal) universal=1 ;; esac; done
+	if [ -z "$all" ]; then echo "Choose one or more skills to install:"; exit 0; fi
+	for s in ` + strings.Join(orcaSkillBundle, " ") + `; do
+		mkdir -p "$HOME/.agents/skills/$s"
+		echo "$s ` + version + `" > "$HOME/.agents/skills/$s/SKILL.md"
+		if [ -z "$universal" ]; then
+			mkdir -p "$HOME/.claude/skills"
+			ln -sfn "$HOME/.agents/skills/$s" "$HOME/.claude/skills/$s"
+		fi
+	done
+	exit 0
+fi
+`
+}
+
 // fakeOrcaRelease writes a release directory holding the server archive for
 // arch, laid out like the real one (orca-server-<v>-linux-<arch>/bin/orca-ide),
-// and its checksum file. The fake orca-ide records its argv and the data path
-// it was given, and prints one line, as the server's readiness record would.
+// and its checksum file. The fake orca-ide answers the skills install, records
+// the argv of anything else and the data path it was given, and prints one
+// line, as the server's readiness record would.
 func fakeOrcaRelease(t *testing.T, arch string, corrupt bool) string {
 	t.Helper()
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
 	top := "orca-server-1.4.262-linux-" + arch + "/"
-	server := `#!/bin/sh
-echo "orca-ide $* ORCA_USER_DATA_PATH=$ORCA_USER_DATA_PATH" >> "$ORCA_USER_DATA_PATH/served"
+	server := "#!/bin/sh\n" + fakeSkillsInstaller("v1.4.262") + `echo "orca-ide $* ORCA_USER_DATA_PATH=$ORCA_USER_DATA_PATH" >> "$ORCA_USER_DATA_PATH/served"
 echo '{"type":"orca_server_ready"}'
 `
 	for _, h := range []*tar.Header{
@@ -250,7 +277,8 @@ func TestOrcaInitReusesAnInstalledVersion(t *testing.T) {
 }
 
 // seedOrcaVersion puts a runnable server for version in data's cache, as an
-// earlier install would have left it.
+// earlier install would have left it; it answers the skills install with
+// that version's bundle.
 func seedOrcaVersion(t *testing.T, data, version string) {
 	t.Helper()
 	bin := filepath.Join(data, "server", version, "bin")
@@ -258,7 +286,7 @@ func seedOrcaVersion(t *testing.T, data, version string) {
 		t.Fatal(err)
 	}
 	writeExecutable(t, filepath.Join(bin, "orca-ide"),
-		"#!/bin/sh\necho \"orca-ide "+version+" $*\" >> \"$ORCA_USER_DATA_PATH/served\"\n")
+		"#!/bin/sh\n"+fakeSkillsInstaller(version)+"echo \"orca-ide "+version+" $*\" >> \"$ORCA_USER_DATA_PATH/served\"\n")
 }
 
 // Installing a version prunes the older cached versions and moves
@@ -475,5 +503,85 @@ func TestOrcaInitWithoutTheGateLinksNothing(t *testing.T) {
 	runOrcaLink(t, home, t.TempDir(), false)
 	if _, err := os.Lstat(filepath.Join(home, "_workspace")); !os.IsNotExist(err) {
 		t.Errorf("~/_workspace created without the gate (lstat err %v)", err)
+	}
+}
+
+// skillsIn lists the skill directories under root, or nil when it is missing.
+func skillsIn(t *testing.T, root string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(root)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// The Orca Shell installs the bundle its server ships into the container-local
+// cross-agent root, where Codex and pi read it, with the installer's
+// universal target: the shared Claude skill root is never written.
+func TestOrcaInitInstallsTheSkillBundleForCodexAndPi(t *testing.T) {
+	home := t.TempDir()
+	data := filepath.Join(t.TempDir(), "orca")
+	run := runOrcaInit(t, data, fakeOrcaRelease(t, "arm64", false), "aarch64",
+		[]string{"HOME=" + home, "TOOLBOX_ORCA_VERSION=v1.4.262"}, "--foreground")
+	if run.code != 0 {
+		t.Fatalf("exit %d\n%s", run.code, readFile(t, filepath.Join(data, "serve.log")))
+	}
+	if got := skillsIn(t, filepath.Join(home, ".agents", "skills")); strings.Join(got, " ") != strings.Join(orcaSkillBundle, " ") {
+		t.Errorf("~/.agents/skills holds %v, want the bundle %v", got, orcaSkillBundle)
+	}
+	if _, err := os.Lstat(filepath.Join(home, ".claude")); !os.IsNotExist(err) {
+		t.Errorf("~/.claude written (lstat err %v)", err)
+	}
+}
+
+// Offline, the skills installed are those of the cached version that starts,
+// not of the version asked for.
+func TestOrcaInitInstallsTheCachedVersionsSkillsOffline(t *testing.T) {
+	home := t.TempDir()
+	data := filepath.Join(t.TempDir(), "orca")
+	seedOrcaVersion(t, data, "v1.10.0")
+
+	run := runOrcaInit(t, data, t.TempDir(), "aarch64",
+		[]string{"HOME=" + home, "TOOLBOX_ORCA_VERSION=v1.4.262"}, "--foreground")
+	if run.code != 0 {
+		t.Fatalf("exit %d\n%s", run.code, readFile(t, filepath.Join(data, "serve.log")))
+	}
+	for _, s := range orcaSkillBundle {
+		if got := readFile(t, filepath.Join(home, ".agents", "skills", s, "SKILL.md")); !strings.Contains(got, "v1.10.0") {
+			t.Errorf("%s is %q, want the cached v1.10.0's", s, got)
+		}
+	}
+}
+
+// A failed skills install is a warning: line the host relays to the toolbox
+// orca terminal (orca.Warnings), and the server is served anyway.
+func TestOrcaInitServesDespiteAFailedSkillInstall(t *testing.T) {
+	data := filepath.Join(t.TempDir(), "orca")
+	run := runOrcaInit(t, data, fakeOrcaRelease(t, "arm64", false), "aarch64",
+		[]string{"TOOLBOX_ORCA_VERSION=v1.4.262", "FAKE_SKILLS_FAIL=1"}, "--foreground")
+	if run.code != 0 {
+		t.Fatalf("exit %d\n%s", run.code, readFile(t, filepath.Join(data, "serve.log")))
+	}
+	if served := readFile(t, filepath.Join(data, "served")); !strings.Contains(served, "orca-ide serve") {
+		t.Errorf("served %q, want the server started", served)
+	}
+	warnings, err := orca.Warnings(filepath.Join(data, "serve.log"), 0)
+	if err != nil || len(warnings) != 1 || !strings.Contains(warnings[0], "skills") {
+		t.Errorf("warnings = %q (%v), want one about the skills", warnings, err)
+	}
+}
+
+// An ordinary shell installs no Orca Skill: the gate comes first.
+func TestOrcaInitWithoutTheGateInstallsNoSkills(t *testing.T) {
+	home := t.TempDir()
+	runOrcaInit(t, filepath.Join(t.TempDir(), "orca"), fakeOrcaRelease(t, "arm64", false), "aarch64",
+		[]string{"HOME=" + home})
+	if entries, _ := os.ReadDir(home); len(entries) != 0 {
+		t.Errorf("home holds %v without the gate, want nothing", entries)
 	}
 }

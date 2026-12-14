@@ -120,7 +120,14 @@ them.
   there in a `warning:` line, and never failing the start on it
   (`TestOrcaInitLinksTheWorkspaceIntoTheHome`,
   `TestOrcaInitLinksOverAnOldLinkOnly`,
-  `TestOrcaInitWithoutTheGateLinksNothing`).
+  `TestOrcaInitWithoutTheGateLinksNothing`). Before serving, it installs the
+  served version's Orca Skills with `skills install --all --agent universal`
+  only (never a link into the shared `~/.claude`), offline fallback included,
+  and a failure is a `warning:` line, never a failed start
+  (`TestOrcaInitInstallsTheSkillBundleForCodexAndPi`,
+  `TestOrcaInitInstallsTheCachedVersionsSkillsOffline`,
+  `TestOrcaInitServesDespiteAFailedSkillInstall`,
+  `TestOrcaInitWithoutTheGateInstallsNoSkills`).
   Pinned by `TestPlanOrcaShell`, `TestPlanOrdinaryShellCarriesNoOrca`,
   `TestPlanOrcaWorkspace`, `TestPlanOrcaWorkspaceRefusals`,
   `TestPlanOrcaRefusesHashShapedProfile`,
