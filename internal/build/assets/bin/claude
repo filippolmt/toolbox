@@ -43,9 +43,9 @@ if [ -n "${ORCA_PANE_KEY-}" ]; then
 	# too, for init.d/80-orca.sh), only when it holds skills.
 	# In front and as one argument: --add-dir takes several directories, and a
 	# trailing one is an unknown option to subcommands (claude mcp list).
-	orca_skills=${HOME-}/.orca-skills
-	if [ -d "$orca_skills/.claude/skills" ]; then
-		set -- "--add-dir=$orca_skills" "$@"
+	orca_skills_dir=${HOME-}/.orca-skills
+	if [ -d "$orca_skills_dir/.claude/skills" ]; then
+		set -- "--add-dir=$orca_skills_dir" "$@"
 	fi
 	if [ -n "${CLAUDE_CODE_PLUGIN_DIRS-}" ]; then
 		# Rewritten only when an Orca entry goes; every other entry stays as is.
