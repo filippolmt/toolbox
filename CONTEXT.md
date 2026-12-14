@@ -2140,8 +2140,7 @@ Orca's skills are the one exception, as [Orca Skills](#orca-skill).
 
 One of the agent skills Orca ships, which the [Orca Shell](#orca-shell)
 installs at each start from the Orca server about to run, at that server's
-version: the whole bundle, through the server's own installer with its
-`universal` target. It exists only inside the Orca Shell: Codex and pi read it
+version: the whole bundle it ships. It exists only inside the Orca Shell: Codex and pi read it
 from the container-local `~/.agents/skills`, Claude Code in an Orca pane from a
 container-local directory the `claude` wrapper passes with `--add-dir`. No
 toolbox shell outside the Orca Shell sees it, and nothing is left behind

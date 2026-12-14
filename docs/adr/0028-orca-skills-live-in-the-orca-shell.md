@@ -5,7 +5,7 @@ Status: accepted
 Orca ships agent skills that teach an agent to drive Orca through its CLI.
 Nothing installed them in the [Orca Shell](../../CONTEXT.md#orca-shell), so the
 agents Orca starts there did not know how to use Orca. The decision comes from
-[#1745](https://github.com/filippolmt/toolbox/issues/1745), and is built by
+[#1745](https://github.com/filippolmt/toolbox/issues/1745) and is built by
 [#1746](https://github.com/filippolmt/toolbox/issues/1746) (Codex and pi) and
 [#1747](https://github.com/filippolmt/toolbox/issues/1747) (Claude Code).
 
@@ -17,14 +17,15 @@ and creates no links, so Codex and pi read them there. The Orca Shell then
 copies the same skills into a directory of its own in the container's home, not
 under any bind mount, laid out as `<dir>/.claude/skills/<name>` and rewritten
 whole at each start. In an Orca pane (`ORCA_PANE_KEY` set) the `claude` wrapper
-passes that directory with `--add-dir` when it exists. These are the
+passes `<dir>` with `--add-dir` when `<dir>/.claude/skills` exists. These are the
 [Orca Skills](../../CONTEXT.md#orca-skill).
 
 This is the one exception to
 [ADR 0020](0020-global-skills-baked-repo-installs-refreshed-on-demand.md),
 which bakes a tool's skill at build instead of fetching it: the Orca server is
-not in the image. It is downloaded at start, at the desktop app's version or,
-offline, at a cached one, and its skills must match the version that runs.
+not in the image. It is downloaded at start at the desktop app's version, or
+taken from the cache when offline, and its skills must match the version that
+runs.
 
 ## Considered Options
 
@@ -58,4 +59,4 @@ Docker restart, a refresh, a start that fails).
   the flags `disableSideloadFlags` refuses.
 - A failed install or copy prints a `toolbox: orca: warning:` line to the
   server log, which `toolbox orca` relays, and the server starts anyway; the
-  wrapper adds nothing when the directory is missing.
+  wrapper adds nothing when `<dir>/.claude/skills` is missing.
