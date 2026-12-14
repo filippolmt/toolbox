@@ -160,22 +160,22 @@ fi
 # Orca pane (bin/claude names it too). Rewritten whole at each start, from the
 # bundle's names (`skills list`, the list `--all` installs), so a skill a newer
 # bundle drops is gone and the cross-agent root's other skills are not copied.
-claude_skills=$(toolbox_orca_skills_dir)
+orca_skills_dir=$(toolbox_orca_skills_dir)
 copy_claude_skills() {
     local names name
-    rm -rf "$claude_skills" || return 1
+    rm -rf "$orca_skills_dir" || return 1
     names=$("$servers/current/bin/orca-ide" skills list --json | jq -er '.topics[].name') || return 1
-    mkdir -p "$claude_skills/.claude/skills" || return 1
+    mkdir -p "$orca_skills_dir/.claude/skills" || return 1
     for name in $names; do
         case "$name" in "" | .* | */*) return 1 ;; esac
-        cp -R "$(toolbox_agent_skill_root cross-agent)/$name" "$claude_skills/.claude/skills/" || return 1
+        cp -R "$(toolbox_agent_skill_root cross-agent)/$name" "$orca_skills_dir/.claude/skills/" || return 1
     done
 }
 if ! "$servers/current/bin/orca-ide" skills install --all --agent universal; then
-    rm -rf "$claude_skills" || true
+    rm -rf "$orca_skills_dir" || true
     echo "toolbox: orca: warning: could not install the Orca skills of server $version; agents in Orca panes will not have them"
 elif ! copy_claude_skills; then
-    echo "toolbox: orca: warning: could not copy the Orca skills of server $version to $claude_skills; Claude in Orca panes may lack some"
+    echo "toolbox: orca: warning: could not copy the Orca skills of server $version to $orca_skills_dir; Claude in Orca panes may lack some"
 fi
 
 # Wildcard bind: Docker's port forward reaches the container's external

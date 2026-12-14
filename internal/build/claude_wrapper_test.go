@@ -126,7 +126,7 @@ func TestClaudeWrapperInAnOrcaPaneLeavesPluginDirsWithoutOrcasEntryAlone(t *test
 func orcaSkillsHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, orcaClaudeSkillRoot, "orca-cli"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(home, orcaClaudeSkillsDir, "orca-cli"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return home
@@ -141,7 +141,7 @@ func TestClaudeWrapperInAnOrcaPaneAddsTheOrcaSkillsDir(t *testing.T) {
 	home := orcaSkillsHome(t)
 	run := runClaudeWrapper(t, []string{"HOME=" + home, "ORCA_PANE_KEY=tab-1:pane-1"},
 		"--add-dir", "/opt/mine", "--plugin-dir", orcaPlugin, "--plugin-dir", "/opt/my plugins", "-p", "two words")
-	want := []string{"--add-dir=" + filepath.Join(home, orcaClaudeSkills),
+	want := []string{"--add-dir=" + filepath.Join(home, orcaSkillsDir),
 		"--add-dir", "/opt/mine", "--plugin-dir", "/opt/my plugins", "-p", "two words"}
 	if !reflect.DeepEqual(run.argv, want) {
 		t.Errorf("argv = %q, want %q", run.argv, want)
@@ -153,7 +153,7 @@ func TestClaudeWrapperAddsNoOrcaSkillsDirWithoutOne(t *testing.T) {
 	args := []string{"--add-dir", "/opt/mine", "-p", "two words"}
 	// The directory without its .claude/skills is no skills directory.
 	bare := t.TempDir()
-	if err := os.Mkdir(filepath.Join(bare, orcaClaudeSkills), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(bare, orcaSkillsDir), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for name, env := range map[string][]string{
