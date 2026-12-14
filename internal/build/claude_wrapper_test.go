@@ -126,7 +126,7 @@ func TestClaudeWrapperInAnOrcaPaneLeavesPluginDirsWithoutOrcasEntryAlone(t *test
 func orcaSkillsHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(home, orcaClaudeSkills, ".claude", "skills", "orca-cli"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(home, orcaClaudeSkillRoot, "orca-cli"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return home

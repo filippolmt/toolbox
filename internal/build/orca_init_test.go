@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -30,6 +31,10 @@ var orcaSkillBundle = []string{"orca-cli", "orchestration"}
 // the init script fills for Claude and the claude wrapper passes with
 // --add-dir: both harnesses name it here, so the two scripts stay in step.
 const orcaClaudeSkills = ".orca-skills"
+
+// orcaClaudeSkillRoot is the skill root inside orcaClaudeSkills, relative to
+// the container's home: where Claude finds the Orca Skills.
+const orcaClaudeSkillRoot = orcaClaudeSkills + "/.claude/skills"
 
 // fakeSkillsInstaller is the fake orca-ide's answer to `skills list --json`
 // and `skills install`, as Orca's CLI behaves: the list is the bundle's
@@ -316,9 +321,7 @@ func TestOrcaInitPrunesOlderVersionsOnInstall(t *testing.T) {
 
 	run := runOrcaInit(t, data, fakeOrcaRelease(t, "arm64", false), "aarch64",
 		[]string{"TOOLBOX_ORCA_VERSION=v1.4.262"}, "--foreground")
-	if run.code != 0 {
-		t.Fatalf("exit %d\n%s", run.code, readFile(t, filepath.Join(data, "serve.log")))
-	}
+	requireOrcaInitExitZero(t, run, data)
 	for _, old := range []string{"v1.0.0", "v1.2.0"} {
 		if _, err := os.Stat(filepath.Join(data, "server", old)); !os.IsNotExist(err) {
 			t.Errorf("%s still cached (stat err %v)", old, err)
@@ -338,9 +341,7 @@ func TestOrcaInitKeepsNewerVersionsOnADowngrade(t *testing.T) {
 
 	run := runOrcaInit(t, data, fakeOrcaRelease(t, "arm64", false), "aarch64",
 		[]string{"TOOLBOX_ORCA_VERSION=v1.4.262"}, "--foreground")
-	if run.code != 0 {
-		t.Fatalf("exit %d\n%s", run.code, readFile(t, filepath.Join(data, "serve.log")))
-	}
+	requireOrcaInitExitZero(t, run, data)
 	if _, err := os.Stat(filepath.Join(data, "server", "v1.2.0")); !os.IsNotExist(err) {
 		t.Errorf("older v1.2.0 still cached (stat err %v)", err)
 	}
@@ -363,9 +364,7 @@ func TestOrcaInitFallsBackToTheNewestCachedVersionOffline(t *testing.T) {
 
 	run := runOrcaInit(t, data, offline, "aarch64",
 		[]string{"TOOLBOX_ORCA_VERSION=v1.4.262"}, "--foreground")
-	if run.code != 0 {
-		t.Fatalf("exit %d\n%s", run.code, readFile(t, filepath.Join(data, "serve.log")))
-	}
+	requireOrcaInitExitZero(t, run, data)
 	if served := readFile(t, filepath.Join(data, "served")); !strings.Contains(served, "orca-ide v1.10.0 serve") {
 		t.Errorf("served %q, want the newest cached v1.10.0", served)
 	}
@@ -521,6 +520,28 @@ func TestOrcaInitWithoutTheGateLinksNothing(t *testing.T) {
 	}
 }
 
+// requireOrcaInitExitZero stops a case whose init run failed, showing serve.log.
+func requireOrcaInitExitZero(t *testing.T, run orcaRun, data string) {
+	t.Helper()
+	if run.code != 0 {
+		t.Fatalf("exit %d\n%s", run.code, readFile(t, filepath.Join(data, "serve.log")))
+	}
+}
+
+// requireServedWithOneWarning checks the server was served and the latest
+// start's log holds one warning: line, the one the host relays to the toolbox
+// orca terminal (orca.Warnings), which mentions about.
+func requireServedWithOneWarning(t *testing.T, data, about string) {
+	t.Helper()
+	if served := readFile(t, filepath.Join(data, "served")); !strings.Contains(served, "orca-ide serve") {
+		t.Errorf("served %q, want the server started", served)
+	}
+	warnings, err := orca.Warnings(filepath.Join(data, "serve.log"), 0)
+	if err != nil || len(warnings) != 1 || !strings.Contains(warnings[0], about) {
+		t.Errorf("warnings = %q (%v), want one about %s", warnings, err, about)
+	}
+}
+
 // skillsIn lists the skill directories under root, or nil when it is missing.
 func skillsIn(t *testing.T, root string) []string {
 	t.Helper()
@@ -543,10 +564,8 @@ func TestOrcaInitInstallsTheSkillBundleForCodexAndPi(t *testing.T) {
 	data := filepath.Join(t.TempDir(), "orca")
 	run := runOrcaInit(t, data, fakeOrcaRelease(t, "arm64", false), "aarch64",
 		[]string{"HOME=" + home, "TOOLBOX_ORCA_VERSION=v1.4.262"}, "--foreground")
-	if run.code != 0 {
-		t.Fatalf("exit %d\n%s", run.code, readFile(t, filepath.Join(data, "serve.log")))
-	}
-	if got := skillsIn(t, filepath.Join(home, ".agents", "skills")); strings.Join(got, " ") != strings.Join(orcaSkillBundle, " ") {
+	requireOrcaInitExitZero(t, run, data)
+	if got := skillsIn(t, filepath.Join(home, ".agents", "skills")); !reflect.DeepEqual(got, orcaSkillBundle) {
 		t.Errorf("~/.agents/skills holds %v, want the bundle %v", got, orcaSkillBundle)
 	}
 	if _, err := os.Lstat(filepath.Join(home, ".claude")); !os.IsNotExist(err) {
@@ -563,9 +582,7 @@ func TestOrcaInitInstallsTheCachedVersionsSkillsOffline(t *testing.T) {
 
 	run := runOrcaInit(t, data, t.TempDir(), "aarch64",
 		[]string{"HOME=" + home, "TOOLBOX_ORCA_VERSION=v1.4.262"}, "--foreground")
-	if run.code != 0 {
-		t.Fatalf("exit %d\n%s", run.code, readFile(t, filepath.Join(data, "serve.log")))
-	}
+	requireOrcaInitExitZero(t, run, data)
 	for _, s := range orcaSkillBundle {
 		if got := readFile(t, filepath.Join(home, ".agents", "skills", s, "SKILL.md")); !strings.Contains(got, "v1.10.0") {
 			t.Errorf("%s is %q, want the cached v1.10.0's", s, got)
@@ -579,16 +596,8 @@ func TestOrcaInitServesDespiteAFailedSkillInstall(t *testing.T) {
 	data := filepath.Join(t.TempDir(), "orca")
 	run := runOrcaInit(t, data, fakeOrcaRelease(t, "arm64", false), "aarch64",
 		[]string{"TOOLBOX_ORCA_VERSION=v1.4.262", "FAKE_SKILLS_FAIL=1"}, "--foreground")
-	if run.code != 0 {
-		t.Fatalf("exit %d\n%s", run.code, readFile(t, filepath.Join(data, "serve.log")))
-	}
-	if served := readFile(t, filepath.Join(data, "served")); !strings.Contains(served, "orca-ide serve") {
-		t.Errorf("served %q, want the server started", served)
-	}
-	warnings, err := orca.Warnings(filepath.Join(data, "serve.log"), 0)
-	if err != nil || len(warnings) != 1 || !strings.Contains(warnings[0], "skills") {
-		t.Errorf("warnings = %q (%v), want one about the skills", warnings, err)
-	}
+	requireOrcaInitExitZero(t, run, data)
+	requireServedWithOneWarning(t, data, "skills")
 }
 
 // An ordinary shell installs no Orca Skill: the gate comes first.
@@ -606,18 +615,16 @@ func TestOrcaInitWithoutTheGateInstallsNoSkills(t *testing.T) {
 // bundle no longer names is gone.
 func TestOrcaInitCopiesTheSkillBundleForClaude(t *testing.T) {
 	home := t.TempDir()
-	stale := filepath.Join(home, orcaClaudeSkills, ".claude", "skills", "orca-retired")
+	stale := filepath.Join(home, orcaClaudeSkillRoot, "orca-retired")
 	if err := os.MkdirAll(stale, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	data := filepath.Join(t.TempDir(), "orca")
 	run := runOrcaInit(t, data, fakeOrcaRelease(t, "arm64", false), "aarch64",
 		[]string{"HOME=" + home, "TOOLBOX_ORCA_VERSION=v1.4.262"}, "--foreground")
-	if run.code != 0 {
-		t.Fatalf("exit %d\n%s", run.code, readFile(t, filepath.Join(data, "serve.log")))
-	}
-	root := filepath.Join(home, orcaClaudeSkills, ".claude", "skills")
-	if got := skillsIn(t, root); strings.Join(got, " ") != strings.Join(orcaSkillBundle, " ") {
+	requireOrcaInitExitZero(t, run, data)
+	root := filepath.Join(home, orcaClaudeSkillRoot)
+	if got := skillsIn(t, root); !reflect.DeepEqual(got, orcaSkillBundle) {
 		t.Errorf("%s holds %v, want the bundle %v", root, got, orcaSkillBundle)
 	}
 	for _, s := range orcaSkillBundle {
@@ -636,23 +643,15 @@ func TestOrcaInitServesDespiteAFailedClaudeSkillCopy(t *testing.T) {
 	data := filepath.Join(t.TempDir(), "orca")
 	run := runOrcaInit(t, data, fakeOrcaRelease(t, "arm64", false), "aarch64",
 		[]string{"TOOLBOX_ORCA_VERSION=v1.4.262", "FAKE_SKILLS_SKIPPED=orca-linear"}, "--foreground")
-	if run.code != 0 {
-		t.Fatalf("exit %d\n%s", run.code, readFile(t, filepath.Join(data, "serve.log")))
-	}
-	if served := readFile(t, filepath.Join(data, "served")); !strings.Contains(served, "orca-ide serve") {
-		t.Errorf("served %q, want the server started", served)
-	}
-	warnings, err := orca.Warnings(filepath.Join(data, "serve.log"), 0)
-	if err != nil || len(warnings) != 1 || !strings.Contains(warnings[0], orcaClaudeSkills) {
-		t.Errorf("warnings = %q (%v), want one about %s", warnings, err, orcaClaudeSkills)
-	}
+	requireOrcaInitExitZero(t, run, data)
+	requireServedWithOneWarning(t, data, orcaClaudeSkills)
 }
 
 // A failed install leaves Claude no skills from an earlier start: they could
 // describe another server version.
 func TestOrcaInitFailedSkillInstallLeavesClaudeNoStaleSkills(t *testing.T) {
 	home := t.TempDir()
-	stale := filepath.Join(home, orcaClaudeSkills, ".claude", "skills", "orca-cli")
+	stale := filepath.Join(home, orcaClaudeSkillRoot, "orca-cli")
 	if err := os.MkdirAll(stale, 0o755); err != nil {
 		t.Fatal(err)
 	}
