@@ -227,6 +227,7 @@ func TestAgentTopologyHasOneOwnerAcrossImageScripts(t *testing.T) {
 				`$HOME/.codex`,
 				`$HOME/.pi`,
 				`$HOME/.agents`,
+				`$HOME/.orca-skills`,
 				`.claude-settings.lock`,
 				`.codex-hooks.lock`,
 			} {

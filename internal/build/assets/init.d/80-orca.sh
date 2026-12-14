@@ -160,7 +160,7 @@ fi
 # Orca pane (bin/claude names it too). Rewritten whole at each start, from the
 # bundle's names (`skills list`, the list `--all` installs), so a skill a newer
 # bundle drops is gone and the cross-agent root's other skills are not copied.
-claude_skills="$HOME/.orca-skills"
+claude_skills=$(toolbox_orca_skills_dir)
 copy_claude_skills() {
     local names name
     rm -rf "$claude_skills" || return 1
@@ -168,7 +168,7 @@ copy_claude_skills() {
     mkdir -p "$claude_skills/.claude/skills" || return 1
     for name in $names; do
         case "$name" in "" | .* | */*) return 1 ;; esac
-        cp -R "$(toolbox_agent_skill_root codex)/$name" "$claude_skills/.claude/skills/" || return 1
+        cp -R "$(toolbox_agent_skill_root cross-agent)/$name" "$claude_skills/.claude/skills/" || return 1
     done
 }
 if ! "$servers/current/bin/orca-ide" skills install --all --agent universal; then

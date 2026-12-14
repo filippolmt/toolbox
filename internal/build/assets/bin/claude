@@ -39,7 +39,8 @@ if [ -n "${ORCA_PANE_KEY-}" ]; then
 		set -- "$@" "$arg"
 	done
 	# Orca Skills (CONTEXT.md, Orca Skill): the directory the Orca Shell's init
-	# script fills (init.d/80-orca.sh names it too), only when it holds skills.
+	# script fills (toolbox_orca_skills_dir in agent-topology-lib.sh names it
+	# too, for init.d/80-orca.sh), only when it holds skills.
 	# In front and as one argument: --add-dir takes several directories, and a
 	# trailing one is an unknown option to subcommands (claude mcp list).
 	orca_skills=${HOME-}/.orca-skills
