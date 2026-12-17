@@ -89,7 +89,7 @@ jobs:
       # On a pull_request event the scanner's GitHub Actions autoconfiguration
       # supplies sonar.pullrequest.{key,branch,base}, so the analysis lands
       # against the PR rather than the branch.
-      - uses: SonarSource/sonarqube-scan-action@v8
+      - uses: SonarSource/sonarqube-scan-action@v9
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
