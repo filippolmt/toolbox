@@ -180,7 +180,7 @@ gates: ## List the pre-push gates CI would run for what changed since BASE (defa
 
 check-devtools: ## Test local development targets and coverage preflight
 	node --test .github/scripts/*.test.mjs
-	shellcheck .github/scripts/go-dockergate.sh .github/scripts/format-go.sh .github/scripts/go-version.sh .github/scripts/apt-install.sh .github/scripts/smoke-one.sh .github/scripts/smoke-asset.sh
+	shellcheck .github/scripts/go-dockergate.sh .github/scripts/format-go.sh .github/scripts/go-version.sh .github/scripts/apt-install.sh .github/scripts/smoke-one.sh .github/scripts/smoke-asset.sh .github/scripts/ci-failure.sh
 
 check-agent: ## Test project agent extensions
 	node --test .pi/tests/*.test.ts
