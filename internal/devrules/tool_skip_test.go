@@ -73,14 +73,15 @@ func TestAMissingToolNeverSkipsUnderCI(t *testing.T) {
 // walkTestFiles calls fn with the repo-relative path and body of every Go test
 // file in the repo. dist/ is gitignored build and scratch output: make
 // go-dockergate keeps a whole Go module cache under dist/.scratch, and a
-// scratch checkout there would answer for tests the working tree renamed.
+// scratch checkout there would answer for tests the working tree renamed, and so
+// would a nested checkout (see isNestedCheckout).
 func walkTestFiles(t *testing.T, root string, fn func(rel, body string)) {
 	t.Helper()
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && (d.Name() == ".git" || d.Name() == "node_modules" || path == filepath.Join(root, "dist")) {
+		if d.IsDir() && (d.Name() == ".git" || d.Name() == "node_modules" || path == filepath.Join(root, "dist") || isNestedCheckout(root, path)) {
 			return filepath.SkipDir
 		}
 		if d.IsDir() || !strings.HasSuffix(path, "_test.go") {
@@ -99,5 +100,32 @@ func walkTestFiles(t *testing.T, root string, fn func(rel, body string)) {
 	})
 	if err != nil {
 		t.Fatalf("walk test files: %v", err)
+	}
+}
+
+// TestWalkTestFilesSkipsNestedCheckouts pins walkTestFiles' skip of a nested
+// checkout, whether its .git is a file (a linked worktree) or a directory (a
+// clone), while the root's own .git, either kind, does not end the walk.
+func TestWalkTestFilesSkipsNestedCheckouts(t *testing.T) {
+	for name, rootGit := range map[string]string{
+		"root is a clone":           ".git/HEAD",
+		"root is a linked worktree": ".git",
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			writeTree(t, root, map[string]string{
+				rootGit:                               "x\n",
+				"pkg/a_test.go":                       "package pkg\n",
+				".claude/worktrees/agent-1/.git":      "gitdir: x\n",
+				".claude/worktrees/agent-1/a_test.go": "package pkg\n",
+				"vendored/.git/HEAD":                  "x\n",
+				"vendored/pkg/a_test.go":              "package pkg\n",
+			})
+			var got []string
+			walkTestFiles(t, root, func(rel, _ string) { got = append(got, rel) })
+			if want := []string{"pkg/a_test.go"}; !slices.Equal(got, want) {
+				t.Errorf("walked %v, want %v", got, want)
+			}
+		})
 	}
 }
