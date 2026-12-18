@@ -172,7 +172,7 @@ allow:
 
 The image bakes the official gh skill in the `fetch-gh` stage of the
 [Dockerfile](../../internal/build/assets/Dockerfile) and appends compact
-run-monitoring guidance there, so every agent root gets it through the
+run-monitoring and PR-state guidance there, so every agent root gets it through the
 [Global Skill](../../CONTEXT.md#global-skill) sync. Change the guidance in that
 stage: a hand edit to an installed copy is replaced at the next start.
 

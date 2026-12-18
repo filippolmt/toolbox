@@ -338,7 +338,7 @@ RUN set -eux; \
       printf '%s\n' \
         '' \
         '<!-- toolbox-gh-monitoring -->' \
-        '## Watching checks (Toolbox)' \
+        '## Watching checks and PR state (Toolbox)' \
         '' \
         'Use compact output and propagate the run'"'"'s exit status:' \
         '' \
