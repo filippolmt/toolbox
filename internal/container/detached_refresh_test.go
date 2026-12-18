@@ -11,8 +11,9 @@ import (
 // (`ps -ef`): tini, the entrypoint shell holding the proximo watcher, its
 // sleep and the stamp its log lines go through, herdr-core's serve, hold and
 // connect with hc's `sh -c` around the last, the Herdr TUI server with a
-// shell of its own, and terminal shells under hold. agents adds a terminal running an agent with a language server
-// under it, and a `herdr` client a terminal opened.
+// shell of its own, and terminal shells under hold. agents adds a terminal
+// running an agent with a language server under it, and a `herdr` client a
+// terminal opened.
 func herdrCoreTop(agents bool) ([]string, [][]string) {
 	titles := []string{"UID", "PID", "PPID", "C", "STIME", "TTY", "TIME", "CMD"}
 	row := func(pid, ppid, cmd string) []string {
