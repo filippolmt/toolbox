@@ -235,6 +235,24 @@ func TestProximoHostsLogTrimsInPlaceAtStart(t *testing.T) {
 	}
 }
 
+// proximoFindStamp is a stub fragment that sets $stamp to the pid of the
+// process reading the stub's stdout pipe, polling because the stamp may not
+// be forked yet when the watcher starts.
+const proximoFindStamp = `  out=$(readlink /proc/$$/fd/1)
+  stamp=
+  i=0
+  while [ -z "$stamp" ] && [ $i -lt 200 ]; do
+    for p in /proc/[0-9]*; do
+      [ "$(readlink "$p/fd/0" 2>/dev/null)" = "$out" ] && stamp=${p#/proc/}
+    done
+    [ -n "$stamp" ] || { sleep 0.05; i=$((i+1)); }
+  done`
+
+// proximoAwait is a shell line that waits, up to 10s, for file to exist.
+func proximoAwait(file string) string {
+	return `i=0; until [ -e "` + file + `" ] || [ $i -ge 200 ]; do sleep 0.05; i=$((i+1)); done` + "\n"
+}
+
 // TestProximoHostsLogWatcherRunsWithoutAWrappingShell: the watcher and its
 // stamp are children of the entrypoint itself, not of a `bash -c` around the
 // pipeline, so the process table names them as the reload and Detached Shell
@@ -242,22 +260,18 @@ func TestProximoHostsLogTrimsInPlaceAtStart(t *testing.T) {
 func TestProximoHostsLogWatcherRunsWithoutAWrappingShell(t *testing.T) {
 	h := newProximoLogHarness(t)
 	shape := filepath.Join(h.dir, "shape")
-	// The watcher finds the stamp as the process reading its stdout pipe and
-	// records both parents.
+	// The watcher finds the stamp and records both parents.
 	h.writeStub(t, "proximo-hosts", `if [ "${1:-}" = --watch ]; then
-  out=$(readlink /proc/$$/fd/1)
-  stamp=
-  for p in /proc/[0-9]*; do
-    [ "$(readlink "$p/fd/0" 2>/dev/null)" = "$out" ] && stamp=${p#/proc/}
-  done
+`+proximoFindStamp+`
   set -- $(cat /proc/$stamp/stat)
-  echo "$PPID $4" >"$PX_SHAPE"
+  echo "$PPID $4" >"$PX_SHAPE.tmp" && mv "$PX_SHAPE.tmp" "$PX_SHAPE"
   echo "watch done"
 fi
 exit 0`)
-	// The trailing sleep keeps the entrypoint stand-in alive while the
-	// watcher reads its parent, so the parent is not yet reparented.
-	cmd := h.command(extractProximoBlock(t)+"sleep 1\n", "PX_SHAPE="+shape)
+	// The entrypoint stand-in stays alive until the watcher has recorded its
+	// parent, so that parent is not yet reparented; the deadline only bounds
+	// a broken run.
+	cmd := h.command(extractProximoBlock(t)+proximoAwait("$PX_SHAPE"), "PX_SHAPE="+shape)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("proximo block: %v\n%s", err, out)
 	}
