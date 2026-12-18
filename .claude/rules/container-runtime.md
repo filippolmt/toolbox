@@ -492,6 +492,7 @@ them.
   catalog init script. Every line reaching `proximo-hosts.log` goes through
   `proximo-hosts-stamp` without hiding the sync's exit status, and the
   start-up trim rewrites the shared file in place, never by rename. The
+  stamp ignores catchable stop signals, so it cannot die alone. The
   watcher and its stamp run as those named scripts, with no wrapping shell,
   and both stay in `reloadBaseline` and `detachedBaseline`. Pinned by
   `TestResolveQueriesEachProximoPathOnceForEveryReader`,
@@ -499,7 +500,8 @@ them.
   `TestStartSessionResolvesTheProximoGate`,
   `TestEntrypointSyncsProximoHostsBeforeTheWatcherAndShell`, the
   `TestProximoHosts*` runtime tests (`TestProximoHostsLog*` for the log,
-  `TestProximoHostsLogWatcherRunsWithoutAWrappingShell` for the shape),
+  `TestProximoHostsLogWatcherRunsWithoutAWrappingShell` for the shape,
+  `TestProximoHostsLogWatcherOutlivesASignalledStamp` for the coupling),
   `TestFilterCasualties` and `TestDetachedCasualtiesOfAnIdleShellAreNone`. →
   [Proximo Route Projection](../../CONTEXT.md#proximo-route-projection),
   [proximo](../../docs/proximo.md)

@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -311,5 +312,86 @@ sleep 5`)
 	}
 	if !strings.Contains(strings.Join(lines, "\n"), "proximo-hosts: initial sync failed or timed out") {
 		t.Fatalf("no failure line after the sync was killed:\n%s", strings.Join(lines, "\n"))
+	}
+}
+
+// TestProximoHostsLogWatcherOutlivesASignalledStamp: the watcher writes into
+// the stamp's pipe, so a stamp that died would take the watcher with it on its
+// next write (SIGPIPE) and stop the /etc/hosts projection. A TERM aimed at the
+// stamp alone leaves both running, and the watcher's later lines still land.
+func TestProximoHostsLogWatcherOutlivesASignalledStamp(t *testing.T) {
+	h := newProximoLogHarness(t)
+	pidFile, goFile, alive := filepath.Join(h.dir, "stamp-pid"), filepath.Join(h.dir, "go"), filepath.Join(h.dir, "alive")
+	h.writeStub(t, "proximo-hosts", `if [ "${1:-}" = --watch ]; then
+`+proximoFindStamp+`
+  echo "$stamp" >"$PX_STAMP_PID.tmp" && mv "$PX_STAMP_PID.tmp" "$PX_STAMP_PID"
+  `+proximoAwait("$PX_GO")+`
+  echo "after the signal"
+  : >"$PX_ALIVE"
+  echo "watch done"
+fi
+exit 0`)
+	cmd := h.command(extractProximoBlock(t), "PX_STAMP_PID="+pidFile, "PX_GO="+goFile, "PX_ALIVE="+alive)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("proximo block: %v\n%s", err, out)
+	}
+	pid := awaitPid(t, pidFile)
+	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
+		t.Fatalf("signal the stamp: %v", err)
+	}
+	awaitSignalHandled(pid)
+	if err := os.WriteFile(goFile, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		lines := readLines(t, h.log)
+		if len(lines) > 0 && strings.HasSuffix(lines[len(lines)-1], "watch done") {
+			break
+		}
+		if time.Now().After(deadline) {
+			_, err := os.Stat(alive)
+			t.Fatalf("after a TERM to the stamp, the watcher's later lines never reached the log (watcher alive: %v):\n%s", err == nil, strings.Join(lines, "\n"))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err := os.Stat(alive); err != nil {
+		t.Fatalf("the watcher did not survive the stamp's signal: %v", err)
+	}
+}
+
+// awaitPid reads a pid the stub records, under a deadline.
+func awaitPid(t *testing.T, file string) int {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if b, err := os.ReadFile(file); err == nil {
+			pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+			if err != nil {
+				t.Fatalf("bad pid in %s: %q", file, b)
+			}
+			return pid
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the stub never recorded %s", file)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// awaitSignalHandled gives a signalled process up to a second to exit (gone or
+// a zombie), so a test does not race a default-action TERM still in flight. A
+// process that ignores the signal simply runs out the second.
+func awaitSignalHandled(pid int) {
+	stat := "/proc/" + strconv.Itoa(pid) + "/stat"
+	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		b, err := os.ReadFile(stat)
+		if err != nil {
+			return
+		}
+		if _, rest, ok := strings.Cut(string(b), ") "); ok && strings.HasPrefix(rest, "Z") {
+			return
+		}
 	}
 }
