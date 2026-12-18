@@ -276,12 +276,12 @@ func publishFromStore(ctx context.Context, cli registryStore, in Input, synced b
 		remote, known := knownRemoteResult(in.StateDir, *res)
 		switch {
 		case synced:
-			res.imageLatest = local
-			res.imageState = imageState(in.StateDir, false, res.imageUpdate)
+			res.image.latest = local
+			res.image.state = imageState(in.StateDir, false, res.image.update)
 		case known:
-			res.imageState = imageState(in.StateDir, remote != local, res.imageUpdate)
-		case res.imageUpdate:
-			res.imageState = stateReady
+			res.image.state = imageState(in.StateDir, remote != local, res.image.update)
+		case res.image.update:
+			res.image.state = stateReady
 		}
 		return true
 	})
@@ -365,7 +365,7 @@ func knownRemoteResult(stateDir string, res result) (string, bool) {
 	if stateDir == "" || !attemptFresh(stateDir) {
 		return "", false
 	}
-	return res.imageLatest, res.imageLatest != ""
+	return res.image.latest, res.image.latest != ""
 }
 
 // Poll runs one gated attempt: it asks the registry nothing while the shared
@@ -407,10 +407,7 @@ func Poll(ctx context.Context, cli registryStore, in Input) {
 	}
 	mutateResult(in.StateDir, func(res *result) bool {
 		if imageReached {
-			res.imageUpdate = next.imageUpdate
-			res.imageLatest = next.imageLatest
-			res.imageState = next.imageState
-			res.imageContainer = next.imageContainer
+			res.image = next.image
 		}
 		if cliReached {
 			res.cliUpdate = next.cliUpdate
@@ -420,20 +417,26 @@ func Poll(ctx context.Context, cli registryStore, in Input) {
 	})
 }
 
-// result is the cache body, field-for-field the contract the zsh precmd
-// renderer parses. Names are bound to the shell side by
+// result is the cache body, the contract the zsh precmd renderer parses: each
+// leaf field is one key of the file. Keys are bound to the shell side by
 // TestUpdateCheckCacheContract.
 type result struct {
-	imageUpdate bool
-	imageLatest string
-	imageState  string
-	// imageContainer is the ContainerDigest image_update and image_state were
-	// computed against. The state mount is shared, so the verdict on disk may
+	image     imageAxis
+	cliUpdate bool
+	cliLatest string
+}
+
+// imageAxis is the image half of the cache, held together so the verdict and
+// the container it was judged against are merged and carried as one value.
+type imageAxis struct {
+	update bool
+	latest string
+	state  string
+	// container is the ContainerDigest update and state were computed
+	// against. The state mount is shared, so the verdict on disk may
 	// be about another container: the renderer shows it only to the shell
 	// whose TOOLBOX_IMAGE_DIGEST matches (ADR 0027).
-	imageContainer string
-	cliUpdate      bool
-	cliLatest      string
+	container string
 }
 
 // judgeSession sets the image verdict and the container it is about in one
@@ -441,8 +444,8 @@ type result struct {
 // local store holds an image other than the one this container was created
 // from.
 func (res *result) judgeSession(local, containerDigest string) {
-	res.imageUpdate = containerDigest != "" && local != containerDigest
-	res.imageContainer = containerDigest
+	res.image.update = containerDigest != "" && local != containerDigest
+	res.image.container = containerDigest
 }
 
 // collect runs both axes without holding the result lock: registry probes and
@@ -471,14 +474,14 @@ func collectImage(ctx context.Context, cli registryStore, in Input, res result) 
 		return res, false
 	}
 
-	res.imageLatest = remote
+	res.image.latest = remote
 	if remote != local {
 		local = fetched(ctx, cli, in.Ref, local)
 	}
 	// The reload-worthiness comparison: local store against what this
 	// container was created from, not against the remote.
 	res.judgeSession(local, in.ContainerDigest)
-	res.imageState = imageState(in.StateDir, local != remote, res.imageUpdate)
+	res.image.state = imageState(in.StateDir, local != remote, res.image.update)
 	return res, true
 }
 
@@ -712,13 +715,13 @@ func readResult(stateDir string) result {
 		}
 		switch key {
 		case "image_update":
-			res.imageUpdate = value == "1"
+			res.image.update = value == "1"
 		case "image_latest":
-			res.imageLatest = value
+			res.image.latest = value
 		case "image_state":
-			res.imageState = value
+			res.image.state = value
 		case "image_container":
-			res.imageContainer = value
+			res.image.container = value
 		case "cli_update":
 			res.cliUpdate = value == "1"
 		case "cli_latest":
@@ -766,14 +769,14 @@ func withResultLock(stateDir string, fn func()) {
 // observes either complete old bytes or complete new bytes, never a partial
 // transaction.
 func writeResultUnlocked(stateDir string, res result) {
-	if res.imageState == "" {
-		res.imageState = stateNone
+	if res.image.state == "" {
+		res.image.state = stateNone
 	}
 	body := strings.Join([]string{
-		"image_update=" + boolField(res.imageUpdate),
-		"image_latest=" + res.imageLatest,
-		"image_state=" + res.imageState,
-		"image_container=" + res.imageContainer,
+		"image_update=" + boolField(res.image.update),
+		"image_latest=" + res.image.latest,
+		"image_state=" + res.image.state,
+		"image_container=" + res.image.container,
 		"cli_update=" + boolField(res.cliUpdate),
 		"cli_latest=" + res.cliLatest,
 		"",

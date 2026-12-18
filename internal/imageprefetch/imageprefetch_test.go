@@ -102,10 +102,10 @@ func writeResult(stateDir string, next result) {
 // a test pins the exact bytes and states only the values it cares about.
 func cacheBody(res result) string {
 	flag := map[bool]string{false: "0", true: "1"}
-	return "image_update=" + flag[res.imageUpdate] +
-		"\nimage_latest=" + res.imageLatest +
-		"\nimage_state=" + res.imageState +
-		"\nimage_container=" + res.imageContainer +
+	return "image_update=" + flag[res.image.update] +
+		"\nimage_latest=" + res.image.latest +
+		"\nimage_state=" + res.image.state +
+		"\nimage_container=" + res.image.container +
 		"\ncli_update=" + flag[res.cliUpdate] +
 		"\ncli_latest=" + res.cliLatest + "\n"
 }
@@ -162,7 +162,7 @@ func TestPollRetractsTheCLIBannerAfterTheHostCLIUpgrade(t *testing.T) {
 		CLIVersion: "v1.2.3",
 	})
 
-	if got, want := readCache(t, dir), cacheBody(result{imageState: stateNone, cliLatest: "v1.2.3"}); got != want {
+	if got, want := readCache(t, dir), cacheBody(result{image: imageAxis{state: stateNone}, cliLatest: "v1.2.3"}); got != want {
 		t.Errorf("cache = %q, want %q", got, want)
 	}
 }
@@ -190,7 +190,7 @@ func TestPollRetractsTheCLIBannerBeforeAFailedProbe(t *testing.T) {
 		CLIVersion: "v1.2.3",
 	})
 
-	if got, want := readCache(t, dir), cacheBody(result{imageState: stateNone, cliLatest: "v1.2.3"}); got != want {
+	if got, want := readCache(t, dir), cacheBody(result{image: imageAxis{state: stateNone}, cliLatest: "v1.2.3"}); got != want {
 		t.Errorf("cache = %q, want %q", got, want)
 	}
 }
@@ -201,13 +201,13 @@ func TestPollRetractsTheCLIBannerBeforeAFailedProbe(t *testing.T) {
 // real probe remains authoritative.
 func TestPollKeepsAProbePublishedDuringTheLocalInspect(t *testing.T) {
 	dir := stateDir(t)
-	writeResult(dir, result{imageLatest: digestNew, cliLatest: "v1.2.3"})
+	writeResult(dir, result{image: imageAxis{latest: digestNew}, cliLatest: "v1.2.3"})
 	if !stamp(dir) {
 		t.Fatal("seed the attempt stamp")
 	}
 
 	cli := &dockertest.Fake{ImageInspectFn: func(context.Context, string) (client.ImageInspectResult, error) {
-		writeResult(dir, result{imageLatest: digestNewer, cliUpdate: true, cliLatest: "v1.2.4"})
+		writeResult(dir, result{image: imageAxis{latest: digestNewer}, cliUpdate: true, cliLatest: "v1.2.4"})
 		return inspectWith(digestOld), nil
 	}}
 	Poll(t.Context(), cli, Input{
@@ -217,7 +217,7 @@ func TestPollKeepsAProbePublishedDuringTheLocalInspect(t *testing.T) {
 		CLIVersion:      "v1.2.3",
 	})
 
-	if got, want := readCache(t, dir), cacheBody(result{imageLatest: digestNewer, imageState: stateNone, imageContainer: digestOld, cliUpdate: true, cliLatest: "v1.2.4"}); got != want {
+	if got, want := readCache(t, dir), cacheBody(result{image: imageAxis{latest: digestNewer, state: stateNone, container: digestOld}, cliUpdate: true, cliLatest: "v1.2.4"}); got != want {
 		t.Errorf("cache = %q, want %q", got, want)
 	}
 }
@@ -228,7 +228,7 @@ func TestPollKeepsAProbePublishedDuringTheLocalInspect(t *testing.T) {
 // merge its own axis into the latest cache rather than roll the CLI axis back.
 func TestPollPreservesAConcurrentAxisPublicationAcrossProcesses(t *testing.T) {
 	dir := stateDir(t)
-	writeResult(dir, result{imageLatest: digestOld, cliLatest: "v1.2.3"})
+	writeResult(dir, result{image: imageAxis{latest: digestOld}, cliLatest: "v1.2.3"})
 	ready, release := filepath.Join(dir, "helper-ready"), filepath.Join(dir, "helper-release")
 
 	cmd := exec.Command(os.Args[0], "-test.run=^TestPollConcurrentWriterHelper$")
@@ -247,7 +247,7 @@ func TestPollPreservesAConcurrentAxisPublicationAcrossProcesses(t *testing.T) {
 		return err == nil
 	})
 
-	writeResult(dir, result{imageLatest: digestNew, cliUpdate: true, cliLatest: "v1.2.4"})
+	writeResult(dir, result{image: imageAxis{latest: digestNew}, cliUpdate: true, cliLatest: "v1.2.4"})
 	if err := os.WriteFile(release, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestPollPreservesAConcurrentAxisPublicationAcrossProcesses(t *testing.T) {
 		t.Fatalf("helper failed: %v\n%s", err, child.String())
 	}
 
-	if got, want := readCache(t, dir), cacheBody(result{imageLatest: digestOld, imageState: stateNone, imageContainer: digestOld, cliUpdate: true, cliLatest: "v1.2.4"}); got != want {
+	if got, want := readCache(t, dir), cacheBody(result{image: imageAxis{latest: digestOld, state: stateNone, container: digestOld}, cliUpdate: true, cliLatest: "v1.2.4"}); got != want {
 		t.Errorf("cache = %q, want %q", got, want)
 	}
 }
@@ -337,7 +337,7 @@ func TestPollRestatesTheSessionAxisOnEveryGatedPass(t *testing.T) {
 	sibling := func() {
 		t.Helper()
 		// A workspace whose container already runs digestNew: true for it.
-		writeResult(dir, result{imageLatest: digestNew, imageState: stateNone, imageContainer: digestNew})
+		writeResult(dir, result{image: imageAxis{latest: digestNew, state: stateNone, container: digestNew}})
 	}
 	sibling()
 	if !stamp(dir) {
@@ -348,7 +348,7 @@ func TestPollRestatesTheSessionAxisOnEveryGatedPass(t *testing.T) {
 	}}
 	in := Input{Ref: testRef, ContainerDigest: digestOld, StateDir: dir}
 
-	want := cacheBody(result{imageUpdate: true, imageLatest: digestNew, imageState: stateReady, imageContainer: digestOld})
+	want := cacheBody(result{image: imageAxis{update: true, latest: digestNew, state: stateReady, container: digestOld}})
 	for pass := 1; pass <= 2; pass++ {
 		Poll(t.Context(), cli.docker(), in)
 		if got := readCache(t, dir); got != want {
@@ -387,7 +387,7 @@ func TestPollRunsOnceTheStampIsStale(t *testing.T) {
 // leaves a previously valid result alone rather than blanking the banner.
 func TestPollStampsAndPreservesCacheWhenTheProbeFails(t *testing.T) {
 	dir := stateDir(t)
-	seeded := cacheBody(result{imageUpdate: true, imageLatest: digestNew, imageState: stateReady, imageContainer: digestOld})
+	seeded := cacheBody(result{image: imageAxis{update: true, latest: digestNew, state: stateReady, container: digestOld}})
 	if err := os.WriteFile(filepath.Join(dir, cacheFile), []byte(seeded), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -438,7 +438,7 @@ func TestPollPullsAndReportsTheSessionBehind(t *testing.T) {
 	if cli.docker().ImagePullCalls() != 1 {
 		t.Errorf("pulled %d times, want 1", cli.docker().ImagePullCalls())
 	}
-	want := cacheBody(result{imageUpdate: true, imageLatest: digestNew, imageState: stateReady, imageContainer: digestOld})
+	want := cacheBody(result{image: imageAxis{update: true, latest: digestNew, state: stateReady, container: digestOld}})
 	if got := readCache(t, dir); got != want {
 		t.Errorf("cache:\ngot  %q\nwant %q", got, want)
 	}
@@ -455,7 +455,7 @@ func TestPollSkipsThePullWhenTheStoreIsAlreadyCurrent(t *testing.T) {
 	if cli.docker().ImagePullCalls() != 0 {
 		t.Errorf("pulled %d times with the store already current, want 0", cli.docker().ImagePullCalls())
 	}
-	if got := readCache(t, dir); got != cacheBody(result{imageUpdate: true, imageLatest: digestNew, imageState: stateReady, imageContainer: digestOld}) {
+	if got := readCache(t, dir); got != cacheBody(result{image: imageAxis{update: true, latest: digestNew, state: stateReady, container: digestOld}}) {
 		t.Errorf("cache: %q", got)
 	}
 }
@@ -468,7 +468,7 @@ func TestPollStaysSilentWhenTheSessionIsCurrent(t *testing.T) {
 
 	Poll(t.Context(), cli.docker(), Input{Ref: testRef, ContainerDigest: digestNew, StateDir: dir})
 
-	if got := readCache(t, dir); got != cacheBody(result{imageLatest: digestNew, imageState: stateNone, imageContainer: digestNew}) {
+	if got := readCache(t, dir); got != cacheBody(result{image: imageAxis{latest: digestNew, state: stateNone, container: digestNew}}) {
 		t.Errorf("cache: %q", got)
 	}
 }
@@ -487,7 +487,7 @@ func TestPollStaysSilentWhenThePullFails(t *testing.T) {
 
 	Poll(t.Context(), cli.docker(), Input{Ref: testRef, ContainerDigest: digestOld, StateDir: dir})
 
-	want := cacheBody(result{imageLatest: digestNew, imageState: stateNone, imageContainer: digestOld})
+	want := cacheBody(result{image: imageAxis{latest: digestNew, state: stateNone, container: digestOld}})
 	if got := readCache(t, dir); got != want {
 		t.Errorf("cache:\ngot  %q\nwant %q", got, want)
 	}
@@ -501,7 +501,7 @@ func TestPollMakesNoClaimWithoutAContainerDigest(t *testing.T) {
 
 	Poll(t.Context(), cli.docker(), Input{Ref: testRef, StateDir: dir})
 
-	if got := readCache(t, dir); got != cacheBody(result{imageLatest: digestNew, imageState: stateNone}) {
+	if got := readCache(t, dir); got != cacheBody(result{image: imageAxis{latest: digestNew, state: stateNone}}) {
 		t.Errorf("cache: %q", got)
 	}
 }
@@ -596,7 +596,7 @@ func TestPollReportsANewerCLI(t *testing.T) {
 	cli := &pollStub{inspects: []client.ImageInspectResult{inspectWith("")}}
 	Poll(t.Context(), cli.docker(), Input{Ref: testRef, StateDir: dir, CLIVersion: "v1.0.0"})
 
-	want := cacheBody(result{imageState: stateNone, cliUpdate: true, cliLatest: "v1.2.3"})
+	want := cacheBody(result{image: imageAxis{state: stateNone}, cliUpdate: true, cliLatest: "v1.2.3"})
 	if got := readCache(t, dir); got != want {
 		t.Errorf("cache:\ngot  %q\nwant %q", got, want)
 	}
@@ -611,7 +611,7 @@ func TestPollSkipsTheCLIAxisForADevBuild(t *testing.T) {
 	dir := stateDir(t)
 	releasesServer(t, 500, "boom")
 
-	seeded := cacheBody(result{imageUpdate: true, imageLatest: digestNew, imageState: stateReady, imageContainer: digestOld})
+	seeded := cacheBody(result{image: imageAxis{update: true, latest: digestNew, state: stateReady, container: digestOld}})
 	if err := os.WriteFile(filepath.Join(dir, cacheFile), []byte(seeded), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -631,7 +631,7 @@ func TestPollKeepsTheAxisThatDidNotReach(t *testing.T) {
 	dir := stateDir(t)
 	releasesServer(t, 403, `{"message":"rate limited"}`)
 
-	seeded := cacheBody(result{imageLatest: digestOld, imageState: stateNone, imageContainer: digestOld, cliUpdate: true, cliLatest: "v1.2.3"})
+	seeded := cacheBody(result{image: imageAxis{latest: digestOld, state: stateNone, container: digestOld}, cliUpdate: true, cliLatest: "v1.2.3"})
 	if err := os.WriteFile(filepath.Join(dir, cacheFile), []byte(seeded), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -640,7 +640,7 @@ func TestPollKeepsTheAxisThatDidNotReach(t *testing.T) {
 	cli := &pollStub{inspects: []client.ImageInspectResult{inspectWith(digestNew)}, distDigest: digestNew}
 	Poll(t.Context(), cli.docker(), Input{Ref: testRef, ContainerDigest: digestOld, StateDir: dir, CLIVersion: "v1.0.0"})
 
-	want := cacheBody(result{imageUpdate: true, imageLatest: digestNew, imageState: stateReady, imageContainer: digestOld, cliUpdate: true, cliLatest: "v1.2.3"})
+	want := cacheBody(result{image: imageAxis{update: true, latest: digestNew, state: stateReady, container: digestOld}, cliUpdate: true, cliLatest: "v1.2.3"})
 	if got := readCache(t, dir); got != want {
 		t.Errorf("cache:\ngot  %q\nwant %q", got, want)
 	}
@@ -657,7 +657,7 @@ func TestPollStaysSilentWhenTheStoreCannotBeReRead(t *testing.T) {
 
 	Poll(t.Context(), cli.docker(), Input{Ref: testRef, ContainerDigest: digestOld, StateDir: dir})
 
-	want := cacheBody(result{imageLatest: digestNew, imageState: stateNone, imageContainer: digestOld})
+	want := cacheBody(result{image: imageAxis{latest: digestNew, state: stateNone, container: digestOld}})
 	if got := readCache(t, dir); got != want {
 		t.Errorf("cache:\ngot  %q\nwant %q", got, want)
 	}
@@ -721,7 +721,7 @@ func TestPollWithholdsUnavailableOnTheFirstFailure(t *testing.T) {
 
 	Poll(t.Context(), cli.docker(), Input{Ref: testRef, ContainerDigest: digestNew, StateDir: dir})
 
-	if got := readCache(t, dir); got != cacheBody(result{imageLatest: digestNewer, imageState: stateNone, imageContainer: digestNew}) {
+	if got := readCache(t, dir); got != cacheBody(result{image: imageAxis{latest: digestNewer, state: stateNone, container: digestNew}}) {
 		t.Errorf("cache: %q", got)
 	}
 	if _, err := os.Stat(filepath.Join(dir, unavailableFile)); err != nil {
@@ -743,7 +743,7 @@ func TestPollReportsUnavailableOnceTheFailurePersists(t *testing.T) {
 
 	Poll(t.Context(), cli.docker(), Input{Ref: testRef, ContainerDigest: digestNew, StateDir: dir})
 
-	if got := readCache(t, dir); got != cacheBody(result{imageLatest: digestNewer, imageState: stateUnavailable, imageContainer: digestNew}) {
+	if got := readCache(t, dir); got != cacheBody(result{image: imageAxis{latest: digestNewer, state: stateUnavailable, container: digestNew}}) {
 		t.Errorf("cache: %q", got)
 	}
 }
@@ -779,7 +779,7 @@ func TestPollClearsUnavailableOnceTheBytesLand(t *testing.T) {
 
 	Poll(t.Context(), cli.docker(), Input{Ref: testRef, ContainerDigest: digestOld, StateDir: dir})
 
-	if got := readCache(t, dir); got != cacheBody(result{imageUpdate: true, imageLatest: digestNew, imageState: stateReady, imageContainer: digestOld}) {
+	if got := readCache(t, dir); got != cacheBody(result{image: imageAxis{update: true, latest: digestNew, state: stateReady, container: digestOld}}) {
 		t.Errorf("cache: %q", got)
 	}
 	if _, err := os.Stat(filepath.Join(dir, unavailableFile)); !os.IsNotExist(err) {
@@ -802,7 +802,7 @@ func TestPollPrefersReadyOverUnavailable(t *testing.T) {
 
 	Poll(t.Context(), cli.docker(), Input{Ref: testRef, ContainerDigest: digestOld, StateDir: dir})
 
-	if got := readCache(t, dir); got != cacheBody(result{imageUpdate: true, imageLatest: digestNewer, imageState: stateReady, imageContainer: digestOld}) {
+	if got := readCache(t, dir); got != cacheBody(result{image: imageAxis{update: true, latest: digestNewer, state: stateReady, container: digestOld}}) {
 		t.Errorf("cache: %q", got)
 	}
 }
@@ -894,7 +894,7 @@ func TestStartPublishesFromTheStoreAfterAShellStartSync(t *testing.T) {
 
 	waitFor(t, func() bool { return readCache(t, dir) != "" })
 
-	if got, want := readCache(t, dir), cacheBody(result{imageUpdate: true, imageLatest: digestNew, imageState: stateReady, imageContainer: digestOld}); got != want {
+	if got, want := readCache(t, dir), cacheBody(result{image: imageAxis{update: true, latest: digestNew, state: stateReady, container: digestOld}}); got != want {
 		t.Errorf("cache = %q, want %q", got, want)
 	}
 	if m.docker().DistributionInspectCalls() != 0 {
@@ -941,7 +941,7 @@ func TestStartProbesWhenTheShellStartDidNot(t *testing.T) {
 func TestStartPublishesTheSessionAxisWhileThePollIsGated(t *testing.T) {
 	dir := stateDir(t)
 	// A sibling on the new image published a moment ago, and claimed the turn.
-	writeResult(dir, result{imageLatest: digestNew, imageState: stateNone})
+	writeResult(dir, result{image: imageAxis{latest: digestNew, state: stateNone}})
 	if !stamp(dir) {
 		t.Fatal("seed the attempt stamp")
 	}
@@ -952,7 +952,7 @@ func TestStartPublishesTheSessionAxisWhileThePollIsGated(t *testing.T) {
 
 	startPoller(t, m.docker(), Input{Ref: testRef, ContainerDigest: digestOld, StateDir: dir})
 
-	want := cacheBody(result{imageUpdate: true, imageLatest: digestNew, imageState: stateReady, imageContainer: digestOld})
+	want := cacheBody(result{image: imageAxis{update: true, latest: digestNew, state: stateReady, container: digestOld}})
 	waitFor(t, func() bool { return readCache(t, dir) == want })
 	if m.docker().DistributionInspectCalls() != 0 {
 		t.Errorf("DistributionInspect calls = %d, want 0 — the gate still holds, only the local comparison was redone", m.docker().DistributionInspectCalls())
@@ -967,7 +967,7 @@ func TestStartPublishesTheSessionAxisWhileThePollIsGated(t *testing.T) {
 func TestStartLeavesTheRegistryDigestAloneWhileGated(t *testing.T) {
 	dir := stateDir(t)
 	// The registry is ahead of the store, and the last probe said so.
-	writeResult(dir, result{imageLatest: digestNewer, imageState: stateNone})
+	writeResult(dir, result{image: imageAxis{latest: digestNewer, state: stateNone}})
 	if !stamp(dir) {
 		t.Fatal("seed the attempt stamp")
 	}
@@ -975,7 +975,7 @@ func TestStartLeavesTheRegistryDigestAloneWhileGated(t *testing.T) {
 
 	startPoller(t, m.docker(), Input{Ref: testRef, ContainerDigest: digestOld, StateDir: dir})
 
-	want := cacheBody(result{imageUpdate: true, imageLatest: digestNewer, imageState: stateReady, imageContainer: digestOld})
+	want := cacheBody(result{image: imageAxis{update: true, latest: digestNewer, state: stateReady, container: digestOld}})
 	waitFor(t, func() bool { return readCache(t, dir) == want })
 
 	store := AheadOfStore(t.Context(), (&pollStub{
@@ -996,7 +996,7 @@ func TestStartLeavesTheRegistryDigestAloneWhileGated(t *testing.T) {
 // on every shell start, which means never.
 func TestStartKeepsTheFailureClockWhenNoProbeAnswered(t *testing.T) {
 	dir := stateDir(t)
-	writeResult(dir, result{imageState: stateNone}) // a probe that answered nothing
+	writeResult(dir, result{image: imageAxis{state: stateNone}}) // a probe that answered nothing
 	if !stamp(dir) {
 		t.Fatal("seed the attempt stamp")
 	}
@@ -1011,7 +1011,7 @@ func TestStartKeepsTheFailureClockWhenNoProbeAnswered(t *testing.T) {
 
 	// The bytes in the store are adoptable whatever the registry is doing, and
 	// the renderer never prints "ready" beside "unavailable".
-	want := cacheBody(result{imageUpdate: true, imageState: stateReady, imageContainer: digestOld})
+	want := cacheBody(result{image: imageAxis{update: true, state: stateReady, container: digestOld}})
 	waitFor(t, func() bool { return readCache(t, dir) == want })
 
 	if got, err := os.Stat(marker); err != nil {
@@ -1028,7 +1028,7 @@ func TestStartKeepsTheFailureClockWhenNoProbeAnswered(t *testing.T) {
 // image the developer built by hand would advise a reload onto their own work.
 func TestStartPublishesNothingForALocallyBuiltImage(t *testing.T) {
 	dir := stateDir(t)
-	seeded := cacheBody(result{imageLatest: digestNew, imageState: stateNone, imageContainer: digestNew})
+	seeded := cacheBody(result{image: imageAxis{latest: digestNew, state: stateNone, container: digestNew}})
 	if err := os.WriteFile(filepath.Join(dir, cacheFile), []byte(seeded), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -1134,7 +1134,7 @@ func shortenTick(t *testing.T, d time.Duration) {
 func TestAheadOfStoreAnswersFromTheWarmStamp(t *testing.T) {
 	dir := stateDir(t)
 	if err := os.WriteFile(filepath.Join(dir, cacheFile),
-		[]byte(cacheBody(result{imageLatest: digestNew, imageState: stateNone, imageContainer: digestOld})), 0o644); err != nil {
+		[]byte(cacheBody(result{image: imageAxis{latest: digestNew, state: stateNone, container: digestOld}})), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := fsx.TouchMarker(filepath.Join(dir, stampFile)); err != nil {
@@ -1205,7 +1205,7 @@ func TestAheadOfStoreAbstainsOnALocalBuild(t *testing.T) {
 func TestAheadOfStoreDoesNotClaimAProbeItReadFromTheCache(t *testing.T) {
 	dir := stateDir(t)
 	if err := os.WriteFile(filepath.Join(dir, cacheFile),
-		[]byte(cacheBody(result{imageLatest: digestOld, imageState: stateNone, imageContainer: digestOld})), 0o644); err != nil {
+		[]byte(cacheBody(result{image: imageAxis{latest: digestOld, state: stateNone, container: digestOld}})), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := fsx.TouchMarker(filepath.Join(dir, stampFile)); err != nil {
@@ -1216,5 +1216,31 @@ func TestAheadOfStoreDoesNotClaimAProbeItReadFromTheCache(t *testing.T) {
 	got := AheadOfStore(context.Background(), mock.docker(), testRef, dir)
 	if want := (StoreState{Known: true}); got != want {
 		t.Errorf("AheadOfStore() = %+v, want %+v — current, but not established here", got, want)
+	}
+}
+
+// TestCacheFileFromCurrentFormatReadsBackUnchanged pins the on-disk format
+// against a literal body, not one derived from the writer: a cache left on the
+// shared state mount by an earlier CLI must parse to the same values, and a
+// read-merge-write that changes nothing must leave its bytes alone.
+func TestCacheFileFromCurrentFormatReadsBackUnchanged(t *testing.T) {
+	dir := stateDir(t)
+	body := "image_update=1\n" +
+		"image_latest=" + digestNew + "\n" +
+		"image_state=ready\n" +
+		"image_container=" + digestOld + "\n" +
+		"cli_update=1\n" +
+		"cli_latest=v1.2.4\n"
+	if err := os.WriteFile(filepath.Join(dir, cacheFile), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	want := result{image: imageAxis{update: true, latest: digestNew, state: stateReady, container: digestOld}, cliUpdate: true, cliLatest: "v1.2.4"}
+	if got := readResult(dir); got != want {
+		t.Errorf("readResult = %+v, want %+v", got, want)
+	}
+	mutateResult(dir, func(*result) bool { return true })
+	if got := readCache(t, dir); got != body {
+		t.Errorf("rewritten cache = %q, want %q", got, body)
 	}
 }
