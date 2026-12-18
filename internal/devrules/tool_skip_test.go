@@ -109,16 +109,20 @@ func walkTestFiles(t *testing.T, root string, fn func(rel, body string)) {
 	}
 }
 
-// TestWalkTestFilesSkipsNestedWorktrees pins walkTestFiles' skip of a nested
-// checkout whose .git is a file, while the root's own .git does not end the walk.
-func TestWalkTestFilesSkipsNestedWorktrees(t *testing.T) {
+// TestWalkTestFilesSkipsNestedCheckouts pins walkTestFiles' skip of a nested
+// checkout, whether its .git is a file (a linked worktree) or a directory (a
+// clone), while the root's own .git does not end the walk.
+func TestWalkTestFilesSkipsNestedCheckouts(t *testing.T) {
 	root := t.TempDir()
 	wt := filepath.Join(root, ".claude", "worktrees", "agent-1")
+	clone := filepath.Join(root, "vendored")
 	for path, body := range map[string]string{
-		filepath.Join(root, ".git", "HEAD"):     "ref: refs/heads/main\n",
-		filepath.Join(root, "pkg", "a_test.go"): "package pkg\n",
-		filepath.Join(wt, ".git"):               "gitdir: ../../../.git/worktrees/agent-1\n",
-		filepath.Join(wt, "pkg", "a_test.go"):   "package pkg\n",
+		filepath.Join(root, ".git", "HEAD"):      "ref: refs/heads/main\n",
+		filepath.Join(root, "pkg", "a_test.go"):  "package pkg\n",
+		filepath.Join(wt, ".git"):                "gitdir: ../../../.git/worktrees/agent-1\n",
+		filepath.Join(wt, "pkg", "a_test.go"):    "package pkg\n",
+		filepath.Join(clone, ".git", "HEAD"):     "ref: refs/heads/main\n",
+		filepath.Join(clone, "pkg", "a_test.go"): "package pkg\n",
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
