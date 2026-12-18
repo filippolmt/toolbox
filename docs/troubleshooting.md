@@ -177,7 +177,7 @@ kill %1
 
 **Symptom:** `https://<name>.test` works in the host browser but fails to resolve/connect inside a shell that was already open.
 
-**Cause:** a current shell normally follows proximo's Effective Route Inventory automatically. If it does not, the initial best-effort sync failed, the container predates the inventory mount, proximo's stack has not been re-materialized since gaining the inventory, or `proximo-hosts --watch` stopped; its log is `~/.toolbox-state/proximo-hosts.log`.
+**Cause:** a current shell normally follows proximo's Effective Route Inventory automatically. If it does not, the initial best-effort sync failed, the container predates the inventory mount, proximo's stack has not been re-materialized since gaining the inventory, or `proximo-hosts --watch` stopped; its log is `~/.toolbox-state/proximo-hosts.log`, shared by the profile's containers: filter on your container's hostname, the second field of each line.
 
 **Fix:** run `proximo up` on the host to materialize the inventory, then `toolbox stop` and reopen the shell once to add its read-only mount. Later route changes need no recreate. Details: [proximo runtime host sync](proximo.md#runtime-host-sync-proximo-hosts-automatic).
 

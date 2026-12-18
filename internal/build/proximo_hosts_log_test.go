@@ -160,8 +160,12 @@ func TestProximoHostsLogReportsAFailedOrTimedOutSync(t *testing.T) {
 	}
 }
 
-// proximoLogKeep mirrors the entrypoint's trim bound.
+// proximoLogKeep mirrors the entrypoint's trim bound (_px_keep).
 const proximoLogKeep = 1000
+
+// proximoLogNewLines bounds this container's own output in the harness: the
+// stub writes five lines; the slack keeps the check off their exact count.
+const proximoLogNewLines = 10
 
 // TestProximoHostsLogTrimsInPlaceAtStart: a log longer than the bound is cut
 // to its last lines before this container appends, and a writer that already
@@ -194,9 +198,9 @@ func TestProximoHostsLogTrimsInPlaceAtStart(t *testing.T) {
 		}
 	}
 	if len(kept) != proximoLogKeep || kept[0] != "old line 501" || kept[len(kept)-1] != "old line 1500" {
-		t.Fatalf("kept %d old lines (first %q), want the last %d", len(kept), kept[0], proximoLogKeep)
+		t.Fatalf("kept %d old lines, want old lines 501..1500 (the last %d)", len(kept), proximoLogKeep)
 	}
-	if len(lines) > proximoLogKeep+10 {
+	if len(lines) > proximoLogKeep+proximoLogNewLines {
 		t.Fatalf("log holds %d lines after the trim, want at most %d plus this container's output", len(lines), proximoLogKeep)
 	}
 	if _, err := peer.WriteString("peer after trim\n"); err != nil {

@@ -22,7 +22,7 @@ func TestEntrypointSyncsProximoHostsBeforeTheWatcherAndShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(body)
-	routeGate := strings.Index(text, `if [ -f "$_proximo_ca" ] || [ "${TOOLBOX_PROXIMO_ENABLED:-}" = "1" ]; then`)
+	routeGate := strings.Index(text, proximoBlockStart)
 	sync := strings.Index(text, "if ! timeout ")
 	watch := strings.Index(text, "setsid nohup proximo-hosts --watch")
 	shell := strings.LastIndex(text, `exec "$@"`)

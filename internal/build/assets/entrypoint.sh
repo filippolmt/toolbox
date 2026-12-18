@@ -236,13 +236,15 @@ if [ -f "$_proximo_ca" ] || [ "${TOOLBOX_PROXIMO_ENABLED:-}" = "1" ]; then
         # hostname (its name), through proximo-hosts-stamp.
         _px_log="$HOME/.toolbox-state/proximo-hosts.log"
         mkdir -p "$(dirname "$_px_log")" 2>/dev/null || true
-        # Keep the last 1000 lines. Rewrite in place, never rename: other
+        # Keep the last _px_keep lines. Rewrite in place, never rename: other
         # containers' watchers hold the file open for append and keep writing
         # into the same inode. A line they write during the cut may be lost.
-        if [ -f "$_px_log" ] && [ "$(wc -l <"$_px_log")" -gt 1000 ]; then
-            _px_tail=$(tail -n 1000 "$_px_log") && printf '%s\n' "$_px_tail" >"$_px_log" || true
+        _px_keep=1000
+        if [ -f "$_px_log" ] && [ "$(wc -l <"$_px_log")" -gt "$_px_keep" ]; then
+            _px_tail=$(tail -n "$_px_keep" "$_px_log") && printf '%s\n' "$_px_tail" >"$_px_log" || true
             unset _px_tail
         fi
+        unset _px_keep
         # pipefail carries proximo-hosts' (or timeout's) exit status through the
         # stamp. The stamp waits for every writer of the pipe, so -k bounds a
         # child that outlives the TERM too.
