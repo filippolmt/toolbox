@@ -630,3 +630,11 @@ test("ci-failure keeps only the failed BuildKit step and error annotations, per 
     "",
   ].join("\n"));
 });
+
+test("ci-failure says so on stderr when a job shows neither a failed step nor an error annotation", () => {
+  const log = "build (amd64)\tBuild image\t2026-01-01T00:00:00.0000000Z cancelled\n";
+  const result = spawnSync(".github/scripts/ci-failure.sh", [], { cwd: root, input: log, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, "== build (amd64)\n");
+  assert.match(result.stderr, /build \(amd64\): no failed BuildKit step or ##\[error\] line/);
+});

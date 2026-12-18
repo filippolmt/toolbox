@@ -25,9 +25,10 @@ awk -F'\t' '
   }
   END {
     for (j = 1; j <= jobs; j++) {
-      job = order[j]; print "== " job
+      job = order[j]; print "== " job; shown = 0
       for (i = 1; i <= count[job]; i++)
-        if ((key[job, i] in failed) || text[job, i] ~ /^##\[error\]/) print text[job, i]
+        if ((key[job, i] in failed) || text[job, i] ~ /^##\[error\]/) { print text[job, i]; shown++ }
+      if (!shown) print job ": no failed BuildKit step or ##[error] line" > "/dev/stderr"
     }
   }
 '
