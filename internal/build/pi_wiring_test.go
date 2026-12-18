@@ -1,9 +1,16 @@
 package build
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
+
+// piInstall is the command that installs atuin's pi hook; lockOnLine matches
+// any lock taken on the same line, by helper or bare flock.
+const piInstall = "atuin setup --only --agent-history --agents pi"
+
+var lockOnLine = regexp.MustCompile(`\btoolbox_with_\w+_lock\b|\bflock\b`)
 
 // TestInitDWiresPiEverywhereItWiresCodex pins the third agent into the init.d
 // member that wires agents but has no test of its own. herdr's half lives in
@@ -30,7 +37,7 @@ func TestInitDWiresPiEverywhereItWiresCodex(t *testing.T) {
 			wants: []string{
 				`_pi_marker="$_atuin_hooks_dir/pi-${_atuin_key}"`,
 				`[ ! -f "$_pi_marker" ] && toolbox_agent_available pi && toolbox_agent_persistent pi`,
-				`atuin setup --only --agent-history --agents pi`,
+				piInstall,
 			},
 		},
 	} {
@@ -46,8 +53,10 @@ func TestInitDWiresPiEverywhereItWiresCodex(t *testing.T) {
 		}
 		// No lock. Each agent gets its own file under ~/.pi/agent/extensions/,
 		// so there is no shared writer to serialise.
-		if strings.Contains(s, "flock 200\n        atuin setup --only --agent-history --agents pi") {
-			t.Errorf("%s locks the pi install; it writes no shared file", tc.script)
+		for _, line := range strings.Split(s, "\n") {
+			if strings.Contains(line, piInstall) && lockOnLine.MatchString(line) {
+				t.Errorf("%s locks the pi install; it writes no shared file: %s", tc.script, strings.TrimSpace(line))
+			}
 		}
 	}
 }
