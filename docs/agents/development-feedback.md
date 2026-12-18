@@ -177,6 +177,6 @@ run-monitoring guidance there, so every agent root gets it through the
 stage: a hand edit to an installed copy is replaced at the next start.
 
 To read a failed image build or publish run, run
-[`ci-build-failure.sh <run-id>`](../../.github/scripts/ci-build-failure.sh):
+[`ci-failure.sh <run-id>`](../../.github/scripts/ci-failure.sh):
 it prints, per job, only the failed BuildKit step's lines and the `##[error]`
 annotations, instead of every parallel step's interleaved output.

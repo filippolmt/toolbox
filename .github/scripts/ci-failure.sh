@@ -4,7 +4,7 @@
 # step's lines, and the failing one is the `#<n> ERROR` step's own `#<n>` lines.
 # Also prints the job's `##[error]` annotations, which name a failure outside
 # BuildKit (a gate script, a smoke test).
-# Usage: ci-build-failure.sh <run-id>   or   gh run view <id> --log-failed | ci-build-failure.sh
+# Usage: ci-failure.sh <run-id>   or   gh run view <id> --log-failed | ci-failure.sh
 set -euo pipefail
 
 if [ $# -gt 0 ]; then
@@ -16,19 +16,18 @@ fi
 # within one buildx run, so a failed id is keyed by job and step.
 awk -F'\t' '
   {
-    job = $1; key = $1 SUBSEP $2
+    job = $1
     msg = $0; sub(/^[^\t]*\t[^\t]*\t[^ ]* /, "", msg)
-    n[job]++; line[job, n[job]] = msg; lkey[job, n[job]] = key
-    if (!(job in seen)) { seen[job] = 1; order[++jobs] = job }
-    if (match(msg, /^#[0-9]+ ERROR/)) failed[key, substr(msg, 1, index(msg, " "))] = 1
+    stepid = $1 SUBSEP $2 SUBSEP substr(msg, 1, index(msg, " "))
+    if (!(job in count)) order[++jobs] = job
+    count[job]++; text[job, count[job]] = msg; key[job, count[job]] = stepid
+    if (msg ~ /^#[0-9]+ ERROR/) failed[stepid] = 1
   }
   END {
     for (j = 1; j <= jobs; j++) {
       job = order[j]; print "== " job
-      for (i = 1; i <= n[job]; i++) {
-        msg = line[job, i]; id = substr(msg, 1, index(msg, " "))
-        if (((lkey[job, i], id) in failed) || msg ~ /^##\[error\]/) print msg
-      }
+      for (i = 1; i <= count[job]; i++)
+        if ((key[job, i] in failed) || text[job, i] ~ /^##\[error\]/) print text[job, i]
     }
   }
 '

@@ -604,7 +604,7 @@ test("smoke-one.sh runs one check from its single-quoted body, and only one", ()
   }
 });
 
-test("ci-build-failure keeps only the failed BuildKit step and error annotations, per job and step", () => {
+test("ci-failure keeps only the failed BuildKit step and error annotations, per job and step", () => {
   const ts = "2026-01-01T00:00:00.0000000Z";
   const log = [
     ["build (amd64)", "Build image", "#7 [fetch-a 1/1] RUN true"],
@@ -617,7 +617,7 @@ test("ci-build-failure keeps only the failed BuildKit step and error annotations
     ["publish / merge", "Gate", "noise"],
     ["publish / merge", "Gate", "##[error]gate regression"],
   ].map(([job, step, msg]) => `${job}\t${step}\t${ts} ${msg}`).join("\n") + "\n";
-  const result = spawnSync(".github/scripts/ci-build-failure.sh", [], { cwd: root, input: log, encoding: "utf8" });
+  const result = spawnSync(".github/scripts/ci-failure.sh", [], { cwd: root, input: log, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, [
     "== build (amd64)",
