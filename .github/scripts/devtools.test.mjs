@@ -604,13 +604,14 @@ test("smoke-one.sh runs one check from its single-quoted body, and only one", ()
   }
 });
 
-test("ci-build-failure keeps only the failed BuildKit step and error annotations, per job", () => {
+test("ci-build-failure keeps only the failed BuildKit step and error annotations, per job and step", () => {
   const ts = "2026-01-01T00:00:00.0000000Z";
   const log = [
     ["build (amd64)", "Build image", "#7 [fetch-a 1/1] RUN true"],
     ["build (amd64)", "Build image", "#9 [fetch-b 1/1] RUN false"],
     ["build (amd64)", "Build image", "#7 0.1 unrelated parallel step"],
-    ["build (amd64)", "Build image", "#9 0.2 the failing line"],
+    ["build (amd64)", "Build image", "#9 0.2 the failing\tline"],
+    ["build (amd64)", "Smoke build", "#9 0.3 same id, another buildx step"],
     ["build (amd64)", "Build image", "#9 ERROR: process did not complete"],
     ["build (amd64)", "Build image", "##[error]buildx failed"],
     ["publish / merge", "Gate", "noise"],
@@ -621,7 +622,7 @@ test("ci-build-failure keeps only the failed BuildKit step and error annotations
   assert.equal(result.stdout, [
     "== build (amd64)",
     "#9 [fetch-b 1/1] RUN false",
-    "#9 0.2 the failing line",
+    "#9 0.2 the failing\tline",
     "#9 ERROR: process did not complete",
     "##[error]buildx failed",
     "== publish / merge",
