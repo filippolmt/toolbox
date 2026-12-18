@@ -231,13 +231,27 @@ if [ -f "$_proximo_ca" ] || [ "${TOOLBOX_PROXIMO_ENABLED:-}" = "1" ]; then
     # attempt is best-effort so unavailable legacy Docker discovery cannot
     # block access; the watcher retries immediately in the background.
     if command -v docker >/dev/null 2>&1 && command -v proximo-hosts >/dev/null 2>&1; then
+        # The log lives on the state mount, shared by every container of the
+        # profile: each line carries a UTC timestamp and this container's
+        # hostname (its name), written as it arrives.
         _px_log="$HOME/.toolbox-state/proximo-hosts.log"
+        _px_stamp() {
+            local _line
+            while IFS= read -r _line || [ -n "$_line" ]; do
+                printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$HOSTNAME" "$_line"
+            done
+        }
         mkdir -p "$(dirname "$_px_log")" 2>/dev/null || true
-        if ! timeout 10s proximo-hosts >>"$_px_log" 2>&1; then
-            echo "proximo-hosts: initial sync failed or timed out" >>"$_px_log"
+        # pipefail carries proximo-hosts' (or timeout's) exit status through the stamp.
+        if ! timeout 10s proximo-hosts 2>&1 | _px_stamp >>"$_px_log"; then
+            echo "proximo-hosts: initial sync failed or timed out" | _px_stamp >>"$_px_log" || true
         fi
-        setsid nohup proximo-hosts --watch >>"$_px_log" 2>&1 </dev/null &
+        # The stamp runs inside the detached session too, so the watcher's
+        # pipeline outlives the shell as the bare watcher did.
+        export -f _px_stamp
+        setsid nohup bash -c 'proximo-hosts --watch 2>&1 | _px_stamp' >>"$_px_log" 2>&1 </dev/null &
         disown 2>/dev/null || true
+        unset -f _px_stamp
         unset _px_log
     fi
 fi
