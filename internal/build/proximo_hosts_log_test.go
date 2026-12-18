@@ -172,7 +172,7 @@ func TestProximoHostsLogTrimsInPlaceAtStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer peer.Close()
+	t.Cleanup(func() { _ = peer.Close() })
 
 	lines := h.run(t)
 
