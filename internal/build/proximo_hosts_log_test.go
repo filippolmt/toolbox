@@ -84,9 +84,9 @@ func (h *proximoLogHarness) run(t *testing.T, extraEnv ...string) []string {
 	return h.runScript(t, extractProximoBlock(t), extraEnv...)
 }
 
-// runScript is run for a block the test has adapted.
-func (h *proximoLogHarness) runScript(t *testing.T, block string, extraEnv ...string) []string {
-	t.Helper()
+// command builds the entrypoint stand-in: the block under the entrypoint's
+// shell options, with the harness's home, hostname and stubs.
+func (h *proximoLogHarness) command(block string, extraEnv ...string) *exec.Cmd {
 	cmd := exec.Command("bash", "-c", "set -euo pipefail\n_proximo_ca=/nonexistent\n"+block)
 	cmd.Env = append(os.Environ(), append([]string{
 		"HOME=" + h.dir,
@@ -94,6 +94,13 @@ func (h *proximoLogHarness) runScript(t *testing.T, block string, extraEnv ...st
 		"TOOLBOX_PROXIMO_ENABLED=1",
 		"PATH=" + h.bin + ":" + os.Getenv("PATH"),
 	}, extraEnv...)...)
+	return cmd
+}
+
+// runScript is run for a block the test has adapted.
+func (h *proximoLogHarness) runScript(t *testing.T, block string, extraEnv ...string) []string {
+	t.Helper()
+	cmd := h.command(block, extraEnv...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("proximo block: %v\n%s", err, out)
 	}
@@ -188,7 +195,8 @@ func TestProximoHostsLogTrimsInPlaceAtStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	var old strings.Builder
-	for i := 1; i <= proximoLogKeep+500; i++ {
+	const surplus = 500
+	for i := 1; i <= proximoLogKeep+surplus; i++ {
 		old.WriteString("old line " + strconv.Itoa(i) + "\n")
 	}
 	if err := os.WriteFile(h.log, []byte(old.String()), 0o644); err != nil {
@@ -208,7 +216,7 @@ func TestProximoHostsLogTrimsInPlaceAtStart(t *testing.T) {
 			kept = append(kept, l)
 		}
 	}
-	first, last := "old line "+strconv.Itoa(501), "old line "+strconv.Itoa(proximoLogKeep+500)
+	first, last := "old line "+strconv.Itoa(surplus+1), "old line "+strconv.Itoa(proximoLogKeep+surplus)
 	if len(kept) != proximoLogKeep || kept[0] != first || kept[len(kept)-1] != last {
 		t.Fatalf("kept %d old lines, want %q..%q (the last %d)", len(kept), first, last, proximoLogKeep)
 	}
@@ -249,14 +257,7 @@ fi
 exit 0`)
 	// The trailing sleep keeps the entrypoint stand-in alive while the
 	// watcher reads its parent, so the parent is not yet reparented.
-	cmd := exec.Command("bash", "-c", "set -euo pipefail\n_proximo_ca=/nonexistent\n"+extractProximoBlock(t)+"sleep 1\n")
-	cmd.Env = append(os.Environ(),
-		"HOME="+h.dir,
-		"HOSTNAME="+proximoLogHost,
-		"TOOLBOX_PROXIMO_ENABLED=1",
-		"PATH="+h.bin+":"+os.Getenv("PATH"),
-		"PX_SHAPE="+shape,
-	)
+	cmd := h.command(extractProximoBlock(t)+"sleep 1\n", "PX_SHAPE="+shape)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("proximo block: %v\n%s", err, out)
 	}
