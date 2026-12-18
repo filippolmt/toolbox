@@ -130,6 +130,9 @@ func (h *proximoLogHarness) awaitWatchDone(t *testing.T) []string {
 // timestamp and hostname, with the original text after them.
 func TestProximoHostsLogStampsEveryLine(t *testing.T) {
 	h := newProximoLogHarness(t)
+	// What the commands around the stamp write to their own stderr cannot be
+	// stamped, so it must not reach the log.
+	h.writeStub(t, "timeout", `echo "timeout: unstamped noise" >&2; shift; exec "$@"`)
 	lines := h.run(t, "PX_SYNC_EXIT=1")
 	want := []string{
 		"pinned 1 host(s) -> 192.0.2.1",
@@ -156,8 +159,8 @@ func TestProximoHostsLogStampsEveryLine(t *testing.T) {
 // non-zero exit or a timeout (124 from timeout) and only those.
 func TestProximoHostsLogReportsAFailedOrTimedOutSync(t *testing.T) {
 	const failure = "proximo-hosts: initial sync failed or timed out"
-	// runPastOptions stands in for a timeout that does not fire: it drops
-	// timeout's own arguments and runs the command.
+	// runPastOptions stands in for a timeout that does not fire: it drops the
+	// duration and runs the command.
 	const runPastOptions = `shift; exec "$@"`
 	for _, tc := range []struct {
 		name    string
