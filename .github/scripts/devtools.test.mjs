@@ -37,13 +37,16 @@ test("scratch and persistent coverage live in a Go-ignored directory", () => {
   assert.match(result.stdout, /-coverprofile=dist\/\.scratch\/coverage.out/);
 });
 
-test("check-devtools shellchecks every top-level .github/scripts shell script by glob, at default severity", () => {
+test("check-devtools shellchecks every .github/scripts shell script, recursively as CI does, at default severity", () => {
   const result = spawnSync("make", ["-n", "check-devtools"], { cwd: root, env: makeEnv, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   // A hand-kept list drifts from the directory: a new script went unchecked until listed.
   // Default severity, stricter than ci.yml's shellcheck job (-S error) on purpose: a warning here is a bug to fix.
-  assert.match(result.stdout, /^shellcheck \.github\/scripts\/\*\.sh$/m, result.stdout);
-  assert.doesNotMatch(result.stdout, /^shellcheck .*\.github\/scripts\/[\w-]+\.sh/m, result.stdout);
+  // Same file set as ci.yml's shellcheck job: its recursive find, not a top-level glob.
+  assert.match(result.stdout, /^find \.github\/scripts -name '\*\.sh' -print0 \| xargs -0 shellcheck$/m, result.stdout);
+  for (const line of result.stdout.split("\n").filter((l) => l.includes("shellcheck"))) {
+    assert.doesNotMatch(line, /\.github\/scripts\/[\w-]+\.sh/, line);
+  }
 });
 
 function coverageFixture(run) {

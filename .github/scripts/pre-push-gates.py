@@ -122,7 +122,7 @@ ROWS = [
      "make check-devtools", CALLER_WORKFLOW),
     Gate(lambda p: p.startswith(".github/scripts/") and p.endswith(".sh"),
      "find .github/scripts -name '*.sh' -print0 | xargs -0 shellcheck -S error", "ci.yml (shellcheck)",
-     "recursive, at error severity, as CI runs it; make check-devtools globs the top level only, at default severity"),
+     "at error severity, as CI runs it; make check-devtools lints the same files at default severity"),
     Gate(lambda p: p in (".github/scripts/host-share-git-rewrite.sh", "internal/build/assets/entrypoint.sh"),
      "make test-host-share", "none: no runner serves a Host Share", "from a Mac running Docker Desktop"),
     Gate(lambda p: p.startswith("internal/build/assets/") and p.endswith(".sh"),
