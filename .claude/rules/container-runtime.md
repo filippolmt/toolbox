@@ -493,12 +493,13 @@ them.
   `proximo-hosts-stamp` without hiding the sync's exit status, and the
   start-up trim rewrites the shared file in place, never by rename. The
   watcher and its stamp run as those named scripts, with no wrapping shell,
-  because `reloadBaseline` and `detachedBaseline` key on them. Pinned by
+  and both stay in `reloadBaseline` and `detachedBaseline`. Pinned by
   `TestResolveQueriesEachProximoPathOnceForEveryReader`,
   `TestPlanNeverRederivesTheProximoGate`,
   `TestStartSessionResolvesTheProximoGate`,
   `TestEntrypointSyncsProximoHostsBeforeTheWatcherAndShell`, the
-  `TestProximoHosts*` runtime tests (`TestProximoHostsLog*` for the log),
+  `TestProximoHosts*` runtime tests (`TestProximoHostsLog*` for the log,
+  `TestProximoHostsLogWatcherRunsWithoutAWrappingShell` for the shape),
   `TestFilterCasualties` and `TestDetachedCasualtiesOfAnIdleShellAreNone`. →
   [Proximo Route Projection](../../CONTEXT.md#proximo-route-projection),
   [proximo](../../docs/proximo.md)

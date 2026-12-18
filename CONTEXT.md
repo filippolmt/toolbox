@@ -2040,6 +2040,16 @@ publishes no inventory; legacy Proximo without that mount is unsupported and
 produces a non-fatal session warning. A failed read preserves the last valid
 block rather than projecting declared intent over unknown routing state.
 
+Both runs log to `~/.toolbox-state/proximo-hosts.log`, which every container of
+the profile shares, so each line goes through `proximo-hosts-stamp` for a UTC
+timestamp and the hostname. The watcher and the stamp are separate named
+processes with no shell around the pipe, because the reload and Detached Shell
+Refresh baselines recognise a process by its name, and a `bash -c` wrapper
+reduces to `bash`, a casualty. The pipe couples them: if the stamp dies, the
+watcher dies on its next write. Each start trims the shared log in place,
+since a rename would strand the other containers' open watchers on the
+unlinked file.
+
 Why the term exists: the Effective Route Inventory is Proximo-owned state, while
 projection is Toolbox's use of that state inside one network namespace. Naming
 them separately keeps inventory discovery out of container creation and gives
