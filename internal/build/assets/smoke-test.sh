@@ -896,6 +896,7 @@ _agentrinse_audit_check() (
     fixture=$(mktemp -d) || return 1
     trap '"'"'rm -rf "$fixture"'"'"' EXIT
     mkdir -p "$fixture/.claude/debug" &&
+        echo '"'"'{"projects":{}}'"'"' > "$fixture/.claude.json" &&
         echo fixture > "$fixture/.claude/debug/session.txt" &&
         HOME="$fixture" XDG_STATE_HOME="$fixture/state" CLAUDE_CONFIG_DIR="$fixture/.claude" \
             agentrinse audit --home "$fixture" --no-state --providers claude --json > "$fixture/report.json" &&
