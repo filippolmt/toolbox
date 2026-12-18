@@ -49,11 +49,36 @@ func TestInitDWiresPiEverywhereItWiresCodex(t *testing.T) {
 		}
 		// No lock. Each agent gets its own file under ~/.pi/agent/extensions/,
 		// so there is no shared writer to serialise.
-		for _, line := range piInstallStatement(s, piInstall) {
-			if lockCall.MatchString(line) {
-				t.Errorf("%s locks the pi install; it writes no shared file: %s", tc.script, strings.TrimSpace(line))
-			}
+		for _, line := range locksAroundInstall(s, piInstall) {
+			t.Errorf("%s locks the pi install; it writes no shared file: %s", tc.script, line)
 		}
+	}
+}
+
+// TestLocksAroundInstallSeesEveryLockForm holds the scan behind the no-lock
+// check to each way a lock can wrap the install, so it cannot pass by seeing
+// nothing.
+func TestLocksAroundInstallSeesEveryLockForm(t *testing.T) {
+	const install = "atuin setup --agents pi"
+	for _, tc := range []struct {
+		name, script, want string
+	}{
+		{"no lock", "# pi: no lock needed\nif " + install + "; then\n    : > m\nfi\n", ""},
+		{"flock in a trailing comment", "if " + install + "; then  # no flock: own file\nfi\n", ""},
+		{"lock in another paragraph", "toolbox_with_x_lock rm -f a\n\nif " + install + "; then\nfi\n", ""},
+		{"helper on the line", "if toolbox_with_x_lock " + install + "; then\nfi\n", "if toolbox_with_x_lock " + install + "; then"},
+		{"flock on the line", "flock 200 " + install + "\n", "flock 200 " + install},
+		{"flock on the line before", "flock 9\n" + install + "\n", "flock 9"},
+		{"subshell lock across a comment line", "(\n    flock 9\n    # pi\n    " + install + "\n) 9>f\n", "flock 9"},
+		{"helper around a multi-line sh -c", "toolbox_with_x_lock sh -c '\n    # pi\n    " + install + "'\n", "toolbox_with_x_lock sh -c '"},
+		{"helper around a wrapping function", "_pi() {\n    " + install + "\n}\n\nif toolbox_with_x_lock _pi; then\nfi\n", "if toolbox_with_x_lock _pi; then"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := strings.Join(locksAroundInstall(tc.script, install), "\n")
+			if got != tc.want {
+				t.Errorf("locksAroundInstall = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -64,25 +89,26 @@ var (
 	shellFuncDef = regexp.MustCompile(`^\s*(?:function\s+)?(\w+)\s*\(\)`)
 )
 
-// piInstallStatement returns, comments stripped, the lines of every
-// blank-line-delimited paragraph of script that runs install, plus every line
-// that calls a function such a paragraph defines: a lock taken on the line
-// before the install, around a multi-line block holding it, or around a
-// function wrapping it lands in one of them.
-// shortcut: a lock held from earlier in the script (an `exec 9>f; flock 9`
-// paragraph of its own) is not seen; widen to the whole script if one appears.
-func piInstallStatement(script, install string) []string {
+// locksAroundInstall returns, trimmed and comments aside, each line of script
+// that takes a lock around install: in a blank-line-delimited paragraph that
+// runs it, or on a line calling a function such a paragraph defines.
+// shortcut: a lock held from a paragraph of its own (`exec 9>f; flock 9` at the
+// top of the script) is not seen; widen to the whole script if one appears.
+func locksAroundInstall(script, install string) []string {
 	var code []string
 	for _, l := range strings.Split(script, "\n") {
 		code = append(code, shellComment.ReplaceAllString(l, ""))
 	}
-	var out []string
-	for _, para := range paragraphGap.Split(strings.Join(code, "\n"), -1) {
-		if !strings.Contains(para, install) {
+	var scope []string
+	for _, para := range paragraphGap.Split(script, -1) {
+		var lines []string
+		for _, l := range strings.Split(para, "\n") {
+			lines = append(lines, shellComment.ReplaceAllString(l, ""))
+		}
+		if !strings.Contains(strings.Join(lines, "\n"), install) {
 			continue
 		}
-		lines := strings.Split(para, "\n")
-		out = append(out, lines...)
+		scope = append(scope, lines...)
 		for _, l := range lines {
 			m := shellFuncDef.FindStringSubmatch(l)
 			if m == nil {
@@ -91,10 +117,16 @@ func piInstallStatement(script, install string) []string {
 			call := regexp.MustCompile(`\b` + regexp.QuoteMeta(m[1]) + `\b`)
 			for _, c := range code {
 				if call.MatchString(c) && !shellFuncDef.MatchString(c) {
-					out = append(out, c)
+					scope = append(scope, c)
 				}
 			}
 		}
 	}
-	return out
+	var locks []string
+	for _, l := range scope {
+		if lockCall.MatchString(l) {
+			locks = append(locks, strings.TrimSpace(l))
+		}
+	}
+	return locks
 }
