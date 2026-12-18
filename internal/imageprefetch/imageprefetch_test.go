@@ -106,8 +106,8 @@ func cacheBody(res result) string {
 		"\nimage_latest=" + res.image.latest +
 		"\nimage_state=" + res.image.state +
 		"\nimage_container=" + res.image.container +
-		"\ncli_update=" + flag[res.cliUpdate] +
-		"\ncli_latest=" + res.cliLatest + "\n"
+		"\ncli_update=" + flag[res.cli.update] +
+		"\ncli_latest=" + res.cli.latest + "\n"
 }
 
 // readCache returns the update-check body, or "" when the poll wrote none.
@@ -149,7 +149,7 @@ func TestPollAsksTheRegistryNothingWhileStampIsFresh(t *testing.T) {
 // until the probe cadence expires.
 func TestPollRetractsTheCLIBannerAfterTheHostCLIUpgrade(t *testing.T) {
 	dir := stateDir(t)
-	writeResult(dir, result{cliUpdate: true, cliLatest: "v1.2.3"})
+	writeResult(dir, result{cli: cliAxis{update: true, latest: "v1.2.3"}})
 	if !stamp(dir) {
 		t.Fatal("seed the attempt stamp")
 	}
@@ -162,7 +162,7 @@ func TestPollRetractsTheCLIBannerAfterTheHostCLIUpgrade(t *testing.T) {
 		CLIVersion: "v1.2.3",
 	})
 
-	if got, want := readCache(t, dir), cacheBody(result{image: imageAxis{state: stateNone}, cliLatest: "v1.2.3"}); got != want {
+	if got, want := readCache(t, dir), cacheBody(result{image: imageAxis{state: stateNone}, cli: cliAxis{latest: "v1.2.3"}}); got != want {
 		t.Errorf("cache = %q, want %q", got, want)
 	}
 }
@@ -172,7 +172,7 @@ func TestPollRetractsTheCLIBannerAfterTheHostCLIUpgrade(t *testing.T) {
 // local comparison must already have retracted the obsolete result.
 func TestPollRetractsTheCLIBannerBeforeAFailedProbe(t *testing.T) {
 	dir := stateDir(t)
-	writeResult(dir, result{cliUpdate: true, cliLatest: "v1.2.3"})
+	writeResult(dir, result{cli: cliAxis{update: true, latest: "v1.2.3"}})
 	path := filepath.Join(dir, stampFile)
 	if err := os.WriteFile(path, nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -190,7 +190,7 @@ func TestPollRetractsTheCLIBannerBeforeAFailedProbe(t *testing.T) {
 		CLIVersion: "v1.2.3",
 	})
 
-	if got, want := readCache(t, dir), cacheBody(result{image: imageAxis{state: stateNone}, cliLatest: "v1.2.3"}); got != want {
+	if got, want := readCache(t, dir), cacheBody(result{image: imageAxis{state: stateNone}, cli: cliAxis{latest: "v1.2.3"}}); got != want {
 		t.Errorf("cache = %q, want %q", got, want)
 	}
 }
@@ -201,13 +201,13 @@ func TestPollRetractsTheCLIBannerBeforeAFailedProbe(t *testing.T) {
 // real probe remains authoritative.
 func TestPollKeepsAProbePublishedDuringTheLocalInspect(t *testing.T) {
 	dir := stateDir(t)
-	writeResult(dir, result{image: imageAxis{latest: digestNew}, cliLatest: "v1.2.3"})
+	writeResult(dir, result{image: imageAxis{latest: digestNew}, cli: cliAxis{latest: "v1.2.3"}})
 	if !stamp(dir) {
 		t.Fatal("seed the attempt stamp")
 	}
 
 	cli := &dockertest.Fake{ImageInspectFn: func(context.Context, string) (client.ImageInspectResult, error) {
-		writeResult(dir, result{image: imageAxis{latest: digestNewer}, cliUpdate: true, cliLatest: "v1.2.4"})
+		writeResult(dir, result{image: imageAxis{latest: digestNewer}, cli: cliAxis{update: true, latest: "v1.2.4"}})
 		return inspectWith(digestOld), nil
 	}}
 	Poll(t.Context(), cli, Input{
@@ -217,7 +217,7 @@ func TestPollKeepsAProbePublishedDuringTheLocalInspect(t *testing.T) {
 		CLIVersion:      "v1.2.3",
 	})
 
-	if got, want := readCache(t, dir), cacheBody(result{image: imageAxis{latest: digestNewer, state: stateNone, container: digestOld}, cliUpdate: true, cliLatest: "v1.2.4"}); got != want {
+	if got, want := readCache(t, dir), cacheBody(result{image: imageAxis{latest: digestNewer, state: stateNone, container: digestOld}, cli: cliAxis{update: true, latest: "v1.2.4"}}); got != want {
 		t.Errorf("cache = %q, want %q", got, want)
 	}
 }
@@ -228,7 +228,7 @@ func TestPollKeepsAProbePublishedDuringTheLocalInspect(t *testing.T) {
 // merge its own axis into the latest cache rather than roll the CLI axis back.
 func TestPollPreservesAConcurrentAxisPublicationAcrossProcesses(t *testing.T) {
 	dir := stateDir(t)
-	writeResult(dir, result{image: imageAxis{latest: digestOld}, cliLatest: "v1.2.3"})
+	writeResult(dir, result{image: imageAxis{latest: digestOld}, cli: cliAxis{latest: "v1.2.3"}})
 	ready, release := filepath.Join(dir, "helper-ready"), filepath.Join(dir, "helper-release")
 
 	cmd := exec.Command(os.Args[0], "-test.run=^TestPollConcurrentWriterHelper$")
@@ -247,7 +247,7 @@ func TestPollPreservesAConcurrentAxisPublicationAcrossProcesses(t *testing.T) {
 		return err == nil
 	})
 
-	writeResult(dir, result{image: imageAxis{latest: digestNew}, cliUpdate: true, cliLatest: "v1.2.4"})
+	writeResult(dir, result{image: imageAxis{latest: digestNew}, cli: cliAxis{update: true, latest: "v1.2.4"}})
 	if err := os.WriteFile(release, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestPollPreservesAConcurrentAxisPublicationAcrossProcesses(t *testing.T) {
 		t.Fatalf("helper failed: %v\n%s", err, child.String())
 	}
 
-	if got, want := readCache(t, dir), cacheBody(result{image: imageAxis{latest: digestOld, state: stateNone, container: digestOld}, cliUpdate: true, cliLatest: "v1.2.4"}); got != want {
+	if got, want := readCache(t, dir), cacheBody(result{image: imageAxis{latest: digestOld, state: stateNone, container: digestOld}, cli: cliAxis{update: true, latest: "v1.2.4"}}); got != want {
 		t.Errorf("cache = %q, want %q", got, want)
 	}
 }
@@ -305,7 +305,7 @@ func TestResultLockIsReleasedWhenTheHolderExits(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		writeResult(dir, result{cliLatest: "v1.2.3"})
+		writeResult(dir, result{cli: cliAxis{latest: "v1.2.3"}})
 		close(done)
 	}()
 	select {
@@ -596,7 +596,7 @@ func TestPollReportsANewerCLI(t *testing.T) {
 	cli := &pollStub{inspects: []client.ImageInspectResult{inspectWith("")}}
 	Poll(t.Context(), cli.docker(), Input{Ref: testRef, StateDir: dir, CLIVersion: "v1.0.0"})
 
-	want := cacheBody(result{image: imageAxis{state: stateNone}, cliUpdate: true, cliLatest: "v1.2.3"})
+	want := cacheBody(result{image: imageAxis{state: stateNone}, cli: cliAxis{update: true, latest: "v1.2.3"}})
 	if got := readCache(t, dir); got != want {
 		t.Errorf("cache:\ngot  %q\nwant %q", got, want)
 	}
@@ -631,7 +631,7 @@ func TestPollKeepsTheAxisThatDidNotReach(t *testing.T) {
 	dir := stateDir(t)
 	releasesServer(t, 403, `{"message":"rate limited"}`)
 
-	seeded := cacheBody(result{image: imageAxis{latest: digestOld, state: stateNone, container: digestOld}, cliUpdate: true, cliLatest: "v1.2.3"})
+	seeded := cacheBody(result{image: imageAxis{latest: digestOld, state: stateNone, container: digestOld}, cli: cliAxis{update: true, latest: "v1.2.3"}})
 	if err := os.WriteFile(filepath.Join(dir, cacheFile), []byte(seeded), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -640,7 +640,7 @@ func TestPollKeepsTheAxisThatDidNotReach(t *testing.T) {
 	cli := &pollStub{inspects: []client.ImageInspectResult{inspectWith(digestNew)}, distDigest: digestNew}
 	Poll(t.Context(), cli.docker(), Input{Ref: testRef, ContainerDigest: digestOld, StateDir: dir, CLIVersion: "v1.0.0"})
 
-	want := cacheBody(result{image: imageAxis{update: true, latest: digestNew, state: stateReady, container: digestOld}, cliUpdate: true, cliLatest: "v1.2.3"})
+	want := cacheBody(result{image: imageAxis{update: true, latest: digestNew, state: stateReady, container: digestOld}, cli: cliAxis{update: true, latest: "v1.2.3"}})
 	if got := readCache(t, dir); got != want {
 		t.Errorf("cache:\ngot  %q\nwant %q", got, want)
 	}
@@ -1235,7 +1235,7 @@ func TestCacheFileWrittenByAnEarlierCLIReadsBackUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := result{image: imageAxis{update: true, latest: digestNew, state: stateReady, container: digestOld}, cliUpdate: true, cliLatest: "v1.2.4"}
+	want := result{image: imageAxis{update: true, latest: digestNew, state: stateReady, container: digestOld}, cli: cliAxis{update: true, latest: "v1.2.4"}}
 	if got := readResult(dir); got != want {
 		t.Errorf("readResult = %+v, want %+v", got, want)
 	}

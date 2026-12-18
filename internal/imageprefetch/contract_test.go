@@ -99,8 +99,10 @@ func renderedCache(t *testing.T) string {
 			state:     stateReady,
 			container: "sha256:c",
 		},
-		cliUpdate: true,
-		cliLatest: "v1.2.3",
+		cli: cliAxis{
+			update: true,
+			latest: "v1.2.3",
+		},
 	})
 	raw, err := os.ReadFile(dir + "/" + cacheFile)
 	if err != nil {

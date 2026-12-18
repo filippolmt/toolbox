@@ -410,8 +410,7 @@ func Poll(ctx context.Context, cli registryStore, in Input) {
 			res.image = next.image
 		}
 		if cliReached {
-			res.cliUpdate = next.cliUpdate
-			res.cliLatest = next.cliLatest
+			res.cli = next.cli
 		}
 		return true
 	})
@@ -421,9 +420,8 @@ func Poll(ctx context.Context, cli registryStore, in Input) {
 // leaf field is one key of the file. Keys are bound to the shell side by
 // TestUpdateCheckCacheContract.
 type result struct {
-	image     imageAxis
-	cliUpdate bool
-	cliLatest string
+	image imageAxis
+	cli   cliAxis
 }
 
 // imageAxis is the image half of the cache, held together so the verdict and
@@ -437,6 +435,13 @@ type imageAxis struct {
 	// be about another container: the renderer shows it only to the shell
 	// whose TOOLBOX_IMAGE_DIGEST matches (ADR 0027).
 	container string
+}
+
+// cliAxis is the CLI half of the cache, grouped like imageAxis so Poll merges
+// each axis in one assignment.
+type cliAxis struct {
+	update bool
+	latest string
 }
 
 // judgeSession sets the image verdict and the container it is about in one
@@ -510,8 +515,8 @@ func collectCLI(ctx context.Context, in Input, res result) (result, bool) {
 	if err != nil {
 		return res, false
 	}
-	res.cliLatest = tag
-	res.cliUpdate = newerVersion(in.CLIVersion, tag)
+	res.cli.latest = tag
+	res.cli.update = newerVersion(in.CLIVersion, tag)
 	return res, true
 }
 
@@ -524,14 +529,14 @@ func comparableCLIVersion(v string) bool {
 // stale banner even when the next probe fails.
 func publishCachedCLI(in Input) {
 	mutateResult(in.StateDir, func(res *result) bool {
-		if !comparableCLIVersion(in.CLIVersion) || res.cliLatest == "" {
+		if !comparableCLIVersion(in.CLIVersion) || res.cli.latest == "" {
 			return false
 		}
-		update := newerVersion(in.CLIVersion, res.cliLatest)
-		if res.cliUpdate == update {
+		update := newerVersion(in.CLIVersion, res.cli.latest)
+		if res.cli.update == update {
 			return false
 		}
-		res.cliUpdate = update
+		res.cli.update = update
 		return true
 	})
 }
@@ -723,9 +728,9 @@ func readResult(stateDir string) result {
 		case "image_container":
 			res.image.container = value
 		case "cli_update":
-			res.cliUpdate = value == "1"
+			res.cli.update = value == "1"
 		case "cli_latest":
-			res.cliLatest = value
+			res.cli.latest = value
 		}
 	}
 	return res
@@ -777,8 +782,8 @@ func writeResultUnlocked(stateDir string, res result) {
 		"image_latest=" + res.image.latest,
 		"image_state=" + res.image.state,
 		"image_container=" + res.image.container,
-		"cli_update=" + boolField(res.cliUpdate),
-		"cli_latest=" + res.cliLatest,
+		"cli_update=" + boolField(res.cli.update),
+		"cli_latest=" + res.cli.latest,
 		"",
 	}, "\n")
 	// Best-effort: a full or read-only state mount costs a banner, not a shell.
