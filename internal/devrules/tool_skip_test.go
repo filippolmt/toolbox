@@ -109,9 +109,8 @@ func walkTestFiles(t *testing.T, root string, fn func(rel, body string)) {
 	}
 }
 
-// TestWalkTestFilesSkipsNestedWorktrees: an agent worktree under
-// .claude/worktrees/ is a separate checkout whose .git is a file, not a
-// directory; walking into it would answer for another branch's tests.
+// TestWalkTestFilesSkipsNestedWorktrees pins walkTestFiles' skip of a nested
+// checkout whose .git is a file, while the root's own .git does not end the walk.
 func TestWalkTestFilesSkipsNestedWorktrees(t *testing.T) {
 	root := t.TempDir()
 	wt := filepath.Join(root, ".claude", "worktrees", "agent-1")
