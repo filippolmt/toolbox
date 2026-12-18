@@ -57,7 +57,7 @@ func citedMakeTargets(body string) []string {
 }
 
 // markdownDocs returns the repo-relative path and body of every Markdown file
-// under citedDocRoots.
+// under citedDocRoots, nested checkouts left out.
 func markdownDocs(t *testing.T, root string) map[string]string {
 	t.Helper()
 	docs := map[string]string{}
@@ -71,7 +71,7 @@ func markdownDocs(t *testing.T, root string) map[string]string {
 				return err
 			}
 			rel = filepath.ToSlash(rel)
-			if d.IsDir() && citedDocSkips[rel] {
+			if d.IsDir() && (citedDocSkips[rel] || isNestedCheckout(root, path)) {
 				return filepath.SkipDir
 			}
 			if d.IsDir() || !strings.HasSuffix(rel, ".md") {
@@ -89,6 +89,38 @@ func markdownDocs(t *testing.T, root string) map[string]string {
 		}
 	}
 	return docs
+}
+
+// TestMarkdownDocsSkipsNestedCheckouts: a checkout nested under a cited root,
+// such as a clone under docs/, holds another branch's prose and is skipped.
+func TestMarkdownDocsSkipsNestedCheckouts(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"docs/a.md":              "a\n",
+		"docs/clone/.git/HEAD":   "x\n",
+		"docs/clone/b.md":        "b\n",
+		".claude/skills/wt/.git": "gitdir: x\n",
+		".claude/skills/wt/c.md": "c\n",
+		".claude/rules/keep.txt": "",
+	}
+	// Every cited root must exist or the walk fails: the top-level files and
+	// .claude/rules are placeholders, and only docs below a root are compared.
+	for _, start := range citedDocRoots {
+		if strings.HasSuffix(start, ".md") {
+			files[start] = "top\n"
+		}
+	}
+	writeTree(t, root, files)
+	var got []string
+	for rel := range markdownDocs(t, root) {
+		if strings.Contains(rel, "/") {
+			got = append(got, rel)
+		}
+	}
+	slices.Sort(got)
+	if want := []string{"docs/a.md"}; !slices.Equal(got, want) {
+		t.Errorf("read %v, want %v", got, want)
+	}
 }
 
 // TestCitedMakeTargetsAndScriptsExist holds prose to the Makefile and to
