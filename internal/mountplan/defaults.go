@@ -6,7 +6,8 @@ import (
 )
 
 // StateMountTarget is the container path of the mount carrying toolbox's own
-// disposable state — shell history, the compdump, the update-check cache.
+// state — shell history, the compdump, the update-check cache — and the config
+// users relocate there (known_hosts, zshrc.d, user-installed tools' dirs).
 // Named as a constant because StateDirPath looks the entry up by it: the
 // host-side update prefetch writes into that directory and the in-container
 // prompt hook reads it back at exactly this path, so the *target* is what

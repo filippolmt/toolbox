@@ -46,3 +46,7 @@ Good practices:
 ### [`tldr.sh`](./tldr.sh) — `tldr` CLI
 
 Installs [`tldr`](https://tldr.sh) globally on first shell. The npm-global prefix is persisted via the `~/.toolbox/npm-global` mount, so subsequent shells skip the install. Minimal template for any single-binary npm CLI you want available in `toolbox shell` without baking it into the image.
+
+### [`npm-cli-with-state.sh`](./npm-cli-with-state.sh) — npm CLI with persistent config and state
+
+Template for an npm CLI that writes config or state under `$HOME` (for example `~/.config/<cli>`, `~/.local/state/<cli>`), outside every mount. Set the package, binary, directories and optional skill path at the top. Each directory becomes a symlink into `~/.toolbox-state/<cli>/`, so it survives container recreation and, like the binary and the skill, gets its own copy per profile unless shared back with `--share`. A profile reads its own `startup.d`, so copy the hook into `~/.toolbox/profiles/<name>/startup.d/` for each profile that needs the CLI. A path already present that is not a symlink is left in place, with a message naming where to move it.

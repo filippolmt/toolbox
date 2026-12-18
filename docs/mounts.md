@@ -227,13 +227,17 @@ mounts:
 
 Per-project in the repo's `.toolbox.yaml`, or global in `~/.toolbox.yaml` if the tool follows you everywhere. Bindings are fixed at container creation, so this too takes a `toolbox stop`.
 
+A mount you add stays on the host root under a [profile](#profiles), so every profile shares that state: the config is chosen by directory, not by profile. To get a per-profile copy from `--profile` alone, link the directory into `~/.toolbox-state/` from a [startup hook](#startup-hooks) instead — the `state` mount follows the profile. [`examples/startup.d/npm-cli-with-state.sh`](https://github.com/filippolmt/toolbox/tree/main/examples/startup.d/npm-cli-with-state.sh) does this for an npm CLI, and copies an agent skill the package ships into `~/.claude/skills/`.
+
 **3. Reinstall it on every shell.** Last resort, for tools whose state is genuinely regenerable or whose paths move between versions: do the install from a startup hook (below) and accept the cost on each session.
 
 ## Startup hooks
 
-Drop any `*.sh` file into `~/.toolbox/startup.d/` on the host and it will be executed by the entrypoint on every `toolbox shell`, before your zsh prompt. Use this for per-user bootstrap that should not live in the image (installing Claude Code skill packs, `direnv` shims, custom env bootstrap, etc.). Hooks run as the toolbox user, share the mounted credentials, and can write to the per-user npm prefix at `~/.toolbox/npm-global/` without needing root.
+Drop any `*.sh` file into `~/.toolbox/startup.d/` on the host and it will be executed by the entrypoint on every `toolbox shell`, before your zsh prompt. Use this for per-user bootstrap that should not live in the image (installing Claude Code skill packs, `direnv` shims, custom env bootstrap, etc.). Hooks run as the toolbox user, share the mounted credentials, and can write to the per-user npm prefix at `~/.toolbox/npm-global/` (`~/.toolbox/profiles/<name>/npm-global/` under a profile) without needing root.
 
-See [`examples/startup.d/`](https://github.com/filippolmt/toolbox/tree/main/examples/startup.d/) for a ready-to-copy example that installs a single-binary npm CLI on first shell.
+See [`examples/startup.d/`](https://github.com/filippolmt/toolbox/tree/main/examples/startup.d/) for ready-to-copy examples: a single-binary npm CLI installed on first shell, and an npm CLI whose config and state persist per profile.
+
+`startup.d` is a default mount, so a [profile](#profiles) reads its own `~/.toolbox/profiles/<name>/startup.d/` unless `--share startup.d` keeps it on the host root: copy a hook there for every profile that needs it.
 
 ### Per-repo startup hooks
 
