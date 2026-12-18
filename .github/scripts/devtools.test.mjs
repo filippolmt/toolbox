@@ -42,7 +42,7 @@ test("check-devtools shellchecks every .github/scripts shell script, recursively
   assert.equal(result.status, 0, result.stderr);
   // A hand-kept list drifts from the directory: a new script went unchecked until listed.
   // Default severity, stricter than ci.yml's shellcheck job (-S error) on purpose: a warning here is a bug to fix.
-  // Same file set as ci.yml's shellcheck job: its recursive find, not a top-level glob.
+  // Same file set as ci.yml's shellcheck job on .github/scripts: its recursive find, not a top-level glob.
   assert.match(result.stdout, /^find \.github\/scripts -name '\*\.sh' -print0 \| xargs -0 shellcheck$/m, result.stdout);
   for (const line of result.stdout.split("\n").filter((l) => l.includes("shellcheck"))) {
     assert.doesNotMatch(line, /\.github\/scripts\/[\w-]+\.sh/, line);
