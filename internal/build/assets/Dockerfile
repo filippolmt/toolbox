@@ -2144,6 +2144,8 @@ ENV CHROME_PATH=/usr/local/bin/playwright-chromium
 # fallback: proximo.hosts labels over docker.sock) and rewrites a managed block
 # pinning served bare + qualified names to host-gateway at startup and runtime.
 COPY --link --chmod=0755 bin/proximo-hosts /usr/local/bin/proximo-hosts
+# Stamps each proximo-hosts.log line with UTC time and the container hostname.
+COPY --link --chmod=0755 bin/proximo-hosts-stamp /usr/local/bin/proximo-hosts-stamp
 # Android toolchain installer and its shell env (ADR 0017). The SDK, the
 # Gradle JDK and the Foreign-Arch Runtime live in the android-sdk bind, never
 # in the image; `android-sdk-install --accept-licenses` fills it, and zshrc

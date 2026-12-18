@@ -24,7 +24,7 @@ func TestEntrypointSyncsProximoHostsBeforeTheWatcherAndShell(t *testing.T) {
 	text := string(body)
 	routeGate := strings.Index(text, `if [ -f "$_proximo_ca" ] || [ "${TOOLBOX_PROXIMO_ENABLED:-}" = "1" ]; then`)
 	sync := strings.Index(text, "if ! timeout ")
-	watch := strings.Index(text, "setsid nohup bash -c 'proximo-hosts --watch")
+	watch := strings.Index(text, "setsid nohup proximo-hosts --watch")
 	shell := strings.LastIndex(text, `exec "$@"`)
 	if routeGate < 0 || sync < 0 || watch < 0 || shell < 0 {
 		t.Fatalf("entrypoint startup sequence missing: gate=%d sync=%d watch=%d shell=%d", routeGate, sync, watch, shell)

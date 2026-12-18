@@ -1,6 +1,7 @@
 package build
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,6 +50,13 @@ func newProximoLogHarness(t *testing.T) *proximoLogHarness {
 	dir := t.TempDir()
 	h := &proximoLogHarness{dir: dir, bin: filepath.Join(dir, "bin"), log: filepath.Join(dir, ".toolbox-state", "proximo-hosts.log")}
 	if err := os.Mkdir(h.bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stamp, err := fs.ReadFile(Assets, AssetDir+"/bin/proximo-hosts-stamp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.bin, "proximo-hosts-stamp"), stamp, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	h.writeStub(t, "docker", "exit 0")
@@ -128,14 +136,17 @@ func TestProximoHostsLogStampsEveryLine(t *testing.T) {
 // non-zero exit or a timeout (124 from timeout) and only those.
 func TestProximoHostsLogReportsAFailedOrTimedOutSync(t *testing.T) {
 	const failure = "proximo-hosts: initial sync failed or timed out"
+	// runPastOptions stands in for a timeout that does not fire: it drops
+	// timeout's own arguments and runs the command.
+	const runPastOptions = `while [ "$1" != proximo-hosts ]; do shift; done; exec "$@"`
 	for _, tc := range []struct {
 		name    string
 		timeout string
 		env     []string
 		want    bool
 	}{
-		{name: "success", timeout: `shift; exec "$@"`, want: false},
-		{name: "non-zero exit", timeout: `shift; exec "$@"`, env: []string{"PX_SYNC_EXIT=3"}, want: true},
+		{name: "success", timeout: runPastOptions, want: false},
+		{name: "non-zero exit", timeout: runPastOptions, env: []string{"PX_SYNC_EXIT=3"}, want: true},
 		{name: "timed out", timeout: `exit 124`, want: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

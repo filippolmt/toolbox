@@ -490,12 +490,15 @@ them.
   before the shell, then starts its watcher. Container creation never parses
   the inventory or lists routes. Trust setup stays in `entrypoint.sh`, not a
   catalog init script. Every line reaching `proximo-hosts.log` goes through
-  the stamp without hiding the sync's exit status, and the start-up trim
-  rewrites the shared file in place, never by rename. Pinned by
+  `proximo-hosts-stamp` without hiding the sync's exit status, and the
+  start-up trim rewrites the shared file in place, never by rename. The
+  watcher and its stamp run as those named scripts, with no wrapping shell,
+  because `reloadBaseline` and `detachedBaseline` key on them. Pinned by
   `TestResolveQueriesEachProximoPathOnceForEveryReader`,
   `TestPlanNeverRederivesTheProximoGate`,
   `TestStartSessionResolvesTheProximoGate`,
-  `TestEntrypointSyncsProximoHostsBeforeTheWatcherAndShell` and the
-  `TestProximoHosts*` runtime tests (`TestProximoHostsLog*` for the log). →
+  `TestEntrypointSyncsProximoHostsBeforeTheWatcherAndShell`, the
+  `TestProximoHosts*` runtime tests (`TestProximoHostsLog*` for the log),
+  `TestFilterCasualties` and `TestDetachedCasualtiesOfAnIdleShellAreNone`. →
   [Proximo Route Projection](../../CONTEXT.md#proximo-route-projection),
   [proximo](../../docs/proximo.md)

@@ -233,14 +233,8 @@ if [ -f "$_proximo_ca" ] || [ "${TOOLBOX_PROXIMO_ENABLED:-}" = "1" ]; then
     if command -v docker >/dev/null 2>&1 && command -v proximo-hosts >/dev/null 2>&1; then
         # The log lives on the state mount, shared by every container of the
         # profile: each line carries a UTC timestamp and this container's
-        # hostname (its name), written as it arrives.
+        # hostname (its name), through proximo-hosts-stamp.
         _px_log="$HOME/.toolbox-state/proximo-hosts.log"
-        _px_stamp() {
-            local _line
-            while IFS= read -r _line || [ -n "$_line" ]; do
-                printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$HOSTNAME" "$_line"
-            done
-        }
         mkdir -p "$(dirname "$_px_log")" 2>/dev/null || true
         # Keep the last 1000 lines. Rewrite in place, never rename: other
         # containers' watchers hold the file open for append and keep writing
@@ -249,16 +243,16 @@ if [ -f "$_proximo_ca" ] || [ "${TOOLBOX_PROXIMO_ENABLED:-}" = "1" ]; then
             _px_tail=$(tail -n 1000 "$_px_log") && printf '%s\n' "$_px_tail" >"$_px_log" || true
             unset _px_tail
         fi
-        # pipefail carries proximo-hosts' (or timeout's) exit status through the stamp.
-        if ! timeout 10s proximo-hosts 2>&1 | _px_stamp >>"$_px_log"; then
-            echo "proximo-hosts: initial sync failed or timed out" | _px_stamp >>"$_px_log" || true
+        # pipefail carries proximo-hosts' (or timeout's) exit status through the
+        # stamp. The stamp waits for every writer of the pipe, so -k bounds a
+        # child that outlives the TERM too.
+        if ! timeout -k 2s 10s proximo-hosts 2>&1 | proximo-hosts-stamp >>"$_px_log"; then
+            echo "proximo-hosts: initial sync failed or timed out" | proximo-hosts-stamp >>"$_px_log" || true
         fi
-        # The stamp runs inside the detached session too, so the watcher's
-        # pipeline outlives the shell as the bare watcher did.
-        export -f _px_stamp
-        setsid nohup bash -c 'proximo-hosts --watch 2>&1 | _px_stamp' >>"$_px_log" 2>&1 </dev/null &
+        # Both ends detach as the bare watcher did. No wrapping shell: the
+        # process table keeps the two names the reload baselines know.
+        setsid nohup proximo-hosts --watch 2>&1 </dev/null | setsid nohup proximo-hosts-stamp >>"$_px_log" 2>&1 &
         disown 2>/dev/null || true
-        unset -f _px_stamp
         unset _px_log
     fi
 fi
