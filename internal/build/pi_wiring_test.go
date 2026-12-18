@@ -22,10 +22,7 @@ import (
 // case the marker recording the install, which lives in the state volume,
 // outlives it, so the retry never fires.
 func TestInitDWiresPiEverywhereItWiresCodex(t *testing.T) {
-	// piInstall installs atuin's pi hook; lockOnLine matches a lock taken on
-	// the same line, by helper or bare flock.
 	const piInstall = "atuin setup --only --agent-history --agents pi"
-	lockOnLine := regexp.MustCompile(`\btoolbox_with_\w+_lock\b|\bflock\b`)
 
 	for _, tc := range []struct {
 		script string
@@ -52,10 +49,52 @@ func TestInitDWiresPiEverywhereItWiresCodex(t *testing.T) {
 		}
 		// No lock. Each agent gets its own file under ~/.pi/agent/extensions/,
 		// so there is no shared writer to serialise.
-		for _, line := range strings.Split(s, "\n") {
-			if strings.Contains(line, piInstall) && lockOnLine.MatchString(line) {
+		for _, line := range piInstallStatement(s, piInstall) {
+			if lockCall.MatchString(line) {
 				t.Errorf("%s locks the pi install; it writes no shared file: %s", tc.script, strings.TrimSpace(line))
 			}
 		}
 	}
+}
+
+var (
+	lockCall     = regexp.MustCompile(`\btoolbox_with_\w+_lock\b|\bflock\b`)
+	shellComment = regexp.MustCompile(`(^|\s)#.*$`)
+	paragraphGap = regexp.MustCompile(`\n[ \t]*\n`)
+	shellFuncDef = regexp.MustCompile(`^\s*(?:function\s+)?(\w+)\s*\(\)`)
+)
+
+// piInstallStatement returns, comments stripped, the lines of every
+// blank-line-delimited paragraph of script that runs install, plus every line
+// that calls a function such a paragraph defines: a lock taken on the line
+// before the install, around a multi-line block holding it, or around a
+// function wrapping it lands in one of them.
+// shortcut: a lock held from earlier in the script (an `exec 9>f; flock 9`
+// paragraph of its own) is not seen; widen to the whole script if one appears.
+func piInstallStatement(script, install string) []string {
+	var code []string
+	for _, l := range strings.Split(script, "\n") {
+		code = append(code, shellComment.ReplaceAllString(l, ""))
+	}
+	var out []string
+	for _, para := range paragraphGap.Split(strings.Join(code, "\n"), -1) {
+		if !strings.Contains(para, install) {
+			continue
+		}
+		lines := strings.Split(para, "\n")
+		out = append(out, lines...)
+		for _, l := range lines {
+			m := shellFuncDef.FindStringSubmatch(l)
+			if m == nil {
+				continue
+			}
+			call := regexp.MustCompile(`\b` + regexp.QuoteMeta(m[1]) + `\b`)
+			for _, c := range code {
+				if call.MatchString(c) && !shellFuncDef.MatchString(c) {
+					out = append(out, c)
+				}
+			}
+		}
+	}
+	return out
 }
