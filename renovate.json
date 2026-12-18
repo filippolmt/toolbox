@@ -53,6 +53,11 @@
       "minimumReleaseAge": "3 hours"
     },
     {
+      "description": "Temurin waits longer than the other release pins: Adoptium publishes the release and then adds each platform's JDK over days, and the binary API android-sdk-install.sh calls has no tarball for an architecture until its upload lands. docker-ci installs only the amd64 JDK, so an aarch64 gap reaches users, not CI. Sized above the longest aarch64 lag measured across recent temurin21 releases (commit and PR for #1393).",
+      "matchDepNames": ["temurin21"],
+      "minimumReleaseAge": "8 days"
+    },
+    {
       "description": "The typescript nested under typescript-language-server exists only to provide tsserver.js, which the native (Go) majors from 7 on no longer ship. Hold it below 7 until typescript-language-server can drive the native server.",
       "matchDepNames": ["typescript-tsserver"],
       "allowedVersions": "<7"
