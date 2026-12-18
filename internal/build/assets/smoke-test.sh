@@ -932,9 +932,9 @@ check_optional  "worktrunk git floor" wt bash -c '"'"'d=$(mktemp -d) && trap "rm
 check_optional  "worktrunk prunes squash merges" wt bash -c '"'"'d=$(mktemp -d) && trap "rm -rf \"$d\"" EXIT && cd "$d" && g() { git -c user.name=smoke -c user.email=smoke@localhost "$@"; } && git init -q -b main && g commit -q --allow-empty -m init && g switch -q -c done && echo a >a && g add a && g commit -q -m a && g switch -q -c open main && echo b >b && g add b && g commit -q -m b && g switch -q main && g merge -q --squash done >/dev/null && g commit -q -m squash && echo c >c && g add c && g commit -q -m later && out=$(wt step prune --dry-run --min-age=0s --format=json) && printf "%s" "$out" | grep -q "\"branch\": *\"done\"" && ! printf "%s" "$out" | grep -q "\"branch\": *\"open\"" && echo "done pruned, open kept"'"'"'
 # Global skills baked from the release of each tool; init.d syncs them into every
 # agent. The build already fails on an empty one (`test -s`); this catches a
-# COPY that dropped the tree.
+# COPY that dropped the tree, and for gh a lost patch of the fetch-gh stage.
 check_optional  "worktrunk skill shipped" wt test -s /usr/local/share/toolbox/skills/worktrunk/SKILL.md
-check_optional  "gh skill shipped" gh sh -c "test -s /usr/local/share/toolbox/skills/gh/SKILL.md && grep -q toolbox-gh-monitoring /usr/local/share/toolbox/skills/gh/SKILL.md && grep -qx '"'"'description: Read before running any gh command\..*'"'"' /usr/local/share/toolbox/skills/gh/SKILL.md && echo present"
+check_optional  "gh skill shipped" gh sh -c "test -s /usr/local/share/toolbox/skills/gh/SKILL.md && grep -q toolbox-gh-monitoring /usr/local/share/toolbox/skills/gh/SKILL.md && grep -qx '"'"'description: Read before running any gh command\..*, and watching CI runs and PR checks\.'"'"' /usr/local/share/toolbox/skills/gh/SKILL.md && echo present"
 check_optional  "glab skill shipped" glab test -s /usr/local/share/toolbox/skills/glab/SKILL.md
 check_optional  "herdr skill shipped" herdr test -s /usr/local/share/toolbox/skills/herdr/SKILL.md
 check_optional  "docker"    docker   docker --version
