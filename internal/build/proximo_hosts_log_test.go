@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -119,5 +120,82 @@ func TestProximoHostsLogStampsEveryLine(t *testing.T) {
 		if !proximoLogLine.MatchString(l) {
 			t.Errorf("log line lacks the timestamp and hostname prefix: %q", l)
 		}
+	}
+}
+
+// TestProximoHostsLogReportsAFailedOrTimedOutSync: the stamp's pipe must not
+// hide the initial sync's exit status, so the failure line still follows a
+// non-zero exit or a timeout (124 from timeout) and only those.
+func TestProximoHostsLogReportsAFailedOrTimedOutSync(t *testing.T) {
+	const failure = "proximo-hosts: initial sync failed or timed out"
+	for _, tc := range []struct {
+		name    string
+		timeout string
+		env     []string
+		want    bool
+	}{
+		{name: "success", timeout: `shift; exec "$@"`, want: false},
+		{name: "non-zero exit", timeout: `shift; exec "$@"`, env: []string{"PX_SYNC_EXIT=3"}, want: true},
+		{name: "timed out", timeout: `exit 124`, want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newProximoLogHarness(t)
+			h.writeStub(t, "timeout", tc.timeout)
+			got := strings.Contains(strings.Join(h.run(t, tc.env...), "\n"), failure)
+			if got != tc.want {
+				t.Fatalf("failure line present = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// proximoLogKeep mirrors the entrypoint's trim bound.
+const proximoLogKeep = 1000
+
+// TestProximoHostsLogTrimsInPlaceAtStart: a log longer than the bound is cut
+// to its last lines before this container appends, and a writer that already
+// holds the file open in append mode, as another container's watcher does,
+// keeps landing in the trimmed file.
+func TestProximoHostsLogTrimsInPlaceAtStart(t *testing.T) {
+	h := newProximoLogHarness(t)
+	if err := os.MkdirAll(filepath.Dir(h.log), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var old strings.Builder
+	for i := 1; i <= proximoLogKeep+500; i++ {
+		old.WriteString("old line " + strconv.Itoa(i) + "\n")
+	}
+	if err := os.WriteFile(h.log, []byte(old.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	peer, err := os.OpenFile(h.log, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+
+	lines := h.run(t)
+
+	var kept []string
+	for _, l := range lines {
+		if strings.HasPrefix(l, "old line ") {
+			kept = append(kept, l)
+		}
+	}
+	if len(kept) != proximoLogKeep || kept[0] != "old line 501" || kept[len(kept)-1] != "old line 1500" {
+		t.Fatalf("kept %d old lines (first %q), want the last %d", len(kept), kept[0], proximoLogKeep)
+	}
+	if len(lines) > proximoLogKeep+10 {
+		t.Fatalf("log holds %d lines after the trim, want at most %d plus this container's output", len(lines), proximoLogKeep)
+	}
+	if _, err := peer.WriteString("peer after trim\n"); err != nil {
+		t.Fatal(err)
+	}
+	after := readLines(t, h.log)
+	if got := after[len(after)-1]; got != "peer after trim" {
+		t.Fatalf("a writer opened before the trim no longer lands in the log; last line %q", got)
+	}
+	if len(after) != len(lines)+1 {
+		t.Fatalf("peer write left %d lines, want %d: it must append, not write at its old offset", len(after), len(lines)+1)
 	}
 }

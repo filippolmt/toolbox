@@ -242,6 +242,13 @@ if [ -f "$_proximo_ca" ] || [ "${TOOLBOX_PROXIMO_ENABLED:-}" = "1" ]; then
             done
         }
         mkdir -p "$(dirname "$_px_log")" 2>/dev/null || true
+        # Keep the last 1000 lines. Rewrite in place, never rename: other
+        # containers' watchers hold the file open for append and keep writing
+        # into the same inode. A line they write during the cut may be lost.
+        if [ -f "$_px_log" ] && [ "$(wc -l <"$_px_log")" -gt 1000 ]; then
+            _px_tail=$(tail -n 1000 "$_px_log") && printf '%s\n' "$_px_tail" >"$_px_log" || true
+            unset _px_tail
+        fi
         # pipefail carries proximo-hosts' (or timeout's) exit status through the stamp.
         if ! timeout 10s proximo-hosts 2>&1 | _px_stamp >>"$_px_log"; then
             echo "proximo-hosts: initial sync failed or timed out" | _px_stamp >>"$_px_log" || true
