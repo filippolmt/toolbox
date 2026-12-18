@@ -14,7 +14,7 @@
   },
   "packageRules": [
     {
-      "description": "Group every update — including major — into a single PR and auto-merge it as soon as CI is green. platformAutomerge true uses GitHub native auto-merge: the PR merges the moment required status checks pass, no time window. Requires branch protection on main with the CI workflow set as a required check.",
+      "description": "Group every update — including major — into a single PR and auto-merge it as soon as CI is green. platformAutomerge true uses GitHub native auto-merge: the PR merges the moment required status checks pass, no time window. The required checks are those of the main-protection ruleset; docker-ci is one of them and always reports. See Renovate automerge in docs/internals/image-build.md.",
       "matchPackageNames": ["*"],
       "groupName": "all dependencies",
       "groupSlug": "all",
@@ -22,7 +22,7 @@
       "automergeType": "pr"
     },
     {
-      "description": "Runtime image (Dockerfile) deps get their own PR, split out of the catch-all group above (later rule wins on groupName). Schedule/automerge are inherited from the catch-all. The Go version is NOT here — it lives in go.mod's toolchain directive and reaches the image as a GO_VERSION build-arg naming a go.dev tarball. The golang *Docker image* used by the Makefile's test container is pinned separately (GO_IMAGE_VERSION), because Docker Hub publishes that tag later than the release.",
+      "description": "Runtime image (Dockerfile) deps get their own PR, split out of the catch-all group above (later rule wins on groupName). Automerge is inherited from the catch-all. The Go version is NOT here — it lives in go.mod's toolchain directive and reaches the image as a GO_VERSION build-arg naming a go.dev tarball. The golang *Docker image* used by the Makefile's test container is pinned separately (GO_IMAGE_VERSION), because Docker Hub publishes that tag later than the release.",
       "matchFileNames": ["internal/build/assets/Dockerfile"],
       "groupName": "dockerfile image",
       "groupSlug": "dockerfile"
