@@ -212,14 +212,15 @@ func TestOrcaInitInstallsVerifiesAndStarts(t *testing.T) {
 				t.Errorf("current -> %q (%v), want v1.4.262", link, err)
 			}
 			served := readFile(t, filepath.Join(data, "served"))
-			for _, want := range []string{"orca-ide serve", "--json"} {
-				if !strings.Contains(served, want) {
-					t.Errorf("server argv %q lacks %q", served, want)
-				}
+			if !strings.Contains(served, "orca-ide serve") {
+				t.Errorf("server argv %q lacks %q", served, "orca-ide serve")
 			}
-			// Each valued flag by its whole value, not a prefix: --port 67680 or
-			// --pairing-address 127.0.0.10 must not pass.
+			// Each flag by its whole token, not a prefix: --port 67680,
+			// --pairing-address 127.0.0.10 or --jsonx must not pass.
 			args := strings.Fields(served)
+			if !slices.Contains(args, "--json") {
+				t.Errorf("server argv %q lacks %q", served, "--json")
+			}
 			for flag, want := range map[string]string{"--port": sessionplan.OrcaPort, "--bind": "0.0.0.0", "--pairing-address": "127.0.0.1"} {
 				if i := slices.Index(args, flag); i < 0 || i+1 == len(args) {
 					t.Errorf("server argv %q has no %s value", served, flag)
