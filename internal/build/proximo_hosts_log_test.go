@@ -359,7 +359,7 @@ exit 0`)
 	}
 
 	if _, ok := waitForFile(alive, 5*time.Second); !ok {
-		t.Fatal("the watcher did not survive a TERM to the stamp")
+		t.Fatalf("the watcher did not survive a TERM to the stamp; log:\n%s", strings.Join(readLines(t, h.log), "\n"))
 	}
 	h.awaitWatchDone(t)
 }
@@ -379,18 +379,28 @@ func proximoAwaitSignalSettled(t *testing.T, pid int, sig syscall.Signal) {
 		if _, rest, ok := strings.Cut(string(stat), ") "); ok && strings.HasPrefix(rest, "Z") {
 			return
 		}
-		if status, err := os.ReadFile(dir + "/status"); err == nil {
-			for _, line := range strings.Split(string(status), "\n") {
-				if mask, ok := strings.CutPrefix(line, "SigIgn:\t"); ok {
-					if bits, err := strconv.ParseUint(strings.TrimSpace(mask), 16, 64); err == nil && bits&(1<<(uint(sig)-1)) != 0 {
-						return
-					}
-				}
-			}
+		if proximoIgnoresSignal(dir, sig) {
+			return
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("process %d neither exited nor ignores %v", pid, sig)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// proximoIgnoresSignal reports whether the process at dir (/proc/<pid>) has
+// sig in its SigIgn mask.
+func proximoIgnoresSignal(dir string, sig syscall.Signal) bool {
+	status, err := os.ReadFile(dir + "/status")
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(status), "\n") {
+		if mask, ok := strings.CutPrefix(line, "SigIgn:\t"); ok {
+			bits, err := strconv.ParseUint(strings.TrimSpace(mask), 16, 64)
+			return err == nil && bits&(1<<(uint(sig)-1)) != 0
+		}
+	}
+	return false
 }
