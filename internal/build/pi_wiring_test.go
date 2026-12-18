@@ -111,7 +111,8 @@ func locksAroundInstall(script, install string) []string {
 	// A function's own definition line is not a call to it; the install's is.
 	runs := func(p []string, cmd *regexp.Regexp, isFunc bool) bool {
 		for _, l := range p {
-			if cmd.MatchString(l) && !(isFunc && shellFuncDefRE.MatchString(l)) {
+			ownDef := isFunc && shellFuncDefRE.MatchString(l)
+			if cmd.MatchString(l) && !ownDef {
 				return true
 			}
 		}
