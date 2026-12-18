@@ -82,7 +82,13 @@ func (h *proximoLogHarness) writeStub(t *testing.T, name, content string) {
 // the background watcher's last line to reach the log.
 func (h *proximoLogHarness) run(t *testing.T, extraEnv ...string) []string {
 	t.Helper()
-	cmd := exec.Command("bash", "-c", "set -euo pipefail\n_proximo_ca=/nonexistent\n"+extractProximoBlock(t))
+	return h.runScript(t, extractProximoBlock(t), extraEnv...)
+}
+
+// runScript is run for a block the test has adapted.
+func (h *proximoLogHarness) runScript(t *testing.T, block string, extraEnv ...string) []string {
+	t.Helper()
+	cmd := exec.Command("bash", "-c", "set -euo pipefail\n_proximo_ca=/nonexistent\n"+block)
 	cmd.Env = append(os.Environ(), append([]string{
 		"HOME=" + h.dir,
 		"HOSTNAME=" + proximoLogHost,
@@ -212,5 +218,48 @@ func TestProximoHostsLogTrimsInPlaceAtStart(t *testing.T) {
 	}
 	if len(after) != len(lines)+1 {
 		t.Fatalf("peer write left %d lines, want %d: it must append, not write at its old offset", len(after), len(lines)+1)
+	}
+}
+
+// TestProximoHostsLogWatcherRunsWithoutAWrappingShell: the watcher and its
+// stamp are children of the entrypoint itself, not of a `bash -c` around the
+// pipeline, so the process table names them as the reload and Detached Shell
+// Refresh baselines expect (see Proximo Route Projection in CONTEXT.md).
+func TestProximoHostsLogWatcherRunsWithoutAWrappingShell(t *testing.T) {
+	h := newProximoLogHarness(t)
+	shape := filepath.Join(h.dir, "shape")
+	// The watcher finds the stamp as the process reading its stdout pipe and
+	// records both parents.
+	h.writeStub(t, "proximo-hosts", `if [ "${1:-}" = --watch ]; then
+  out=$(readlink /proc/$$/fd/1)
+  stamp=
+  for p in /proc/[0-9]*; do
+    [ "$(readlink "$p/fd/0" 2>/dev/null)" = "$out" ] && stamp=${p#/proc/}
+  done
+  set -- $(cat /proc/$stamp/stat)
+  echo "$PPID $4" >"$PX_SHAPE"
+  echo "watch done"
+fi
+exit 0`)
+	// The trailing sleep keeps the entrypoint stand-in alive while the
+	// watcher reads its parent, so the parent is not yet reparented.
+	cmd := exec.Command("bash", "-c", "set -euo pipefail\n_proximo_ca=/nonexistent\n"+extractProximoBlock(t)+"sleep 1\n")
+	cmd.Env = append(os.Environ(),
+		"HOME="+h.dir,
+		"HOSTNAME="+proximoLogHost,
+		"TOOLBOX_PROXIMO_ENABLED=1",
+		"PATH="+h.bin+":"+os.Getenv("PATH"),
+		"PX_SHAPE="+shape,
+	)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("proximo block: %v\n%s", err, out)
+	}
+	got, err := os.ReadFile(shape)
+	if err != nil {
+		t.Fatalf("watcher never recorded its shape: %v", err)
+	}
+	entry := strconv.Itoa(cmd.Process.Pid)
+	if want := entry + " " + entry; strings.TrimSpace(string(got)) != want {
+		t.Fatalf("watcher and stamp parents = %q, want both the entrypoint (%s): a shell wraps the pipeline", strings.TrimSpace(string(got)), entry)
 	}
 }
