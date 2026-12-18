@@ -359,7 +359,7 @@ RUN set -eux; \
         'Before pushing to a branch that already has a PR, check' \
         '`gh pr view "$branch" --json state -q .state`. A push to the branch of a' \
         '`MERGED` PR reaches no PR, and if it was squash-merged, none of its commits are' \
-        'on the default branch (only their squashed copy): start a new branch from the default branch.' \
+        'on the default branch (only their squashed copy). Start a new branch from it.' \
         >> /out/usr/local/share/toolbox/skills/gh/SKILL.md; \
       test -s /out/usr/local/share/toolbox/skills/gh/SKILL.md; \
       chmod -R a+rX /out/usr/local/share/toolbox; \
