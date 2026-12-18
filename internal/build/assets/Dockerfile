@@ -339,11 +339,11 @@ RUN set -eux; \
       tar -xzf /tmp/gh-src.tar.gz -C /tmp/gh-src --strip-components=1 "cli-${GH_VERSION}/skills/gh"; \
       /out/usr/local/bin/gh skill install /tmp/gh-src gh --from-local --dir /out/usr/local/share/toolbox/skills; \
       rm -rf /tmp/gh-src /tmp/gh-src.tar.gz; \
-      grep -qxF 'description: Patterns for invoking the GitHub CLI (gh) from agents. Covers structured output, pagination, repo targeting, search vs list, gh api fallback.' \
+      grep -qxF 'description: Use for any GitHub task with `gh`, including issues, PRs, JSON output, pagination, search, `gh api`, attaching images or videos (`--attach`), discussions (`gh discussion`), issue artifacts (`gh issue artifact`), reading remote repo files (`gh repo read-file`/`read-dir`), issue types, sub-issues and blocked-by links, PR event streaming (`gh event`), auth status, and git worktrees.' \
         /out/usr/local/share/toolbox/skills/gh/SKILL.md \
         || { echo "fetch-gh: upstream changed the gh skill description; review the trigger rewrite. Found:" >&2; \
              grep '^description:' /out/usr/local/share/toolbox/skills/gh/SKILL.md >&2; exit 1; }; \
-      sed -i '2,/^---$/s/^description: .*/description: Read before running any gh command. Covers structured output, pagination, repo targeting, search vs list, gh api fallback, and watching CI runs and PR checks./' \
+      sed -i '2,/^---$/{s/^description: /&Read before running any gh command. /;s/, and git worktrees\.$/, git worktrees, and watching CI runs and PR checks./}' \
         /out/usr/local/share/toolbox/skills/gh/SKILL.md; \
       printf '%s\n' \
         '' \
