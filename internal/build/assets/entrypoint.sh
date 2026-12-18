@@ -246,10 +246,10 @@ if [ -f "$_proximo_ca" ] || [ "${TOOLBOX_PROXIMO_ENABLED:-}" = "1" ]; then
         fi
         unset _px_keep
         # timeout runs the whole pipeline, so the bound rests on its own child
-        # (bash, which dies on TERM) alone. A writer that ignores TERM keeps
-        # the stamp's pipe open, and not every timeout's -k KILL reaches the
-        # process group (uutils kills only its child). Such a writer may
-        # finish in the background, still stamped. The outer stderr goes to
+        # (bash, which dies on TERM) alone. A writer that ignores TERM survives
+        # the timeout and keeps the stamp's pipe open; with the stamp outside
+        # timeout the entrypoint would wait for it. It finishes in the
+        # background instead, still stamped. The outer stderr goes to
         # /dev/null: the log takes stamped lines only, and a pipe there would
         # be held by a lingering stamp. pipefail carries proximo-hosts' exit
         # status out of the pipeline.

@@ -2051,9 +2051,10 @@ the stamp ignores the stop signals a terminal, a shell or `docker stop` sends
 and ends only on EOF. Each start trims the shared log in place, since a rename
 would strand the other containers' open watchers on the unlinked file. The
 initial sync runs its whole stamp pipeline under `timeout`: the stamp waits for
-every writer of its pipe, and a writer that ignores TERM is ended only by
-timeout's `-k` KILL, which reaches the process group in GNU coreutils but only
-the direct child in uutils. Bounding on timeout's own child holds under both.
+every writer of its pipe, and a writer that ignores TERM survives the timeout.
+Ending it would take a KILL to the process group, which `timeout -k` sends in
+GNU coreutils but not in uutils (only to its direct child), so the bound rests
+on timeout's own child, a shell that dies on TERM, and holds under both.
 
 Why the term exists: the Effective Route Inventory is Proximo-owned state, while
 projection is Toolbox's use of that state inside one network namespace. Naming
