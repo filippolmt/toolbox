@@ -6,12 +6,6 @@ import (
 	"testing"
 )
 
-// piInstall is the command that installs atuin's pi hook; lockOnLine matches
-// any lock taken on the same line, by helper or bare flock.
-const piInstall = "atuin setup --only --agent-history --agents pi"
-
-var lockOnLine = regexp.MustCompile(`\btoolbox_with_\w+_lock\b|\bflock\b`)
-
 // TestInitDWiresPiEverywhereItWiresCodex pins the third agent into the init.d
 // member that wires agents but has no test of its own. herdr's half lives in
 // TestHerdrInitWiresPi; this covers atuin.
@@ -28,6 +22,11 @@ var lockOnLine = regexp.MustCompile(`\btoolbox_with_\w+_lock\b|\bflock\b`)
 // case the marker recording the install, which lives in the state volume,
 // outlives it, so the retry never fires.
 func TestInitDWiresPiEverywhereItWiresCodex(t *testing.T) {
+	// piInstall installs atuin's pi hook; lockOnLine matches a lock taken on
+	// the same line, by helper or bare flock.
+	const piInstall = "atuin setup --only --agent-history --agents pi"
+	lockOnLine := regexp.MustCompile(`\btoolbox_with_\w+_lock\b|\bflock\b`)
+
 	for _, tc := range []struct {
 		script string
 		wants  []string
