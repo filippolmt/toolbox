@@ -72,6 +72,8 @@ func TestLocksAroundInstallSeesEveryLockForm(t *testing.T) {
 		{"subshell lock across a comment line", "(\n    flock 9\n    # pi\n    " + install + "\n) 9>f\n", "flock 9"},
 		{"helper around a multi-line sh -c", "toolbox_with_x_lock sh -c '\n    # pi\n    " + install + "'\n", "toolbox_with_x_lock sh -c '"},
 		{"helper around a wrapping function", "_pi() {\n    " + install + "\n}\n\nif toolbox_with_x_lock _pi; then\nfi\n", "if toolbox_with_x_lock _pi; then"},
+		{"flock in a one-line wrapping function", "_pi() { flock 9 " + install + "; }\n", "_pi() { flock 9 " + install + "; }"},
+		{"helper around a one-line wrapping function", "_pi() { " + install + "; }\n\ntoolbox_with_x_lock _pi\n", "toolbox_with_x_lock _pi"},
 		{"flock on the line before a wrapping function's call", "_pi() {\n    " + install + "\n}\n\nflock 9\n_pi\n", "flock 9"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -106,9 +108,10 @@ func locksAroundInstall(script, install string) []string {
 		}
 		paras = append(paras, lines)
 	}
-	runs := func(p []string, cmd *regexp.Regexp) bool {
+	// A function's own definition line is not a call to it; the install's is.
+	runs := func(p []string, cmd *regexp.Regexp, isFunc bool) bool {
 		for _, l := range p {
-			if cmd.MatchString(l) && !shellFuncDefRE.MatchString(l) {
+			if cmd.MatchString(l) && !(isFunc && shellFuncDefRE.MatchString(l)) {
 				return true
 			}
 		}
@@ -116,7 +119,7 @@ func locksAroundInstall(script, install string) []string {
 	}
 	cmds := []*regexp.Regexp{regexp.MustCompile(regexp.QuoteMeta(install))}
 	for _, p := range paras {
-		if !runs(p, cmds[0]) {
+		if !runs(p, cmds[0], false) {
 			continue
 		}
 		for _, l := range p {
@@ -127,8 +130,8 @@ func locksAroundInstall(script, install string) []string {
 	}
 	var locks []string
 	for _, p := range paras {
-		for _, cmd := range cmds {
-			if !runs(p, cmd) {
+		for i, cmd := range cmds {
+			if !runs(p, cmd, i > 0) {
 				continue
 			}
 			for _, l := range p {
