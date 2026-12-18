@@ -212,12 +212,12 @@ func TestOrcaInitInstallsVerifiesAndStarts(t *testing.T) {
 				t.Errorf("current -> %q (%v), want v1.4.262", link, err)
 			}
 			served := readFile(t, filepath.Join(data, "served"))
-			if !strings.Contains(served, "orca-ide serve") {
-				t.Errorf("server argv %q lacks %q", served, "orca-ide serve")
-			}
-			// Each flag by its whole token, not a prefix: --port 67680,
+			// Each token whole, not a prefix: servex, --port 67680,
 			// --pairing-address 127.0.0.10 or --jsonx must not pass.
 			args := strings.Fields(served)
+			if len(args) < 2 || filepath.Base(args[0]) != "orca-ide" || args[1] != "serve" {
+				t.Errorf("server argv %q does not start with orca-ide serve", served)
+			}
 			if !slices.Contains(args, "--json") {
 				t.Errorf("server argv %q lacks %q", served, "--json")
 			}
