@@ -263,3 +263,32 @@ exit 0`)
 		t.Fatalf("watcher and stamp parents = %q, want both the entrypoint (%s): a shell wraps the pipeline", strings.TrimSpace(string(got)), entry)
 	}
 }
+
+// proximoSyncTimeout is the bounded initial sync's timeout invocation.
+var proximoSyncTimeout = regexp.MustCompile(`timeout -k \S+ \S+ proximo-hosts`)
+
+// TestProximoHostsLogSyncStaysBoundedWhenAChildIgnoresTerm runs the real
+// timeout, shortened, against a sync that ignores TERM and leaves a
+// grandchild holding the stamp's pipe: the block still returns within the
+// bound and logs the failure line.
+func TestProximoHostsLogSyncStaysBoundedWhenAChildIgnoresTerm(t *testing.T) {
+	h := newProximoLogHarness(t)
+	h.writeStub(t, "proximo-hosts", `if [ "${1:-}" = --watch ]; then echo "watch done"; exit 0; fi
+trap '' TERM
+sleep 5 &
+sleep 5`)
+	block := extractProximoBlock(t)
+	if !proximoSyncTimeout.MatchString(block) {
+		t.Fatalf("entrypoint: no %q in the proximo block", proximoSyncTimeout)
+	}
+	block = proximoSyncTimeout.ReplaceAllString(block, "timeout -k 0.2s 0.3s proximo-hosts")
+
+	start := time.Now()
+	lines := h.runScript(t, block)
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("the bounded sync took %v with a child ignoring TERM", elapsed)
+	}
+	if !strings.Contains(strings.Join(lines, "\n"), "proximo-hosts: initial sync failed or timed out") {
+		t.Fatalf("no failure line after the sync was killed:\n%s", strings.Join(lines, "\n"))
+	}
+}
