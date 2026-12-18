@@ -41,7 +41,7 @@ test("check-devtools shellchecks every .github/scripts shell script by glob, at 
   const result = spawnSync("make", ["-n", "check-devtools"], { cwd: root, env: makeEnv, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   // A hand-kept list drifts from the directory: a new script went unchecked until listed.
-  // Default severity, stricter than CI's -S error on purpose: a warning here is a bug to fix.
+  // Default severity, stricter than ci.yml's shellcheck job (-S error) on purpose: a warning here is a bug to fix.
   assert.match(result.stdout, /^shellcheck \.github\/scripts\/\*\.sh$/m, result.stdout);
   assert.doesNotMatch(result.stdout, /\.github\/scripts\/[\w-]+\.sh/, result.stdout);
 });
@@ -302,7 +302,7 @@ test("gates cite only make targets and scripts that exist", () => {
 
 test("a changed .github/scripts shell script gets shellcheck at the severity CI runs", () => {
   const out = gatesFor([".github/scripts/check-branch-name.sh"]);
-  // ci.yml's shellcheck job: a recursive find, -S error. A stricter local gate fails on what CI accepts.
+  // Mirrors ci.yml's shellcheck job exactly: a recursive find, -S error. The stricter default-severity check is make check-devtools.
   assert.match(out, /^find \.github\/scripts -name '\*\.sh' -print0 \| xargs -0 shellcheck -S error$/m, out);
   assert.match(out, /CI: ci\.yml \(shellcheck\)/, out);
   assert.doesNotMatch(gatesFor([".github/scripts/complexity-patch.py"]), /^shellcheck/m);
