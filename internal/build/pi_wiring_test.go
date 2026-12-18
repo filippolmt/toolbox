@@ -72,6 +72,7 @@ func TestLocksAroundInstallSeesEveryLockForm(t *testing.T) {
 		{"subshell lock across a comment line", "(\n    flock 9\n    # pi\n    " + install + "\n) 9>f\n", "flock 9"},
 		{"helper around a multi-line sh -c", "toolbox_with_x_lock sh -c '\n    # pi\n    " + install + "'\n", "toolbox_with_x_lock sh -c '"},
 		{"helper around a wrapping function", "_pi() {\n    " + install + "\n}\n\nif toolbox_with_x_lock _pi; then\nfi\n", "if toolbox_with_x_lock _pi; then"},
+		{"flock on the line before a wrapping function's call", "_pi() {\n    " + install + "\n}\n\nflock 9\n_pi\n", "flock 9"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := strings.Join(locksAroundInstall(tc.script, install), "\n")
@@ -83,49 +84,59 @@ func TestLocksAroundInstallSeesEveryLockForm(t *testing.T) {
 }
 
 var (
-	lockCall     = regexp.MustCompile(`\btoolbox_with_\w+_lock\b|\bflock\b`)
-	shellComment = regexp.MustCompile(`(^|\s)#.*$`)
-	paragraphGap = regexp.MustCompile(`\n[ \t]*\n`)
-	shellFuncDef = regexp.MustCompile(`^\s*(?:function\s+)?(\w+)\s*\(\)`)
+	lockCallRE     = regexp.MustCompile(`\btoolbox_with_\w+_lock\b|\bflock\b`)
+	shellCommentRE = regexp.MustCompile(`(^|\s)#.*$`)
+	paragraphGapRE = regexp.MustCompile(`\n[ \t]*\n`)
+	shellFuncDefRE = regexp.MustCompile(`^\s*(?:function\s+)?(\w+)\s*\(\)`)
 )
 
 // locksAroundInstall returns, trimmed and comments aside, each line of script
 // that takes a lock around install: in a blank-line-delimited paragraph that
-// runs it, or on a line calling a function such a paragraph defines.
+// runs it, or in a paragraph calling a function such a paragraph defines.
 // shortcut: a lock held from a paragraph of its own (`exec 9>f; flock 9` at the
-// top of the script) is not seen; widen to the whole script if one appears.
+// top of the script, or a lock block a blank line splits) or taken through a
+// user-defined wrapper around a lock helper is not seen; widen the scan if the
+// script grows either.
 func locksAroundInstall(script, install string) []string {
-	var code []string
-	for _, l := range strings.Split(script, "\n") {
-		code = append(code, shellComment.ReplaceAllString(l, ""))
-	}
-	var scope []string
-	for _, para := range paragraphGap.Split(script, -1) {
+	var paras [][]string
+	for _, raw := range paragraphGapRE.Split(script, -1) {
 		var lines []string
-		for _, l := range strings.Split(para, "\n") {
-			lines = append(lines, shellComment.ReplaceAllString(l, ""))
+		for _, l := range strings.Split(raw, "\n") {
+			lines = append(lines, shellCommentRE.ReplaceAllString(l, ""))
 		}
-		if !strings.Contains(strings.Join(lines, "\n"), install) {
+		paras = append(paras, lines)
+	}
+	runs := func(p []string, cmd *regexp.Regexp) bool {
+		for _, l := range p {
+			if cmd.MatchString(l) && !shellFuncDefRE.MatchString(l) {
+				return true
+			}
+		}
+		return false
+	}
+	cmds := []*regexp.Regexp{regexp.MustCompile(regexp.QuoteMeta(install))}
+	for _, p := range paras {
+		if !runs(p, cmds[0]) {
 			continue
 		}
-		scope = append(scope, lines...)
-		for _, l := range lines {
-			m := shellFuncDef.FindStringSubmatch(l)
-			if m == nil {
-				continue
-			}
-			call := regexp.MustCompile(`\b` + regexp.QuoteMeta(m[1]) + `\b`)
-			for _, c := range code {
-				if call.MatchString(c) && !shellFuncDef.MatchString(c) {
-					scope = append(scope, c)
-				}
+		for _, l := range p {
+			if m := shellFuncDefRE.FindStringSubmatch(l); m != nil {
+				cmds = append(cmds, regexp.MustCompile(`\b`+regexp.QuoteMeta(m[1])+`\b`))
 			}
 		}
 	}
 	var locks []string
-	for _, l := range scope {
-		if lockCall.MatchString(l) {
-			locks = append(locks, strings.TrimSpace(l))
+	for _, p := range paras {
+		for _, cmd := range cmds {
+			if !runs(p, cmd) {
+				continue
+			}
+			for _, l := range p {
+				if lockCallRE.MatchString(l) {
+					locks = append(locks, strings.TrimSpace(l))
+				}
+			}
+			break
 		}
 	}
 	return locks
