@@ -6,6 +6,10 @@ import (
 	"testing"
 )
 
+// proximoBlockStart opens the entrypoint's proximo projection block: the gate
+// the order test anchors on and the log tests extract from.
+const proximoBlockStart = `if [ -f "$_proximo_ca" ] || [ "${TOOLBOX_PROXIMO_ENABLED:-}" = "1" ]; then`
+
 func readAsset(t *testing.T, name string) string {
 	t.Helper()
 	b, err := fs.ReadFile(Assets, AssetDir+"/"+name)

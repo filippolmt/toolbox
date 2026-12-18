@@ -13,9 +13,8 @@ import (
 )
 
 const (
-	proximoBlockStart = `if [ -f "$_proximo_ca" ] || [ "${TOOLBOX_PROXIMO_ENABLED:-}" = "1" ]; then`
-	proximoBlockEnd   = "unset _proximo_ca\n"
-	proximoLogHost    = "tb-log-host"
+	proximoBlockEnd = "unset _proximo_ca\n"
+	proximoLogHost  = "tb-log-host"
 )
 
 // proximoLogLine is the prefix every line of proximo-hosts.log must carry:
@@ -166,8 +165,9 @@ func TestProximoHostsLogReportsAFailedOrTimedOutSync(t *testing.T) {
 	}
 }
 
-// proximoLogKeep mirrors the entrypoint's trim bound (_px_keep).
-const proximoLogKeep = 1000
+// proximoLogKeepAssign reads the trim bound off the block, so the test
+// follows the shipped value.
+var proximoLogKeepAssign = regexp.MustCompile(`(?m)^\s*_px_keep=(\d+)$`)
 
 // proximoLogNewLines bounds this container's own output in the harness: the
 // stub writes five lines; the slack keeps the check off their exact count.
@@ -178,6 +178,11 @@ const proximoLogNewLines = 10
 // holds the file open in append mode, as another container's watcher does,
 // keeps landing in the trimmed file.
 func TestProximoHostsLogTrimsInPlaceAtStart(t *testing.T) {
+	m := proximoLogKeepAssign.FindStringSubmatch(extractProximoBlock(t))
+	if m == nil {
+		t.Fatalf("entrypoint: no %q in the proximo block", proximoLogKeepAssign)
+	}
+	proximoLogKeep, _ := strconv.Atoi(m[1])
 	h := newProximoLogHarness(t)
 	if err := os.MkdirAll(filepath.Dir(h.log), 0o755); err != nil {
 		t.Fatal(err)
@@ -203,8 +208,9 @@ func TestProximoHostsLogTrimsInPlaceAtStart(t *testing.T) {
 			kept = append(kept, l)
 		}
 	}
-	if len(kept) != proximoLogKeep || kept[0] != "old line 501" || kept[len(kept)-1] != "old line 1500" {
-		t.Fatalf("kept %d old lines, want old lines 501..1500 (the last %d)", len(kept), proximoLogKeep)
+	first, last := "old line "+strconv.Itoa(501), "old line "+strconv.Itoa(proximoLogKeep+500)
+	if len(kept) != proximoLogKeep || kept[0] != first || kept[len(kept)-1] != last {
+		t.Fatalf("kept %d old lines, want %q..%q (the last %d)", len(kept), first, last, proximoLogKeep)
 	}
 	if len(lines) > proximoLogKeep+proximoLogNewLines {
 		t.Fatalf("log holds %d lines after the trim, want at most %d plus this container's output", len(lines), proximoLogKeep)
