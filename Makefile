@@ -180,7 +180,7 @@ gates: ## List the pre-push gates CI would run for what changed since BASE (defa
 
 check-devtools: ## Test local development targets and coverage preflight
 	node --test .github/scripts/*.test.mjs
-	shellcheck -S error .github/scripts/*.sh
+	shellcheck .github/scripts/*.sh
 
 check-agent: ## Test project agent extensions
 	node --test .pi/tests/*.test.ts
