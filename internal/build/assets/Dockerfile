@@ -313,10 +313,6 @@ RUN set -eux; \
 # toolbox monitoring guidance), so Renovate moves skill and binary together.
 # init.d copies it into the agents' skill roots only where it differs
 # (toolbox_sync_skill); `test -s` fails the build when one comes out empty.
-# Upstream's skill description says what it covers, not when to load it, so
-# agents skipped it; the stage rewrites it trigger-first, and only over the
-# upstream wording it was checked against: a new upstream wording fails the
-# GH_VERSION bump for a human to review instead of being clobbered.
 FROM fetch-base AS fetch-gh
 ARG TARGETARCH
 ARG GH_VERSION
@@ -339,12 +335,6 @@ RUN set -eux; \
       tar -xzf /tmp/gh-src.tar.gz -C /tmp/gh-src --strip-components=1 "cli-${GH_VERSION}/skills/gh"; \
       /out/usr/local/bin/gh skill install /tmp/gh-src gh --from-local --dir /out/usr/local/share/toolbox/skills; \
       rm -rf /tmp/gh-src /tmp/gh-src.tar.gz; \
-      grep -qxF 'description: Use for any GitHub task with `gh`, including issues, PRs, JSON output, pagination, search, `gh api`, attaching images or videos (`--attach`), discussions (`gh discussion`), issue artifacts (`gh issue artifact`), reading remote repo files (`gh repo read-file`/`read-dir`), issue types, sub-issues and blocked-by links, PR event streaming (`gh event`), auth status, and git worktrees.' \
-        /out/usr/local/share/toolbox/skills/gh/SKILL.md \
-        || { echo "fetch-gh: upstream changed the gh skill description; review the trigger rewrite. Found:" >&2; \
-             grep '^description:' /out/usr/local/share/toolbox/skills/gh/SKILL.md >&2; exit 1; }; \
-      sed -i '2,/^---$/{s/^description: /&Read before running any gh command. /;s/, and git worktrees\.$/, git worktrees, and watching CI runs and PR checks./}' \
-        /out/usr/local/share/toolbox/skills/gh/SKILL.md; \
       printf '%s\n' \
         '' \
         '<!-- toolbox-gh-monitoring -->' \

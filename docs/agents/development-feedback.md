@@ -174,13 +174,7 @@ The image bakes the official gh skill in the `fetch-gh` stage of the
 [Dockerfile](../../internal/build/assets/Dockerfile) and appends compact
 run-monitoring guidance there, so every agent root gets it through the
 [Global Skill](../../CONTEXT.md#global-skill) sync. Change the guidance in that
-stage: a hand edit to an installed copy is replaced at the next start. The stage
-also makes upstream's `description:` trigger-first: it prepends a "Read before
-running any gh command" sentence and adds CI watching to the list, only over
-the exact upstream wording. When a `GH_VERSION` bump changes that wording, the
-build fails: re-check the new text, then update the guarded wording, the `sed`
-patterns that edit it, and the description the `gh skill shipped` smoke check
-asserts.
+stage: a hand edit to an installed copy is replaced at the next start.
 
 To read a failed image build or publish run, run
 [`ci-failure.sh <run-id>`](../../.github/scripts/ci-failure.sh):
