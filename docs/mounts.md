@@ -227,7 +227,7 @@ mounts:
 
 Per-project in the repo's `.toolbox.yaml`, or global in `~/.toolbox.yaml` if the tool follows you everywhere. Bindings are fixed at container creation, so this too takes a `toolbox stop`.
 
-A mount you add stays on the host root under a [profile](#profiles), so every profile shares that state unless each one's config names its own source. To get a per-profile copy from `--profile` alone, link the directory into `~/.toolbox-state/` from a [startup hook](#startup-hooks) instead — the `state` mount follows the profile. [`examples/startup.d/npm-cli-with-state.sh`](https://github.com/filippolmt/toolbox/tree/main/examples/startup.d/npm-cli-with-state.sh) does this for an npm CLI, and copies an agent skill the package ships into `~/.claude/skills/`.
+A mount you add stays on the host root under a [profile](#profiles), so every profile shares that state: the config is chosen by directory, not by profile. To get a per-profile copy from `--profile` alone, link the directory into `~/.toolbox-state/` from a [startup hook](#startup-hooks) instead — the `state` mount follows the profile. [`examples/startup.d/npm-cli-with-state.sh`](https://github.com/filippolmt/toolbox/tree/main/examples/startup.d/npm-cli-with-state.sh) does this for an npm CLI, and copies an agent skill the package ships into `~/.claude/skills/`.
 
 **3. Reinstall it on every shell.** Last resort, for tools whose state is genuinely regenerable or whose paths move between versions: do the install from a startup hook (below) and accept the cost on each session.
 

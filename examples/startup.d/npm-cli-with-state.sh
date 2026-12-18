@@ -45,9 +45,16 @@ for d in "${DIRS[@]}"; do
     ln -sfn "$src" "$dst"
 done
 
-if [ -n "$SKILL" ]; then
-    mkdir -p "$HOME/.claude/skills/$CMD"
-    cp -R "$(npm root -g)/$PKG/$SKILL/." "$HOME/.claude/skills/$CMD/"
+# Copied once, like the install; delete ~/.claude/skills/$CMD to refresh it.
+skill_dst="$HOME/.claude/skills/$CMD"
+if [ -n "$SKILL" ] && [ ! -d "$skill_dst" ]; then
+    skill_src="$(npm root -g)/$PKG/$SKILL"
+    if [ -d "$skill_src" ]; then
+        mkdir -p "$skill_dst"
+        cp -R "$skill_src/." "$skill_dst/"
+    else
+        echo "    $CMD: skill not found at $skill_src ($CMD not installed through npm?)"
+    fi
 fi
 
 echo "    $CMD: ready"
