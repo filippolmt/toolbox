@@ -603,3 +603,29 @@ test("smoke-one.sh runs one check from its single-quoted body, and only one", ()
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("ci-build-failure keeps only the failed BuildKit step and error annotations, per job", () => {
+  const ts = "2026-01-01T00:00:00.0000000Z";
+  const log = [
+    ["build (amd64)", "Build image", "#7 [fetch-a 1/1] RUN true"],
+    ["build (amd64)", "Build image", "#9 [fetch-b 1/1] RUN false"],
+    ["build (amd64)", "Build image", "#7 0.1 unrelated parallel step"],
+    ["build (amd64)", "Build image", "#9 0.2 the failing line"],
+    ["build (amd64)", "Build image", "#9 ERROR: process did not complete"],
+    ["build (amd64)", "Build image", "##[error]buildx failed"],
+    ["publish / merge", "Gate", "noise"],
+    ["publish / merge", "Gate", "##[error]gate regression"],
+  ].map(([job, step, msg]) => `${job}\t${step}\t${ts} ${msg}`).join("\n") + "\n";
+  const result = spawnSync(".github/scripts/ci-build-failure.sh", [], { cwd: root, input: log, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, [
+    "== build (amd64)",
+    "#9 [fetch-b 1/1] RUN false",
+    "#9 0.2 the failing line",
+    "#9 ERROR: process did not complete",
+    "##[error]buildx failed",
+    "== publish / merge",
+    "##[error]gate regression",
+    "",
+  ].join("\n"));
+});

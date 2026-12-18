@@ -175,3 +175,7 @@ The image bakes the official gh skill in the `fetch-gh` stage of the
 run-monitoring guidance there, so every agent root gets it through the
 [Global Skill](../../CONTEXT.md#global-skill) sync. Change the guidance in that
 stage: a hand edit to an installed copy is replaced at the next start.
+
+To read a failed image build or publish run, run
+[`ci-build-failure.sh <run-id>`](../../.github/scripts/ci-build-failure.sh): it prints, per job, only the failed BuildKit step's lines and the
+`##[error]` annotations, instead of every parallel step's interleaved output.
