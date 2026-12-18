@@ -245,10 +245,13 @@ if [ -f "$_proximo_ca" ] || [ "${TOOLBOX_PROXIMO_ENABLED:-}" = "1" ]; then
             unset _px_tail
         fi
         unset _px_keep
-        # pipefail carries proximo-hosts' (or timeout's) exit status through the
-        # stamp. The stamp waits for every writer of the pipe, so -k bounds a
-        # child that outlives the TERM too.
-        if ! timeout -k 2s 10s proximo-hosts 2>&1 | proximo-hosts-stamp >>"$_px_log"; then
+        # timeout runs the whole pipeline, so the bound rests on its own child
+        # (bash, which dies on TERM) alone: a writer that outlives the TERM
+        # keeps the stamp's pipe open, and not every timeout signals the
+        # process group (uutils signals only the child). Such a writer may
+        # finish in the background; its stamp writes to the log alone.
+        # pipefail carries proximo-hosts' exit status out of the pipeline.
+        if ! timeout 10s bash -c 'set -o pipefail; proximo-hosts 2>&1 | proximo-hosts-stamp' >>"$_px_log" 2>&1; then
             echo "proximo-hosts: initial sync failed or timed out" | proximo-hosts-stamp >>"$_px_log" || true
         fi
         # Both ends detach as the bare watcher did. No wrapping shell: the

@@ -158,7 +158,7 @@ func TestProximoHostsLogReportsAFailedOrTimedOutSync(t *testing.T) {
 	const failure = "proximo-hosts: initial sync failed or timed out"
 	// runPastOptions stands in for a timeout that does not fire: it drops
 	// timeout's own arguments and runs the command.
-	const runPastOptions = `while [ "$1" != proximo-hosts ]; do shift; done; exec "$@"`
+	const runPastOptions = `shift; exec "$@"`
 	for _, tc := range []struct {
 		name    string
 		timeout string
@@ -294,7 +294,7 @@ exit 0`)
 }
 
 // proximoSyncTimeout is the bounded initial sync's timeout invocation.
-var proximoSyncTimeout = regexp.MustCompile(`timeout -k \S+ \S+ proximo-hosts`)
+var proximoSyncTimeout = regexp.MustCompile(`timeout \S+ bash -c `)
 
 // TestProximoHostsLogSyncStaysBoundedWhenAChildIgnoresTerm runs the real
 // timeout, shortened, against a sync that ignores TERM and leaves a
@@ -310,7 +310,7 @@ sleep 5`)
 	if !proximoSyncTimeout.MatchString(block) {
 		t.Fatalf("entrypoint: no %q in the proximo block", proximoSyncTimeout)
 	}
-	block = proximoSyncTimeout.ReplaceAllString(block, "timeout -k 0.2s 0.3s proximo-hosts")
+	block = proximoSyncTimeout.ReplaceAllString(block, "timeout 0.3s bash -c ")
 
 	start := time.Now()
 	lines := h.runScript(t, block)
