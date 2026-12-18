@@ -2118,7 +2118,7 @@ stages bake; `/usr/local/share/toolbox/skills` is the list.
 
 Concretely: the fetch stage of each tool writes the skill to
 `/usr/local/share/toolbox/skills/<tool>` from the pinned release, with the
-tool's own mechanism (for gh, `gh skill install --pin`), and fails the build when it comes out empty. At start the
+tool's own mechanism (for gh, `gh skill install --from-local` over the tag's source archive), and fails the build when it comes out empty. At start the
 tool's init.d member calls `toolbox_sync_skill <tool>` (`bin/agent-topology-lib.sh`),
 which copies the baked tree into every active skill root only where the copy
 there differs, under a per-skill lock in the state mount (never in the skill

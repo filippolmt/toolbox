@@ -327,7 +327,14 @@ RUN set -eux; \
       rm /tmp/gh.tar.gz /tmp/gh_checksums.txt; \
       /out/usr/local/bin/gh --version; \
       /out/usr/local/bin/gh completion -s zsh > /out/usr/share/zsh/vendor-completions/_gh; \
-      /out/usr/local/bin/gh skill install cli/cli gh --pin "v${GH_VERSION}" --dir /out/usr/local/share/toolbox/skills; \
+      # gh >= 2.108 resolves a remote skill repo over GraphQL, which needs a
+      # token: install from the tag's source archive (no API call) instead.
+      curl -fsSL --retry 10 --retry-delay 5 --retry-all-errors --retry-max-time 120 -o /tmp/gh-src.tar.gz \
+        "https://github.com/cli/cli/archive/refs/tags/v${GH_VERSION}.tar.gz"; \
+      mkdir /tmp/gh-src; \
+      tar -xzf /tmp/gh-src.tar.gz -C /tmp/gh-src --strip-components=1 "cli-${GH_VERSION}/skills/gh"; \
+      /out/usr/local/bin/gh skill install /tmp/gh-src gh --from-local --dir /out/usr/local/share/toolbox/skills; \
+      rm -rf /tmp/gh-src /tmp/gh-src.tar.gz; \
       printf '%s\n' \
         '' \
         '<!-- toolbox-gh-monitoring -->' \
