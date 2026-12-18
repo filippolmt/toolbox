@@ -950,10 +950,7 @@ check_optional  "worktrunk git floor" wt bash -c '"'"'d=$(mktemp -d) && trap "rm
 # the default branch moved on after the squash so the tree no longer matches,
 # and keep an unmerged one, or merged branches pile up with nothing to clear them.
 check_optional  "worktrunk prunes squash merges" wt bash -c '"'"'d=$(mktemp -d) && trap "rm -rf \"$d\"" EXIT && cd "$d" && g() { git -c user.name=smoke -c user.email=smoke@localhost "$@"; } && git init -q -b main && g commit -q --allow-empty -m init && g switch -q -c done && echo a >a && g add a && g commit -q -m a && g switch -q -c open main && echo b >b && g add b && g commit -q -m b && g switch -q main && g merge -q --squash done >/dev/null && g commit -q -m squash && echo c >c && g add c && g commit -q -m later && out=$(wt step prune --dry-run --min-age=0s --format=json) && printf "%s" "$out" | grep -q "\"branch\": *\"done\"" && ! printf "%s" "$out" | grep -q "\"branch\": *\"open\"" && echo "done pruned, open kept"'"'"'
-# Same subcommand words and wt path as the Claude Code and Codex marker hooks
-# (_wt_marker_cmd in bin/worktrunk-markers-lib.sh); the upstream pi extension
-# calls the same subcommand. All of them swallow its errors, so a bump that
-# breaks it fails only here.
+# Same subcommand words as the agent marker hooks (_wt_marker_cmd, pi extension), which swallow errors.
 check_optional  "worktrunk activity marker" wt bash -c '"'"'d=$(mktemp -d) && trap "rm -rf \"$d\"" EXIT && git init -q -b main "$d" && git -C "$d" -c user.name=smoke -c user.email=smoke@localhost commit -q --allow-empty -m init && m() { /usr/local/bin/wt -C "$d" list --format=json | jq -e ".items[] | select(.branch == \"main\") | .marker $1" >/dev/null; } && /usr/local/bin/wt -C "$d" config state marker set 🤖 >/dev/null 2>&1 && m "== \"🤖\"" && /usr/local/bin/wt -C "$d" config state marker clear >/dev/null 2>&1 && m "== null" && echo "set and cleared on main"'"'"'
 # Global skills baked from the release of each tool; init.d syncs them into every
 # agent. The build already fails on an empty one (`test -s`); this catches a
