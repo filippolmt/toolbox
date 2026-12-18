@@ -93,12 +93,16 @@ func renderedCache(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	writeResult(dir, result{
-		imageUpdate:    true,
-		imageLatest:    "sha256:x",
-		imageState:     stateReady,
-		imageContainer: "sha256:c",
-		cliUpdate:      true,
-		cliLatest:      "v1.2.3",
+		image: imageAxis{
+			update:    true,
+			latest:    "sha256:x",
+			state:     stateReady,
+			container: "sha256:c",
+		},
+		cli: cliAxis{
+			update: true,
+			latest: "v1.2.3",
+		},
 	})
 	raw, err := os.ReadFile(dir + "/" + cacheFile)
 	if err != nil {
