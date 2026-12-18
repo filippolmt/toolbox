@@ -11,8 +11,8 @@ import (
 func TestDefaults(t *testing.T) {
 	mounts := Defaults()
 
-	if len(mounts) != 43 {
-		t.Fatalf("expected 43 default mounts, got %d", len(mounts))
+	if len(mounts) != 45 {
+		t.Fatalf("expected 45 default mounts, got %d", len(mounts))
 	}
 
 	// ~/.secrets must NOT be present (D-08).
@@ -43,6 +43,8 @@ func TestDefaults(t *testing.T) {
 	assertMount(t, mounts, "~/.toolbox/glab", false, true)
 	assertMount(t, mounts, "~/.toolbox/gcloud", false, true)
 	assertMount(t, mounts, "~/.toolbox/gws", false, true)
+	assertMount(t, mounts, "~/.toolbox/agentrinse/config", false, true)
+	assertMount(t, mounts, "~/.toolbox/agentrinse/state", false, true)
 	assertMount(t, mounts, "~/.toolbox/worktrunk", false, true)
 	assertMount(t, mounts, "~/.toolbox/atuin", false, true)
 	assertMount(t, mounts, "~/.toolbox/azure", false, true)

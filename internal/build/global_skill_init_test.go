@@ -56,6 +56,7 @@ func globalSkillInit(t *testing.T, script, tool, skill string, agents ...string)
 // (TestSyncSkillLeavesACurrentCopyUntouched).
 func TestGlobalSkillInitsInstallTheBakedCopy(t *testing.T) {
 	for _, tc := range []struct{ script, tool, skill, forbidden string }{
+		{"init.d/63-agentrinse.sh", "agentrinse", "agentrinse", "clean"},
 		{"init.d/02-gh.sh", "gh", "gh", "skill"},
 		{"init.d/60-glab.sh", "glab", "glab", "skills"},
 		{"init.d/61-herdr.sh", "herdr", "herdr", "--skill"},

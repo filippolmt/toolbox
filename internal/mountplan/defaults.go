@@ -62,6 +62,9 @@ func defaults() []config.Mount {
 		// The image sets GOOGLE_WORKSPACE_CLI_KEYRING_BACKEND=file so the encryption key lands
 		// in this bind-mount instead of an OS keyring (unavailable inside the container).
 		{Name: "gws", Source: "~/.toolbox/gws", Target: "/home/toolbox/.config/gws", ReadOnly: false, CreateIfMissing: true},
+		// Keep policy and recovery records with the profile when its container is replaced.
+		{Name: "agentrinse-config", Source: "~/.toolbox/agentrinse/config", Target: "/home/toolbox/.config/agentrinse", CreateIfMissing: true},
+		{Name: "agentrinse-state", Source: "~/.toolbox/agentrinse/state", Target: "/home/toolbox/.local/state/agentrinse", CreateIfMissing: true},
 		// Worktrunk user config (worktree-path template, approved project-hook
 		// commands, `wt config` edits). Without it every approval and setting
 		// wipes on `toolbox stop`. Per-repo state lives in the repo's git config.

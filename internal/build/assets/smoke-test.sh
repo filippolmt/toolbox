@@ -891,6 +891,8 @@ check_optional  "pi"        pi       pi --version
 # filesystem and not image metadata — which is exactly the kind of split a
 # refactor drops on the floor. Same shape as the BROWSER env check below.
 check_optional  "pi env knobs" pi sh -c "test \"\$PI_TELEMETRY\" = 0 && test \"\$PI_SKIP_VERSION_CHECK\" = 1 && echo present"
+check_required "agentrinse" agentrinse --version
+check_required "agentrinse skill shipped" test -s /usr/local/share/toolbox/skills/agentrinse/SKILL.md
 check_optional  "codegraph" codegraph codegraph --version
 # Wrapper sets GIT_OPTIONAL_LOCKS=0 so a background git status run by
 # codegraph never holds index.lock while the developer runs git (#1262) — see
@@ -1170,8 +1172,8 @@ for f in "$INIT_D"/*.sh; do
     fi
     count=$((count+1))
 done
-if [ "$count" -ne 19 ]; then
-    echo "FAILED: $count init.d/*.sh found, expected exactly 19 (12 catalog InitScripts + 7 system)"
+if [ "$count" -ne 20 ]; then
+    echo "FAILED: $count init.d/*.sh found, expected exactly 20 (13 catalog InitScripts + 7 system)"
     fail=1
 fi
 if [ "$fail" -eq 0 ]; then

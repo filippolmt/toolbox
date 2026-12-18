@@ -43,6 +43,7 @@ type HostAuthMount struct {
 // bundled tool. Slice ordering is part of the public contract — iterators
 // get deterministic order without re-sorting.
 var Entries = []Entry{
+	{Key: "agentrinse", InitScript: "63-agentrinse.sh"},
 	{Key: "atuin", InitScript: "65-atuin.sh", HostAuthMount: &HostAuthMount{HostPath: "~/.local/share/atuin", ContainerPath: "/home/toolbox/.local/share/atuin"}},
 	{Key: "azure", InitScript: "06-azure-creds.sh", HostAuthMount: &HostAuthMount{HostPath: "~/.azure", ContainerPath: "/home/toolbox/.azure"}},
 	{Key: "bat"},

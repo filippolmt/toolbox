@@ -59,6 +59,7 @@ ARG UV_VERSION=0.13.16
 # MAJOR.MINOR.PATCH.BUILD scheme (Renovate: loose versioning).
 ARG SONARQUBE_CLI_VERSION=1.14.0.18819
 ARG CLAUDE_CODE_VERSION=2.1.348
+ARG AGENTRINSE_VERSION=1.4.0
 ARG CODEX_CLI_VERSION=0.178.0
 ARG PI_CLI_VERSION=1.10.0
 ARG CODEGRAPH_VERSION=1.6.7
@@ -1379,6 +1380,20 @@ RUN --mount=type=cache,target=/root/.npm,id=npm-cache \
       prune-node-weight /out/usr/local/lib/node_modules/@openai; \
       freeze-mtimes
 
+# AgentRinse ships the matching operator skill in its npm package.
+FROM node-base AS fetch-agentrinse
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY --link --from=fetch-base /usr/local/bin/ /usr/local/bin/
+ARG AGENTRINSE_VERSION
+RUN --mount=type=cache,target=/root/.npm,id=npm-cache \
+    set -eux; \
+      npm install -g --prefix /out/usr/local "agentrinse@${AGENTRINSE_VERSION}"; \
+      pkg=/out/usr/local/lib/node_modules/agentrinse; \
+      install -Dm644 "$pkg/skills/agentrinse/SKILL.md" /out/usr/local/share/toolbox/skills/agentrinse/SKILL.md; \
+      prune-node-weight "$pkg"; \
+      test "$(/out/usr/local/bin/agentrinse --version)" = "$AGENTRINSE_VERSION"; \
+      freeze-mtimes
+
 # Playwright. Only the npm package: the browser is fetched on demand at runtime
 # into the ~/.toolbox/playwright-cache bind (init.d/40-playwright-cli.sh), and
 # Chromium's apt deps are in the base apt layer — see the note there for why
@@ -2241,6 +2256,7 @@ COPY --link --from=fetch-guardrails /out/ /
 COPY --link --from=fetch-gcloud   /out/ /
 COPY --link --from=fetch-omz      /out/ /
 COPY --link --from=fetch-brew     /out/ /
+COPY --link --from=fetch-agentrinse /out/ /
 COPY --link --from=fetch-codegraph /out/ /
 COPY --link --from=fetch-pi       /out/ /
 COPY --link --from=fetch-oci      /out/ /
