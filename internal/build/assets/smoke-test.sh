@@ -638,6 +638,24 @@ _guardrails_wiring_check() {
     [ "$rc" -eq 0 ] && echo "wired into PreToolUse"
 }
 
+# init.d/65-atuin.sh against a throwaway home where Claude Code and pi are
+# persistent: its agent-history installs run non-fatal and silent, so a broken
+# one shows only here. $1 is claude or pi.
+_atuin_hooks_check() {
+    local h rc
+    h=$(mktemp -d) || return 1
+    mkdir -p "$h/.claude" "$h/.pi"
+    HOME="$h" CLAUDE_CONFIG_DIR="$h/.claude" ATUIN_CONFIG_DIR="$h/.atuin" bash /usr/local/lib/toolbox/init.d/65-atuin.sh >/dev/null 2>&1
+    case "$1" in
+        claude) jq -e --arg c "/usr/local/bin/atuin hook claude-code" ".hooks as \$h | [\"PreToolUse\", \"PostToolUse\", \"PostToolUseFailure\"] | all(any(\$h[.][]?.hooks[]?.command; . == \$c))" "$h/.claude/settings.json" >/dev/null 2>&1 ;;
+        pi) grep -qF "/usr/local/bin/atuin" "$h/.pi/agent/extensions/atuin.ts" 2>/dev/null ;;
+        *) false ;;
+    esac
+    rc=$?
+    rm -rf "$h"
+    [ "$rc" -eq 0 ] && echo "installed for $1"
+}
+
 # The pi guardrails extension, loaded by node with a stand-in pi: it must block
 # `git commit -a` through the real hook and let `git status` through.
 _pi_guardrails_check() {
@@ -919,6 +937,8 @@ check_optional  "glab flock shim" glab grep -c "flock -w 10 9" /usr/local/bin/gl
 check_optional  "glab real binary" glab test -x /usr/local/libexec/glab
 check_optional  "gws"       gws      gws --version
 check_optional  "atuin"     atuin    atuin --version
+check_optional  "atuin agent history for claude" atuin _atuin_hooks_check claude
+check_optional  "atuin agent history for pi" atuin _atuin_hooks_check pi
 check_optional  "worktrunk" wt       wt --version
 # wt changes directory only through its shell function; this runs the init the
 # zshrc evals, so a bump that breaks `wt config shell init zsh` fails here.
