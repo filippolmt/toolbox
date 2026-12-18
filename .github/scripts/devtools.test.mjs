@@ -37,6 +37,14 @@ test("scratch and persistent coverage live in a Go-ignored directory", () => {
   assert.match(result.stdout, /-coverprofile=dist\/\.scratch\/coverage.out/);
 });
 
+test("check-devtools shellchecks every .github/scripts shell script by glob, at CI's severity", () => {
+  const result = spawnSync("make", ["-n", "check-devtools"], { cwd: root, env: makeEnv, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  // A hand-kept list drifts from the directory: a new script went unchecked until listed.
+  assert.match(result.stdout, /^shellcheck -S error \.github\/scripts\/\*\.sh$/m, result.stdout);
+  assert.doesNotMatch(result.stdout, /\.github\/scripts\/[\w-]+\.sh/, result.stdout);
+});
+
 function coverageFixture(run) {
   const directory = mkdtempSync(join(tmpdir(), "toolbox-delta-"));
   const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" };
