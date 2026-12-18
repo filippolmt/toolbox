@@ -105,6 +105,13 @@ func (h *proximoLogHarness) runScript(t *testing.T, block string, extraEnv ...st
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("proximo block: %v\n%s", err, out)
 	}
+	return h.awaitWatchDone(t)
+}
+
+// awaitWatchDone waits for the stub watcher's last line to reach the log and
+// returns the log.
+func (h *proximoLogHarness) awaitWatchDone(t *testing.T) []string {
+	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		lines := readLines(t, h.log)
@@ -335,63 +342,55 @@ exit 0`)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("proximo block: %v\n%s", err, out)
 	}
-	pid := awaitPid(t, pidFile)
+	b, ok := waitForFile(pidFile, 5*time.Second)
+	if !ok {
+		t.Fatal("the watcher never recorded the stamp's pid")
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		t.Fatalf("bad stamp pid %q", b)
+	}
 	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
 		t.Fatalf("signal the stamp: %v", err)
 	}
-	awaitSignalHandled(pid)
+	proximoAwaitSignalSettled(t, pid, syscall.SIGTERM)
 	if err := os.WriteFile(goFile, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		lines := readLines(t, h.log)
-		if len(lines) > 0 && strings.HasSuffix(lines[len(lines)-1], "watch done") {
-			break
-		}
-		if time.Now().After(deadline) {
-			_, err := os.Stat(alive)
-			t.Fatalf("after a TERM to the stamp, the watcher's later lines never reached the log (watcher alive: %v):\n%s", err == nil, strings.Join(lines, "\n"))
-		}
-		time.Sleep(20 * time.Millisecond)
+	if _, ok := waitForFile(alive, 5*time.Second); !ok {
+		t.Fatal("the watcher did not survive a TERM to the stamp")
 	}
-	if _, err := os.Stat(alive); err != nil {
-		t.Fatalf("the watcher did not survive the stamp's signal: %v", err)
-	}
+	h.awaitWatchDone(t)
 }
 
-// awaitPid reads a pid the stub records, under a deadline.
-func awaitPid(t *testing.T, file string) int {
+// proximoAwaitSignalSettled waits until a signalled process has either
+// exited (gone or a zombie) or ignores sig, so the test never races a
+// default-action signal still in flight.
+func proximoAwaitSignalSettled(t *testing.T, pid int, sig syscall.Signal) {
 	t.Helper()
+	dir := "/proc/" + strconv.Itoa(pid)
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		if b, err := os.ReadFile(file); err == nil {
-			pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
-			if err != nil {
-				t.Fatalf("bad pid in %s: %q", file, b)
-			}
-			return pid
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the stub never recorded %s", file)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-}
-
-// awaitSignalHandled gives a signalled process up to a second to exit (gone or
-// a zombie), so a test does not race a default-action TERM still in flight. A
-// process that ignores the signal simply runs out the second.
-func awaitSignalHandled(pid int) {
-	stat := "/proc/" + strconv.Itoa(pid) + "/stat"
-	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		b, err := os.ReadFile(stat)
+		stat, err := os.ReadFile(dir + "/stat")
 		if err != nil {
 			return
 		}
-		if _, rest, ok := strings.Cut(string(b), ") "); ok && strings.HasPrefix(rest, "Z") {
+		if _, rest, ok := strings.Cut(string(stat), ") "); ok && strings.HasPrefix(rest, "Z") {
 			return
 		}
+		if status, err := os.ReadFile(dir + "/status"); err == nil {
+			for _, line := range strings.Split(string(status), "\n") {
+				if mask, ok := strings.CutPrefix(line, "SigIgn:\t"); ok {
+					if bits, err := strconv.ParseUint(strings.TrimSpace(mask), 16, 64); err == nil && bits&(1<<(uint(sig)-1)) != 0 {
+						return
+					}
+				}
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("process %d neither exited nor ignores %v", pid, sig)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }

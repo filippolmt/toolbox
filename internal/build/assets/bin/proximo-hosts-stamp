@@ -7,8 +7,9 @@
 # Refresh baselines know; printf's own clock keeps it fork-free.
 # The watcher writes into this script's pipe, so this dying alone would kill
 # the watcher on its next write (SIGPIPE) and stop the /etc/hosts projection.
-# Ignore every catchable stop signal: it ends on EOF, when the watcher does,
-# and a failed write to the log returns an error, not an exit.
+# Ignore the stop signals a terminal, a shell or `docker stop` sends (HUP, INT,
+# QUIT, TERM): it ends on EOF, when the watcher does, and a failed write to
+# the log returns an error, not an exit.
 trap '' HUP INT QUIT TERM
 export TZ=UTC0
 while IFS= read -r line || [ -n "$line" ]; do

@@ -2047,8 +2047,8 @@ processes with no shell around the pipe, because the reload and Detached Shell
 Refresh baselines recognise a process by its name, and a `bash -c` wrapper
 reduces to `bash`, a casualty. The pipe couples them: if the stamp died, the
 watcher would die on its next write (SIGPIPE) and the projection would stop,
-so the stamp ignores every catchable stop signal and ends only on EOF. Each
-start trims the shared log in place, since a rename would strand the other
+so the stamp ignores the stop signals a terminal, a shell or `docker stop`
+sends and ends only on EOF. Each start trims the shared log in place, since a rename would strand the other
 containers' open watchers on the unlinked file.
 
 Why the term exists: the Effective Route Inventory is Proximo-owned state, while
