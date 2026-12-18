@@ -73,22 +73,16 @@ func TestAMissingToolNeverSkipsUnderCI(t *testing.T) {
 // walkTestFiles calls fn with the repo-relative path and body of every Go test
 // file in the repo. dist/ is gitignored build and scratch output: make
 // go-dockergate keeps a whole Go module cache under dist/.scratch, and a
-// scratch checkout there would answer for tests the working tree renamed. A
-// directory below root holding a .git entry is another checkout (an agent
-// worktree under .claude/worktrees/, whose .git is a file) and is skipped too.
+// scratch checkout there would answer for tests the working tree renamed, and so
+// would a nested checkout (see isNestedCheckout).
 func walkTestFiles(t *testing.T, root string, fn func(rel, body string)) {
 	t.Helper()
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && (d.Name() == ".git" || d.Name() == "node_modules" || path == filepath.Join(root, "dist")) {
+		if d.IsDir() && (d.Name() == ".git" || d.Name() == "node_modules" || path == filepath.Join(root, "dist") || isNestedCheckout(root, path)) {
 			return filepath.SkipDir
-		}
-		if d.IsDir() && path != root {
-			if _, err := os.Lstat(filepath.Join(path, ".git")); err == nil {
-				return filepath.SkipDir
-			}
 		}
 		if d.IsDir() || !strings.HasSuffix(path, "_test.go") {
 			return nil
@@ -114,23 +108,14 @@ func walkTestFiles(t *testing.T, root string, fn func(rel, body string)) {
 // clone), while the root's own .git does not end the walk.
 func TestWalkTestFilesSkipsNestedCheckouts(t *testing.T) {
 	root := t.TempDir()
-	wt := filepath.Join(root, ".claude", "worktrees", "agent-1")
-	clone := filepath.Join(root, "vendored")
-	for path, body := range map[string]string{
-		filepath.Join(root, ".git", "HEAD"):      "ref: refs/heads/main\n",
-		filepath.Join(root, "pkg", "a_test.go"):  "package pkg\n",
-		filepath.Join(wt, ".git"):                "gitdir: ../../../.git/worktrees/agent-1\n",
-		filepath.Join(wt, "pkg", "a_test.go"):    "package pkg\n",
-		filepath.Join(clone, ".git", "HEAD"):     "ref: refs/heads/main\n",
-		filepath.Join(clone, "pkg", "a_test.go"): "package pkg\n",
-	} {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	writeTree(t, root, map[string]string{
+		".git/HEAD":                           "x\n",
+		"pkg/a_test.go":                       "package pkg\n",
+		".claude/worktrees/agent-1/.git":      "gitdir: x\n",
+		".claude/worktrees/agent-1/a_test.go": "package pkg\n",
+		"vendored/.git/HEAD":                  "x\n",
+		"vendored/pkg/a_test.go":              "package pkg\n",
+	})
 	var got []string
 	walkTestFiles(t, root, func(rel, _ string) { got = append(got, rel) })
 	if want := []string{"pkg/a_test.go"}; !slices.Equal(got, want) {

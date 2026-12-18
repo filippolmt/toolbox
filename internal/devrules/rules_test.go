@@ -41,6 +41,32 @@ func repoRoot(t *testing.T) string {
 	}
 }
 
+// isNestedCheckout reports whether dir, below root, holds a .git entry: another
+// checkout, such as an agent worktree under .claude/worktrees/ (whose .git is a
+// file) or a clone, carrying another branch's files. root itself never counts,
+// so the walkers still run from inside a linked worktree.
+func isNestedCheckout(root, dir string) bool {
+	if dir == root {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(dir, ".git"))
+	return err == nil
+}
+
+// writeTree creates each repo-relative file under root with its body.
+func writeTree(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for rel, body := range files {
+		path := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // readRepoFile returns a repo file, rel to the root, as a string.
 func readRepoFile(t *testing.T, rel string) string {
 	t.Helper()
