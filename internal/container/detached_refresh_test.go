@@ -8,10 +8,10 @@ import (
 )
 
 // herdrCoreTop is a ContainerTop table shaped like a real Herdr Core Shell
-// (`ps -ef`): tini, the entrypoint shell holding the proximo watcher and its
-// sleep, herdr-core's serve, hold and connect with hc's `sh -c` around the
-// last, the Herdr TUI server with a shell of its own, and terminal shells
-// under hold. agents adds a terminal running an agent with a language server
+// (`ps -ef`): tini, the entrypoint shell holding the proximo watcher, its
+// sleep and the stamp its log lines go through, herdr-core's serve, hold and
+// connect with hc's `sh -c` around the last, the Herdr TUI server with a
+// shell of its own, and terminal shells under hold. agents adds a terminal running an agent with a language server
 // under it, and a `herdr` client a terminal opened.
 func herdrCoreTop(agents bool) ([]string, [][]string) {
 	titles := []string{"UID", "PID", "PPID", "C", "STIME", "TTY", "TIME", "CMD"}
@@ -25,6 +25,7 @@ func herdrCoreTop(agents bool) ([]string, [][]string) {
 		row("1472", "942", "/home/toolbox/.local/bin/herdr-core hold --socket /home/toolbox/.local/state/herdr-core/default/default.holder.sock"),
 		row("2093", "538", "/bin/sh /usr/local/bin/proximo-hosts --watch"),
 		row("92040", "2093", "sleep 2"),
+		row("2094", "538", "/bin/bash /usr/local/bin/proximo-hosts-stamp"),
 		row("3230", "1472", "/bin/zsh"),
 		row("3234", "1472", "/bin/zsh"),
 		row("4249", "500", "sh -c sh -c 'p=$(command -v herdr-core) || p=$HOME/.local/bin/herdr-core; exec \"$p\" connect'"),

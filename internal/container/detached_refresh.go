@@ -83,8 +83,8 @@ type shellBaseline struct {
 }
 
 // detachedBaseline is each kind's baseline. Every kind carries tini, the
-// entrypoint and the proximo hosts watcher, whose `sleep` is baseline by its
-// parent instead, see judge.
+// entrypoint, the proximo hosts watcher, whose `sleep` is baseline by its
+// parent instead (see judge), and the stamp the watcher's log lines go through.
 //
 // The Herdr Core Shell adds herdr-core's serve, hold and connect, and the
 // Herdr TUI server (`herdr`), which runs daemonised: a `herdr` a terminal
@@ -110,7 +110,7 @@ var detachedBaseline = map[detachedKind]shellBaseline{
 // withDetachedCommon is a kind's own baseline plus what every Detached Shell
 // carries.
 func withDetachedCommon(own ...string) map[string]bool {
-	names := map[string]bool{"tini": true, "entrypoint": true, "proximo-hosts": true}
+	names := map[string]bool{"tini": true, "entrypoint": true, "proximo-hosts": true, "proximo-hosts-stamp": true}
 	for _, n := range own {
 		names[n] = true
 	}
