@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -211,10 +212,15 @@ func TestOrcaInitInstallsVerifiesAndStarts(t *testing.T) {
 				t.Errorf("current -> %q (%v), want v1.4.262", link, err)
 			}
 			served := readFile(t, filepath.Join(data, "served"))
-			for _, want := range []string{"orca-ide serve", "--port " + sessionplan.OrcaPort, "--bind 0.0.0.0", "--pairing-address 127.0.0.1", "--json"} {
+			for _, want := range []string{"orca-ide serve", "--bind 0.0.0.0", "--pairing-address 127.0.0.1", "--json"} {
 				if !strings.Contains(served, want) {
 					t.Errorf("server argv %q lacks %q", served, want)
 				}
+			}
+			// The whole value, not a prefix: --port 67680 must not pass.
+			args := strings.Fields(served)
+			if i := slices.Index(args, "--port"); i < 0 || i+1 == len(args) || args[i+1] != sessionplan.OrcaPort {
+				t.Errorf("server argv %q: --port is not followed by %s", served, sessionplan.OrcaPort)
 			}
 			if !strings.Contains(readFile(t, filepath.Join(data, "serve.log")), `"orca_server_ready"`) {
 				t.Error("serve.log does not hold the server's output")
