@@ -346,7 +346,7 @@ self_test() {
         'pushd wt && git push'                           'fix/wt'
         'cd - && git push'                               ''
         'pushd wt && popd && git push'                   ''
-        "cd \"\$WT\" && git push"                        ''
+        "cd \"\$WT\" && git push"                        ''  # double-quoted: a literal $WT in single quotes trips SC2016
         'pushd +1 && git push'                           ''
         'pushd && git push'                              ''
         'pushd -1 && git push'                           ''

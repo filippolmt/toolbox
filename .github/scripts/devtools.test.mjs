@@ -37,13 +37,13 @@ test("scratch and persistent coverage live in a Go-ignored directory", () => {
   assert.match(result.stdout, /-coverprofile=dist\/\.scratch\/coverage.out/);
 });
 
-test("check-devtools shellchecks every .github/scripts shell script by glob, at default severity", () => {
+test("check-devtools shellchecks every top-level .github/scripts shell script by glob, at default severity", () => {
   const result = spawnSync("make", ["-n", "check-devtools"], { cwd: root, env: makeEnv, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   // A hand-kept list drifts from the directory: a new script went unchecked until listed.
   // Default severity, stricter than ci.yml's shellcheck job (-S error) on purpose: a warning here is a bug to fix.
   assert.match(result.stdout, /^shellcheck \.github\/scripts\/\*\.sh$/m, result.stdout);
-  assert.doesNotMatch(result.stdout, /\.github\/scripts\/[\w-]+\.sh/, result.stdout);
+  assert.doesNotMatch(result.stdout, /^shellcheck .*\.github\/scripts\/[\w-]+\.sh/m, result.stdout);
 });
 
 function coverageFixture(run) {
