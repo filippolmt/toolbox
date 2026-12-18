@@ -47,7 +47,7 @@
       "groupSlug": "oci-cli"
     },
     {
-      "description": "Release-asset bumps for the image wait until upstream has finished uploading the assets. See Renovate automerge in docs/internals/image-build.md.",
+      "description": "Release bumps for the image wait until upstream has finished uploading the assets. See Renovate automerge in docs/internals/image-build.md.",
       "matchFileNames": ["internal/build/assets/Dockerfile", "internal/build/assets/bin/android-sdk-install.sh"],
       "matchDatasources": ["github-releases", "github-tags", "gitlab-releases"],
       "minimumReleaseAge": "3 hours"
