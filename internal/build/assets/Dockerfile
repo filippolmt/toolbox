@@ -327,8 +327,8 @@ RUN set -eux; \
       rm /tmp/gh.tar.gz /tmp/gh_checksums.txt; \
       /out/usr/local/bin/gh --version; \
       /out/usr/local/bin/gh completion -s zsh > /out/usr/share/zsh/vendor-completions/_gh; \
-      # gh >= 2.108 resolves a remote skill repo over GraphQL, which needs a
-      # token: install from the tag's source archive (no API call) instead.
+      # gh resolves a remote skill repo over GraphQL, which needs a token:
+      # install from the tag's source archive (no API call) instead.
       curl -fsSL --retry 10 --retry-delay 5 --retry-all-errors --retry-max-time 120 -o /tmp/gh-src.tar.gz \
         "https://github.com/cli/cli/archive/refs/tags/v${GH_VERSION}.tar.gz"; \
       mkdir /tmp/gh-src; \

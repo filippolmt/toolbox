@@ -94,3 +94,15 @@ Rejected.
   `~/.playwright` any more, but `playwright-cli` reads
   `~/.playwright/cli.config.json` as its global config, and the mount keeps a
   developer's edits across `toolbox stop`.
+
+## Amendment: gh installs its skill from the tag's source archive
+
+Resolving a remote skill repository moved from REST to GraphQL in gh, and
+GraphQL rejects an anonymous request, so `gh skill install cli/cli gh --pin`
+can no longer run in a build that carries no token. `fetch-gh` now downloads
+the source archive of the same `cli/cli` tag and installs from it with
+`gh skill install --from-local`, as worktrunk does from its own archive. The
+skill still moves with the binary under one pin. The stage calls no GitHub API,
+so the anonymous rate-limit consequence above no longer applies to it, and the
+baked `SKILL.md` records a `local-path` instead of the `github-*` provenance:
+nothing in the image reads either.
