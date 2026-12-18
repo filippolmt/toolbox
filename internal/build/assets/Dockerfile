@@ -1390,6 +1390,7 @@ RUN --mount=type=cache,target=/root/.npm,id=npm-cache \
       npm install -g --prefix /out/usr/local "agentrinse@${AGENTRINSE_VERSION}"; \
       pkg=/out/usr/local/lib/node_modules/agentrinse; \
       install -Dm644 "$pkg/skills/agentrinse/SKILL.md" /out/usr/local/share/toolbox/skills/agentrinse/SKILL.md; \
+      test -s /out/usr/local/share/toolbox/skills/agentrinse/SKILL.md; \
       prune-node-weight "$pkg"; \
       test "$(/out/usr/local/bin/agentrinse --version)" = "$AGENTRINSE_VERSION"; \
       freeze-mtimes

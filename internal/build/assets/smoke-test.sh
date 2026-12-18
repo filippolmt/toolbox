@@ -891,8 +891,20 @@ check_optional  "pi"        pi       pi --version
 # filesystem and not image metadata — which is exactly the kind of split a
 # refactor drops on the floor. Same shape as the BROWSER env check below.
 check_optional  "pi env knobs" pi sh -c "test \"\$PI_TELEMETRY\" = 0 && test \"\$PI_SKIP_VERSION_CHECK\" = 1 && echo present"
-check_required "agentrinse" agentrinse --version
-check_required "agentrinse skill shipped" test -s /usr/local/share/toolbox/skills/agentrinse/SKILL.md
+_agentrinse_audit_check() (
+    local fixture
+    fixture=$(mktemp -d) || return 1
+    trap '"'"'rm -rf "$fixture"'"'"' EXIT
+    mkdir -p "$fixture/.claude/debug" &&
+        echo fixture > "$fixture/.claude/debug/session.txt" &&
+        HOME="$fixture" XDG_STATE_HOME="$fixture/state" CLAUDE_CONFIG_DIR="$fixture/.claude" \
+            agentrinse audit --home "$fixture" --no-state --providers claude --json > "$fixture/report.json" &&
+        jq -e '"'"'.status == "ok" and any(.data.findings[]; .resource.adapter == "claude")'"'"' "$fixture/report.json" &&
+        test ! -e "$fixture/state"
+)
+check_optional  "agentrinse" agentrinse agentrinse --version
+check_optional  "agentrinse stateless audit" agentrinse _agentrinse_audit_check
+check_optional  "agentrinse skill shipped" agentrinse test -s /usr/local/share/toolbox/skills/agentrinse/SKILL.md
 check_optional  "codegraph" codegraph codegraph --version
 # Wrapper sets GIT_OPTIONAL_LOCKS=0 so a background git status run by
 # codegraph never holds index.lock while the developer runs git (#1262) — see
