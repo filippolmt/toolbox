@@ -105,20 +105,27 @@ func walkTestFiles(t *testing.T, root string, fn func(rel, body string)) {
 
 // TestWalkTestFilesSkipsNestedCheckouts pins walkTestFiles' skip of a nested
 // checkout, whether its .git is a file (a linked worktree) or a directory (a
-// clone), while the root's own .git does not end the walk.
+// clone), while the root's own .git, either kind, does not end the walk.
 func TestWalkTestFilesSkipsNestedCheckouts(t *testing.T) {
-	root := t.TempDir()
-	writeTree(t, root, map[string]string{
-		".git/HEAD":                           "x\n",
-		"pkg/a_test.go":                       "package pkg\n",
-		".claude/worktrees/agent-1/.git":      "gitdir: x\n",
-		".claude/worktrees/agent-1/a_test.go": "package pkg\n",
-		"vendored/.git/HEAD":                  "x\n",
-		"vendored/pkg/a_test.go":              "package pkg\n",
-	})
-	var got []string
-	walkTestFiles(t, root, func(rel, _ string) { got = append(got, rel) })
-	if want := []string{"pkg/a_test.go"}; !slices.Equal(got, want) {
-		t.Errorf("walked %v, want %v", got, want)
+	for name, rootGit := range map[string]string{
+		"root is a clone":           ".git/HEAD",
+		"root is a linked worktree": ".git",
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			writeTree(t, root, map[string]string{
+				rootGit:                               "x\n",
+				"pkg/a_test.go":                       "package pkg\n",
+				".claude/worktrees/agent-1/.git":      "gitdir: x\n",
+				".claude/worktrees/agent-1/a_test.go": "package pkg\n",
+				"vendored/.git/HEAD":                  "x\n",
+				"vendored/pkg/a_test.go":              "package pkg\n",
+			})
+			var got []string
+			walkTestFiles(t, root, func(rel, _ string) { got = append(got, rel) })
+			if want := []string{"pkg/a_test.go"}; !slices.Equal(got, want) {
+				t.Errorf("walked %v, want %v", got, want)
+			}
+		})
 	}
 }
