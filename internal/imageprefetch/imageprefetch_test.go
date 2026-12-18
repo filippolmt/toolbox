@@ -1219,11 +1219,11 @@ func TestAheadOfStoreDoesNotClaimAProbeItReadFromTheCache(t *testing.T) {
 	}
 }
 
-// TestCacheFileFromCurrentFormatReadsBackUnchanged pins the on-disk format
+// TestCacheFileWrittenByAnEarlierCLIReadsBackUnchanged pins the on-disk format
 // against a literal body, not one derived from the writer: a cache left on the
 // shared state mount by an earlier CLI must parse to the same values, and a
 // read-merge-write that changes nothing must leave its bytes alone.
-func TestCacheFileFromCurrentFormatReadsBackUnchanged(t *testing.T) {
+func TestCacheFileWrittenByAnEarlierCLIReadsBackUnchanged(t *testing.T) {
 	dir := stateDir(t)
 	body := "image_update=1\n" +
 		"image_latest=" + digestNew + "\n" +
@@ -1231,7 +1231,7 @@ func TestCacheFileFromCurrentFormatReadsBackUnchanged(t *testing.T) {
 		"image_container=" + digestOld + "\n" +
 		"cli_update=1\n" +
 		"cli_latest=v1.2.4\n"
-	if err := os.WriteFile(filepath.Join(dir, cacheFile), []byte(body), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, cacheFile), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
