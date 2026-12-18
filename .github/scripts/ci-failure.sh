@@ -3,7 +3,8 @@
 # failed run's log: `gh run view --log-failed` interleaves every parallel
 # step's lines, and the failing one is the `#<n> ERROR` step's own `#<n>` lines.
 # Also prints the job's `##[error]` annotations, which name a failure outside
-# BuildKit (a gate script, a smoke test).
+# BuildKit (a gate script, a smoke test). A job with neither (a cancelled or
+# timed-out one) is named on stderr.
 # Usage: ci-failure.sh <run-id>   or   gh run view <id> --log-failed | ci-failure.sh
 set -euo pipefail
 
