@@ -61,6 +61,14 @@ func (p *Profile) EffectiveShare() []string {
 	return append(append([]string(nil), p.Share...), "bridge")
 }
 
+// ProfileShare returns p.Share, or nil for a nil profile.
+func ProfileShare(p *Profile) []string {
+	if p == nil {
+		return nil
+	}
+	return p.Share
+}
+
 // ProfileName returns p.Name, or "" for a nil profile — safe to call without a
 // nil check at the call site.
 func ProfileName(p *Profile) string {

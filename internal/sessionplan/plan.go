@@ -96,6 +96,10 @@ type SessionPlan struct {
 	// Detached creates the container without attaching a terminal and leaves
 	// it running when terminals attached later exit. → CONTEXT.md, Detached Shell.
 	Detached bool
+	// Share is the Profile's --share set, which the container edge records on
+	// a Detached Shell (runplan.ShareLabels) so a command that plans it again
+	// keeps its binds. Nil without a Profile.
+	Share []string
 	// ProbeHostPorts makes the create path bind-test each published host
 	// address first, so a port a non-Docker host process holds fails naming
 	// it. Set for the Orca Shell, whose port is fixed.
@@ -397,6 +401,7 @@ func Plan(in PlanInput) (*SessionPlan, error) {
 		PidMode:            peerPidMode(in.Peer),
 		ReloadFrom:         in.ReloadFrom,
 		Detached:           orcaDetached(in) || herdrDetached(in),
+		Share:              mountplan.ProfileShare(in.Profile),
 		ProbeHostPorts:     orca,
 		DataVolume:         single.volume,
 		RuntimeDir:         runtimeDir,

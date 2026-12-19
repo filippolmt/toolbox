@@ -69,8 +69,9 @@ var herdrShellCmd = &cobra.Command{
 }
 
 // runHerdrShell attaches a terminal to the running Herdr Core Shell, planned
-// off its workspace, so a recreate on the way in (refresh, Session Reload)
-// keeps it the Herdr Core Shell; the re-entry form re-runs this command.
+// off its workspace and --share set, so a recreate on the way in (refresh,
+// Session Reload) keeps it the Herdr Core Shell on the same binds; the re-entry
+// form re-runs this command.
 func runHerdrShell(cmd *cobra.Command, _ []string) error {
 	profile, err := resolveShellProfile(cmd, herdrProfile, herdrShellShare)
 	if err != nil {
@@ -78,6 +79,9 @@ func runHerdrShell(cmd *cobra.Command, _ []string) error {
 	}
 	running, err := runningHerdrCoreShellOf(profile)
 	if err != nil {
+		return err
+	}
+	if err := keepRecordedShare(profile, running, "the Herdr Core Shell", "toolbox herdr stop"); err != nil {
 		return err
 	}
 	return startSession(sessionIntent{
@@ -279,7 +283,7 @@ func init() {
 	herdrCmd.Flags().BoolVar(&herdrReregister, "reregister", false,
 		"remove the machine from the host's herdr-core and add it again, reinstalling hc in the Shell")
 	herdrShellCmd.Flags().StringSliceVar(&herdrShellShare, "share", nil,
-		"under --profile, the --share the Herdr Core Shell was started with")
+		"under --profile, the --share the Herdr Core Shell was started with; one it records needs no flag, and a different set is refused")
 	herdrCmd.AddCommand(herdrStopCmd, herdrShellCmd)
 	rootCmd.AddCommand(herdrCmd)
 }

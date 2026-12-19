@@ -195,7 +195,7 @@ Start the [Orca Shell](../CONTEXT.md#orca-shell): a detached container running O
 
 On a running Orca Shell it says the shell is already running, at which version, prints the endpoint, and pairs as a fresh start does; when that server has stopped, it fails and names the log. When the running Shell's image is behind the local store or the registry, it lists what a replacement would end, names the server version and workspace the replacement would run when they differ from the running Shell's, and offers to replace it (a [Detached Shell Refresh](orca.md#image-updates); no tty, no offer).
 
-`toolbox orca shell [--profile <name>] [--share <tools>]` opens a terminal in the running Orca Shell; exiting it leaves Orca running. With no Orca Shell running it fails and points at `toolbox orca`. Pass the `--share` the Orca Shell was started with: a recreate on the way in (refresh, [reload](session-reload.md)) uses it.
+`toolbox orca shell [--profile <name>] [--share <tools>]` opens a terminal in the running Orca Shell; exiting it leaves Orca running. With no Orca Shell running it fails and points at `toolbox orca`. It plans with the `--share` set the Orca Shell was started with, which `toolbox orca` records on the container, so a recreate on the way in (refresh, [reload](session-reload.md)) keeps its binds; a different `--share` is refused and names `toolbox orca stop`. An Orca Shell started before toolbox recorded the set takes `--share` as given: pass the one it was started with.
 
 `toolbox orca stop [--profile <name>]` removes the Orca Shell; with none it exits 0 without a word, so scripts can call it unconditionally.
 
@@ -213,7 +213,7 @@ Start the [Herdr Core Shell](../CONTEXT.md#herdr-core-shell): a detached contain
 
 `toolbox herdr stop [--profile <name>]` removes the Herdr Core Shell; its state in `~/.toolbox/herdr-core` stays. With none it exits 0 without a word.
 
-`toolbox herdr shell [--profile <name>] [--share <tools>]` opens a terminal in the running Herdr Core Shell; with none running it points at `toolbox herdr` and creates nothing.
+`toolbox herdr shell [--profile <name>] [--share <tools>]` opens a terminal in the running Herdr Core Shell; with none running it points at `toolbox herdr` and creates nothing. It plans with the `--share` set the Herdr Core Shell was started with, recorded on the container like the Orca Shell's: a different `--share` is refused and names `toolbox herdr stop`, and a Shell started before the record takes `--share` as given.
 
 ## toolbox stop
 

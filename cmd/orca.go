@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"strings"
 	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
@@ -198,9 +200,9 @@ var orcaShellCmd = &cobra.Command{
 }
 
 // runOrcaShell attaches a terminal to the running Orca Shell. The plan takes
-// the server version and workspace off that container, so a recreate on the
-// way in (refresh, Session Reload) brings the server back; the re-entry form
-// re-runs this command, not `toolbox shell`.
+// the server version, workspace and --share set off that container, so a
+// recreate on the way in (refresh, Session Reload) brings the server back on
+// the same binds; the re-entry form re-runs this command, not `toolbox shell`.
 func runOrcaShell(cmd *cobra.Command, _ []string) error {
 	profile, err := resolveShellProfile(cmd, orcaProfile, orcaShellShare)
 	if err != nil {
@@ -208,6 +210,9 @@ func runOrcaShell(cmd *cobra.Command, _ []string) error {
 	}
 	running, err := runningOrcaShellOf(profile)
 	if err != nil {
+		return err
+	}
+	if err := keepRecordedShare(profile, running, "the Orca Shell", "toolbox orca stop"); err != nil {
 		return err
 	}
 	env := running.Config.Env
@@ -254,6 +259,25 @@ func runningSingleton(name, gate, missing string) (dockercontainer.InspectRespon
 	return running, err
 }
 
+// keepRecordedShare plans profile with the --share set the running singleton
+// Shell records, since its binds are fixed at create: a --share that differs
+// is refused, naming shell and stop. A Shell created before the record keeps the
+// flag's, and one without a Profile has no set to keep.
+func keepRecordedShare(profile *mountplan.Profile, running dockercontainer.InspectResponse, shell, stop string) error {
+	recorded, ok := runplan.Share(running)
+	if !ok || profile == nil {
+		return nil
+	}
+	if len(profile.Share) > 0 && !maps.Equal(runplan.ShareLabels(profile.Share), runplan.ShareLabels(recorded)) {
+		was := "without --share"
+		if len(recorded) > 0 {
+			was = "with --share " + strings.Join(recorded, ",")
+		}
+		return fmt.Errorf("%s was started %s: run it without --share, or %s first to start it with another", shell, was, stop)
+	}
+	profile.Share = recorded
+	return nil
+}
 
 // withDocker runs fn with the Docker client every orca subcommand uses and a
 // context cancelled on SIGINT/SIGTERM.
@@ -331,7 +355,7 @@ func init() {
 	orcaCmd.Flags().StringSliceVar(&orcaShare, "share", nil,
 		"under --profile, keep the named tools on the host's ~/.toolbox/ root (see toolbox shell --share)")
 	orcaShellCmd.Flags().StringSliceVar(&orcaShellShare, "share", nil,
-		"under --profile, the --share the Orca Shell was started with")
+		"under --profile, the --share the Orca Shell was started with; one it records needs no flag, and a different set is refused")
 	orcaCmd.AddCommand(orcaStopCmd, orcaPairCmd, orcaShellCmd)
 	rootCmd.AddCommand(orcaCmd)
 }

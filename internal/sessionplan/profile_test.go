@@ -1,6 +1,7 @@
 package sessionplan_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -84,5 +85,29 @@ func TestContainerNameForProfileLength(t *testing.T) {
 	got := sessionplan.ContainerNameFor("/home/u/"+long, long)
 	if len(got) > sessionplan.MaxContainerNameLen {
 		t.Errorf("name too long: %d > %d (%q)", len(got), sessionplan.MaxContainerNameLen, got)
+	}
+}
+
+// The plan carries the Profile's --share set for the container edge to record
+// on a Detached Shell, whose fixed name holds no trace of it; no Profile, no
+// set.
+func TestPlanCarriesTheProfilesShareSet(t *testing.T) {
+	planHost, workspace := planWorkspace(t)
+	for _, tc := range []struct {
+		label   string
+		profile *mountplan.Profile
+		want    []string
+	}{
+		{"no profile", nil, nil},
+		{"profile with --share", &mountplan.Profile{Name: "work", Share: []string{"gh"}}, []string{"gh"}},
+	} {
+		plan, err := sessionplan.Plan(sessionplan.PlanInput{Host: planHost, Cfg: testConfig(),
+			Workspace: workspace, Profile: tc.profile, OrcaVersion: "v1.4.262"})
+		if err != nil {
+			t.Fatalf("%s: Plan: %v", tc.label, err)
+		}
+		if !slices.Equal(plan.Share, tc.want) {
+			t.Errorf("%s: Share = %q, want %q", tc.label, plan.Share, tc.want)
+		}
 	}
 }

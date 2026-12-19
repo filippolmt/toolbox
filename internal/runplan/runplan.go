@@ -10,11 +10,14 @@
 // two never disagree on which containers the daemon removes. Lifecycle
 // dispatches on the typed Op rather than re-deriving the branch inline.
 //
-// It also owns the Detached Shell label, for the same reason: every reader
-// and the one writer share a single spelling.
+// It also owns the Detached Shell label and the share label, for the same
+// reason: every reader and the one writer share a single spelling.
 package runplan
 
 import (
+	"slices"
+	"strings"
+
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
 )
@@ -90,6 +93,39 @@ func IsDetached(inspect container.InspectResponse) bool {
 // DetachedLabels is the label set that marks a container as a Detached Shell.
 func DetachedLabels() map[string]string {
 	return map[string]string{detachedLabel: detachedValue}
+}
+
+// shareLabel records the --share set a Detached Shell was created with, so a
+// command that plans it again keeps its binds. → CONTEXT.md, Detached Shell.
+const shareLabel = "toolbox.share"
+
+// ShareLabels is the label set that records share: sorted, without repeats and
+// comma-joined, so the same set always reads the same. An empty set is
+// recorded too, as an empty value.
+func ShareLabels(share []string) map[string]string {
+	return map[string]string{shareLabel: strings.Join(slices.Compact(slices.Sorted(slices.Values(share))), ",")}
+}
+
+// ShareInLabels returns the share set a label set records, and whether it
+// records one: a Shell created before the label records none.
+func ShareInLabels(labels map[string]string) ([]string, bool) {
+	v, ok := labels[shareLabel]
+	switch {
+	case !ok:
+		return nil, false
+	case v == "":
+		return []string{}, true
+	}
+	return strings.Split(v, ","), true
+}
+
+// Share returns the share set an inspected container records, and whether it
+// records one, nil Config included.
+func Share(inspect container.InspectResponse) ([]string, bool) {
+	if inspect.Config == nil {
+		return nil, false
+	}
+	return ShareInLabels(inspect.Config.Labels)
 }
 
 // Compute derives the Op from a ContainerInspect result.

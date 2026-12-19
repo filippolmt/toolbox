@@ -2276,7 +2276,13 @@ a stop still removes it. The property follows the container, not the command
 that recreates it: an accepted start-up refresh or a
 [Session Reload](#session-reload) of a Detached Shell writes the label again,
 read off the container being replaced, even from an ordinary plan, whose
-terminal still opens. No user-facing flag sets it: its callers are the
+terminal still opens. The same create records the plan's
+[Profile](docs/commands.md#profiles) `--share` set beside it, as
+`toolbox.share` (`runplan.ShareLabels`: sorted, no repeats, empty when none),
+since the fixed name of a Detached Shell, unlike an ordinary Shell's hash,
+holds no trace of it: `toolbox orca shell` and `toolbox herdr shell` plan with
+the recorded set and refuse a `--share` that differs, and a Shell created
+before the label takes the flag as given. No user-facing flag sets it: its callers are the
 [Orca Shell](#orca-shell) and the [Herdr Core Shell](#herdr-core-shell). Decision and
 alternatives: [ADR 0022](docs/adr/0022-shells-can-outlive-their-terminals.md).
 
