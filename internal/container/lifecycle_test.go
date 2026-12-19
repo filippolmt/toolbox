@@ -1431,6 +1431,34 @@ func TestFormatPortConflictHintsByHolderAndPort(t *testing.T) {
 			want:   head + "\n  8880/tcp held by container \"toolbox-a-11111111\"" + login,
 		},
 		{
+			name:   "Orca Shell holder",
+			port:   "6768/tcp",
+			holder: "toolbox-orca",
+			want: head + "\n  6768/tcp held by container \"toolbox-orca\"" +
+				"\n    that is an Orca Shell: toolbox orca stop removes it",
+		},
+		{
+			name:   "Orca Shell holder of a Profile",
+			port:   "6768/tcp",
+			holder: "toolbox-orca-work",
+			want: head + "\n  6768/tcp held by container \"toolbox-orca-work\"" +
+				"\n    that is the Orca Shell of profile work: toolbox orca stop --profile work removes it",
+		},
+		{
+			// toolbox-orca-<8hex> is the workspace container of a directory named orca.
+			name:   "workspace container of a directory named orca",
+			port:   "6768/tcp",
+			holder: "toolbox-orca-1234abcd",
+			want:   head + "\n  6768/tcp held by container \"toolbox-orca-1234abcd\"",
+		},
+		{
+			// toolbox-orca-foo-<8hex> is the workspace container of a directory named orca-foo.
+			name:   "workspace container of a directory named orca-something",
+			port:   "6768/tcp",
+			holder: "toolbox-orca-foo-1234abcd",
+			want:   head + "\n  6768/tcp held by container \"toolbox-orca-foo-1234abcd\"",
+		},
+		{
 			name:   "holder that is not a toolbox, on an OAuth port",
 			port:   "1455/tcp",
 			holder: "nginx",

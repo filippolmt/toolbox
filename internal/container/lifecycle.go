@@ -305,10 +305,12 @@ func preflightPortConflicts(ctx context.Context, cli client.APIClient, plan *ses
 }
 
 // formatPortConflict renders the pre-flight failure, grouped by holder so a
-// published range collapses to one line per container. A toolbox holder earns
-// the extra suggestion: credentials live on shared ~/.toolbox bind mounts, so
-// the login can simply be finished inside that session — deliberately not
-// offering `toolbox stop` there, which would kill someone else's shell.
+// published range collapses to one line per container. An Orca Shell holder is
+// named with `toolbox orca stop`: one is started deliberately, per Profile. Any
+// other toolbox holder of an --oauth recipe port earns the login suggestion:
+// credentials live on shared ~/.toolbox bind mounts, so the login can simply be
+// finished inside that session — deliberately not offering `toolbox stop`
+// there, which would kill someone else's shell.
 // workspaces maps holder name to workspaceOf's output ("-" when unknown).
 func formatPortConflict(conflicts []sessionplan.PortConflict, workspaces map[string]string) string {
 	byHolder := map[string][]string{}
@@ -328,7 +330,13 @@ func formatPortConflict(conflicts []sessionplan.PortConflict, workspaces map[str
 		if ws := workspaces[holder]; ws != "-" {
 			fmt.Fprintf(&b, " (workspace %s)", ws)
 		}
-		if sessionplan.IsToolboxContainerName(holder) && slices.ContainsFunc(byHolder[holder], sessionplan.IsOAuthCallbackPort) {
+		if profile, orca := sessionplan.OrcaShellProfile(holder); orca {
+			if profile == "" {
+				b.WriteString("\n    that is an Orca Shell: toolbox orca stop removes it")
+			} else {
+				fmt.Fprintf(&b, "\n    that is the Orca Shell of profile %s: toolbox orca stop --profile %s removes it", profile, profile)
+			}
+		} else if sessionplan.IsToolboxContainerName(holder) && slices.ContainsFunc(byHolder[holder], sessionplan.IsOAuthCallbackPort) {
 			b.WriteString("\n    that is another toolbox: run the login inside it — credentials are shared through the ~/.toolbox mounts")
 		}
 	}
