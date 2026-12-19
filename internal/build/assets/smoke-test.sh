@@ -17,17 +17,31 @@ SMOKE_LOG="$(mktemp)"
 # a second `trap … EXIT` anywhere below would silently drop this cleanup. The
 # sections that start their own containers set CLEANUP_CID instead of trapping.
 CLEANUP_CID=""
+PW_CACHE=""
 cleanup() {
     rm -f "${SMOKE_LOG}"
     [ -z "${CLEANUP_CID}" ] || docker rm -f "${CLEANUP_CID}" >/dev/null 2>&1 || true
+    [ -z "${PW_CACHE}" ] || docker volume rm -f "${PW_CACHE}" >/dev/null 2>&1 \
+        || echo "WARNING: could not remove the Playwright cache volume ${PW_CACHE}" >&2
 }
 trap cleanup EXIT
+
+# One Playwright browser cache for the whole run: every container whose
+# entrypoint runs init.d mounts it, so 40-playwright-cli.sh downloads Chromium
+# into the empty volume once and the later containers find its sentinel
+# (TestSmokeTestContainersShareOnePlaywrightCache). A named volume, since a
+# host path would resolve on the host from a toolbox shell; docker names it,
+# so parallel runs never share one. Its mount point does not exist in the
+# image, so it starts root-owned: open it to every UID the checks run as.
+PW_CACHE=$(docker volume create --label toolbox-smoke=playwright-cache)
+docker run --rm --user 0 --entrypoint chmod -v "${PW_CACHE}:/cache" "${IMAGE}" 0777 /cache
+PW_CACHE_MOUNT="${PW_CACHE}:/home/toolbox/.cache/ms-playwright"
 
 echo "=== Toolbox Smoke Test ==="
 echo "Image: ${IMAGE}"
 echo ""
 
-docker run --rm "${IMAGE}" bash -c '
+docker run --rm -v "${PW_CACHE_MOUNT}" "${IMAGE}" bash -c '
 set -e
 
 PASS=0
@@ -1012,7 +1026,7 @@ echo "=== Signal handling check (SIGTERM propagates via tini) ==="
 # interactive zsh ignores SIGTERM when it owns the TTY, so without a proper
 # PID-1 init (tini) the shell only dies via SIGKILL fallback. tini -g forwards
 # signals to the process group so the shell exits clean.
-cid=$(docker run -d "${IMAGE}" sleep 3600)
+cid=$(docker run -d -v "${PW_CACHE_MOUNT}" "${IMAGE}" sleep 3600)
 CLEANUP_CID="$cid"
 start=$(date +%s)
 docker stop -t 10 "$cid" >/dev/null
@@ -1033,7 +1047,7 @@ echo "=== UID mapping check (runtime UID not baked in image) ==="
 # Homebrew checkouts stay updatable by it. Without the entry,
 # ssh aborts with "No user exists for uid 501" and every
 # git-over-ssh operation fails.
-docker run --rm --user 501:20 "${IMAGE}" bash -c '
+docker run --rm --user 501:20 -v "${PW_CACHE_MOUNT}" "${IMAGE}" bash -c '
 set -e
 getent passwd "$(id -u)" >/dev/null || { echo "FAILED: no passwd entry for uid $(id -u)"; exit 1; }
 ssh -V 2>&1 | grep -q OpenSSH || { echo "FAILED: ssh missing"; exit 1; }
@@ -1110,7 +1124,7 @@ echo "=== Agent instructions (Claude Code, Codex, pi) ==="
 # pi --help loads extensions and reports a failed one on stderr. The wrapper
 # runs subcommands bare, so a new upstream subcommand must reach its
 # bare_subcommands.
-docker run --rm "${IMAGE}" bash -c '
+docker run --rm -v "${PW_CACHE_MOUNT}" "${IMAGE}" bash -c '
 grep -q "TOOLBOX_HOST_WORKSPACE" /etc/claude-code/CLAUDE.md \
     || { echo "FAILED: /etc/claude-code/CLAUDE.md missing the agent instructions"; exit 1; }
 cd /tmp
@@ -1135,7 +1149,7 @@ echo "=== Codex system hooks (Image Default) ==="
 # ~/.codex/hooks.json waits for the developer to trust it by hand. The same
 # check the build stage runs on the file it writes, here on the one the image
 # ships, as a non-root UID: each image hook on its own event.
-docker run --rm "${IMAGE}" bash -c '
+docker run --rm -v "${PW_CACHE_MOUNT}" "${IMAGE}" bash -c '
 /usr/local/lib/toolbox/codex-hooks-check.sh /etc/codex/hooks.json \
     || { echo "FAILED: /etc/codex/hooks.json does not carry the image hooks"; exit 1; }
 echo "OK: codex system hooks baked"
@@ -1145,7 +1159,7 @@ echo ""
 echo "=== Worktrunk system config (Image Default) ==="
 # wt reads /etc/xdg/worktrunk/config.toml below the user config; a moved path
 # leaves every developer without the worktree hooks, silently.
-docker run --rm "${IMAGE}" bash -c '
+docker run --rm -v "${PW_CACHE_MOUNT}" "${IMAGE}" bash -c '
 shown=$(wt config show 2>&1)
 printf "%s\n" "$shown" | grep -q "SYSTEM CONFIG @ /etc/xdg/worktrunk/config.toml" \
     || { echo "FAILED: wt does not load the system config"; exit 1; }
@@ -1161,7 +1175,7 @@ echo "=== SSH host-key trust (git-over-ssh, issue #366) ==="
 # CHANGED keys) and point UserKnownHostsFile at the writable, persistent state
 # mount. A dropped COPY or a base image without the ssh_config.d Include fails
 # here.
-docker run --rm "${IMAGE}" bash -c '
+docker run --rm -v "${PW_CACHE_MOUNT}" "${IMAGE}" bash -c '
 set -e
 cfg=$(ssh -G github.com)
 echo "$cfg" | grep -qx "stricthostkeychecking accept-new" \
@@ -1176,7 +1190,7 @@ echo "=== init.d bijection + executability ==="
 # Shell-side counterpart of TestCatalogInitDBijection: confirms the
 # Dockerfile COPY → in-image direction restored exec bits despite embed.FS
 # stripping them.
-docker run --rm "${IMAGE}" bash -c '
+docker run --rm -v "${PW_CACHE_MOUNT}" "${IMAGE}" bash -c '
 set -e
 INIT_D=/usr/local/lib/toolbox/init.d
 if [ ! -d "$INIT_D" ]; then
@@ -1206,7 +1220,7 @@ echo ""
 echo "=== managed statusline baked ==="
 # 35-statusline.sh force-points settings.json at this baked script every boot;
 # assert it shipped and parses (a syntax error would break every prompt render).
-docker run --rm "${IMAGE}" bash -c '
+docker run --rm -v "${PW_CACHE_MOUNT}" "${IMAGE}" bash -c '
 set -e
 SL=/etc/toolbox/statusline-command.sh
 [ -f "$SL" ] || { echo "FAILED: $SL missing inside image"; exit 1; }
@@ -1413,7 +1427,7 @@ echo "=== baked starship symbols ==="
 # Same failure as the statusline icons, and this file already lost one to it:
 # git_branch shipped as a bare space. The symbols are TOML escapes now, so this
 # asserts the parsed values still hold a glyph rather than whitespace.
-docker run --rm "${IMAGE}" python3 -c '
+docker run --rm -v "${PW_CACHE_MOUNT}" "${IMAGE}" python3 -c '
 import tomllib, sys
 cfg = tomllib.load(open("/etc/toolbox/starship.toml", "rb"))
 bad = []
@@ -1444,7 +1458,7 @@ echo "=== toolbox-refresh graphify (real installer) ==="
 # The graphify-owned-pair assertions require `graphify install` to have
 # succeeded, which is the point — a refresh that cannot install has nothing to
 # duplicate either.
-docker run --rm "${IMAGE}" bash -c '
+docker run --rm -v "${PW_CACHE_MOUNT}" "${IMAGE}" bash -c '
 set -e
 command -v graphify >/dev/null 2>&1 || { echo "SKIP: graphify not installed"; exit 0; }
 command -v claude >/dev/null 2>&1 || { echo "SKIP: claude not installed"; exit 0; }
@@ -1537,7 +1551,7 @@ echo "=== npm-global shadow heal (15-npm-shadow-dedupe.sh, real roots) ==="
 #
 # Four fixtures, one per branch of the decision. The container is throwaway and
 # its npm-global is empty, so nothing else is in scope.
-docker run --rm "${IMAGE}" bash -c '
+docker run --rm -v "${PW_CACHE_MOUNT}" "${IMAGE}" bash -c '
 set -e
 seed_volume() {
     mkdir -p "$HOME/.npm-global/lib/node_modules/$1" "$HOME/.npm-global/bin"
@@ -1574,7 +1588,7 @@ echo "=== toolbox-refresh playwright-cli (agents pass, real installer) ==="
 # codex and pi read .agents/skills, which the claude install never writes, so
 # the agents pass is the only thing that puts the skill where they look. Run the
 # real command in a throwaway repo opted in the way a user opts in.
-docker run --rm "${IMAGE}" bash -c '
+docker run --rm -v "${PW_CACHE_MOUNT}" "${IMAGE}" bash -c '
 set -e
 command -v playwright-cli >/dev/null 2>&1 || { echo "SKIP: playwright-cli not installed"; exit 0; }
 command -v claude >/dev/null 2>&1 || { echo "SKIP: claude not installed"; exit 0; }
@@ -1593,7 +1607,7 @@ echo "=== Global skills (real boot: no rewrite, self-heal) ==="
 # Runtime half of TestSyncSkill*: the init.d members that install the baked
 # global skills, run twice. The second start must write no SKILL.md, and a
 # deleted skill must come back at the next one.
-docker run --rm "${IMAGE}" bash -c '
+docker run --rm -v "${PW_CACHE_MOUNT}" "${IMAGE}" bash -c '
 set -e
 command -v claude >/dev/null 2>&1 || { echo "SKIP: claude not installed"; exit 0; }
 mkdir -p "$HOME/.claude"
