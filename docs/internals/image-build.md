@@ -174,7 +174,7 @@ Both pins are held by `TestGitHTTPVersionPinned` (`internal/build/git_http_versi
 
 ### Why the assertions are needle-shaped here
 
-`smoke-test.sh` asserts the value rather than the behaviour, which is the weaker kind of assertion — deliberately. Reproducing the failure needs a real HTTP/2 peer, and that smoke test makes no network calls at all; that property is worth more than one behavioural check. Same for the Go test. Reproduce by hand instead, from a shell with every `GIT_CONFIG_*` cleared: `git -c http.version=HTTP/2 ls-remote https://github.com/git/git`.
+`smoke-test.sh` asserts the value rather than the behaviour, which is the weaker kind of assertion — deliberately. Reproducing the failure needs a real HTTP/2 peer, and the smoke test reaches the network only for the [Playwright Chromium sync](shell-start.md#playwright-browser-cache-sync) its first container runs; adding a git host to that would put a second outside service between a change and its smoke verdict, for one behavioural check. Same for the Go test. Reproduce by hand instead, from a shell with every `GIT_CONFIG_*` cleared: `git -c http.version=HTTP/2 ls-remote https://github.com/git/git`.
 
 ## DO_NOT_TRACK + claude wrapper
 

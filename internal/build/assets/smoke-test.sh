@@ -30,8 +30,10 @@ trap cleanup EXIT
 # that runs init.d, on the directory 40-playwright-cli.sh resolves; root opens
 # it to every UID. Why: docs/internals/shell-start.md#playwright-browser-cache-sync
 PW_CACHE_VOLUME=$(docker volume create --label toolbox-smoke=playwright-cache)
-PW_CACHE_DIR=$(docker run --rm --user 0 --entrypoint sh -v "${PW_CACHE_VOLUME}:/cache" "${IMAGE}" \
-    -c 'chmod 0777 /cache && printf %s "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"')
+# Where the setup run and the sentinel probe see the volume, outside the image.
+PW_CACHE_PROBE=/cache
+PW_CACHE_DIR=$(docker run --rm --user 0 --entrypoint sh -v "${PW_CACHE_VOLUME}:${PW_CACHE_PROBE}" "${IMAGE}" \
+    -c 'chmod 0777 "$1" && printf %s "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"' sh "${PW_CACHE_PROBE}")
 PW_CACHE_MOUNT="${PW_CACHE_VOLUME}:${PW_CACHE_DIR}"
 
 echo "=== Toolbox Smoke Test ==="
@@ -1018,7 +1020,7 @@ grep -q "^=== Results:" "${SMOKE_LOG}" \
 # The first container meets the shared Playwright cache empty, so its init.d
 # must go through the Chromium sync a real first shell runs, and land it in the
 # volume: without the sentinel there, every later container would sync again.
-docker run --rm --entrypoint test -v "${PW_CACHE_VOLUME}:/cache" "${IMAGE}" -f /cache/.toolbox-chromium-version \
+docker run --rm --entrypoint test -v "${PW_CACHE_VOLUME}:${PW_CACHE_PROBE}" "${IMAGE}" -f "${PW_CACHE_PROBE}/.toolbox-chromium-version" \
   || { echo "FAILED: no Chromium sentinel in the shared Playwright cache volume after the first container: the volume is mounted on ${PW_CACHE_DIR}, which is not where init.d synced, so every later container would download Chromium again"; exit 1; }
 
 echo ""
