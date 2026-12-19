@@ -135,12 +135,18 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 				if joined {
 					replaced, unread = rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID)
 				}
-				w := cmd.OutOrStdout()
+				w, join := cmd.OutOrStdout(), joined && !replaced && !unread
 				switch {
-				case replaced, !joined: // a Shell gone since the inspect above is created from it
-					reportHerdrCreated(w, plan, asked)
-				case !unread: // joined, so its Config held the detached label
-					reportHerdrJoin(w, plan, res.Container.Config.Env, asked)
+				case join: // its Config held the detached label
+					reportHerdrJoin(w, plan, res.Container.Config.Env)
+				case !unread: // replaced, or a Shell gone since the inspect above created from it
+					reportHerdrCreated(w, plan)
+				}
+				if !unread { // what both reports vouch for, the --share set kept too
+					reportKeptShare(w, herdrCoreShellKind, plan, asked)
+				}
+				if join {
+					reportHerdrPredatesHcHost(w, res.Container.Config.Env)
 				}
 				return addHerdrMachine(ctx, cli, plan.ContainerName, !joined || replaced, w)
 			}, nil
@@ -149,17 +155,19 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 }
 
 // reportHerdrJoin says the Herdr Core Shell was already running and on which
-// workspace, that a different requested workspace or --share set (asked) needs
-// a stop first, and that a Shell created without the Host Terminal Relay's
-// return address needs a recreate for hc-host.
-func reportHerdrJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []string, asked []string) {
+// workspace, and that a different requested workspace needs a stop first.
+func reportHerdrJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []string) {
 	served := sessionplan.EnvValue(runningEnv, sessionplan.HostWorkspaceEnv)
 	_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s is already running on %s", plan.ContainerName, served)
 	if want := plan.RequestedWorkspace; want != "" && !sessionplan.SameWorkspace(want, served) {
 		_, _ = fmt.Fprintf(w, "; it keeps %s; to mount %s, toolbox herdr stop first", served, want)
 	}
 	_, _ = fmt.Fprintln(w, ".")
-	reportKeptShare(w, herdrCoreShellKind, plan, asked)
+}
+
+// reportHerdrPredatesHcHost says a joined Herdr Core Shell created without the
+// Host Terminal Relay's return address needs a recreate for hc-host.
+func reportHerdrPredatesHcHost(w io.Writer, runningEnv []string) {
 	if sessionplan.EnvValue(runningEnv, sessionplan.HerdrMachineEnv) == "" {
 		_, _ = fmt.Fprintf(w, "It predates hc-host (it has no %s): toolbox herdr stop, then toolbox herdr, to reach the host's agents from it.\n", sessionplan.HerdrMachineEnv)
 	}
@@ -167,14 +175,12 @@ func reportHerdrJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []st
 
 // reportHerdrCreated says a Herdr Core Shell this run created, by a Detached
 // Shell Refresh or in place of one gone since runHerdr's inspect, runs the
-// workspace or the --share set of the Shell it found when the command asked
-// for another one (asked, for the set).
-func reportHerdrCreated(w io.Writer, plan *sessionplan.SessionPlan, asked []string) {
+// workspace of the Shell it found when the command asked for another one.
+func reportHerdrCreated(w io.Writer, plan *sessionplan.SessionPlan) {
 	served := sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv)
 	if want := plan.RequestedWorkspace; want != "" && !sessionplan.SameWorkspace(want, served) {
 		_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s runs on %s; to mount %s, toolbox herdr stop first.\n", plan.ContainerName, served, want)
 	}
-	reportKeptShare(w, herdrCoreShellKind, plan, asked)
 }
 
 // runningHerdrCoreShellOf returns the running Herdr Core Shell of profile, or
