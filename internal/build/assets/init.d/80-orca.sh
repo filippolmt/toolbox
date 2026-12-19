@@ -20,7 +20,8 @@ set -euo pipefail
 # archive matched its line in the release's checksum file, and a `current`
 # link switched atomically after that; a fresh install then prunes the
 # versions older than it. A failed download falls back to the newest cached version with a
-# `warning:` line; a mismatch, or a failed download with nothing cached, ends
+# `warning:` line; any other run that ends before the server starts (a
+# mismatch, a failed download with nothing cached, a failed extract) ends
 # with a `fatal:` line and no server. No restart of a crashed server: tini
 # (PID 1) keeps the container up, and the log says why the server stopped.
 # However the run ends, its last log line is the stop line the host reads as
@@ -46,9 +47,17 @@ mkdir -p "$data" "$(dirname "$log")"
 exec >>"$log" 2>&1 </dev/null
 echo "toolbox: orca ${TOOLBOX_ORCA_VERSION}: start $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 tmp=""
+# serving is set once the server is launched; until then every exit, a
+# fail() or one set -e takes (tar, mv), is a start with no server, and its
+# fatal: line is the one the host reads to report the reason and stop the
+# Orca Shell (orca.WaitPairing). A server that ran and stopped leaves it up.
+serving=""
+reason=""
 on_exit() {
     local status=$?
     [ -z "$tmp" ] || rm -rf "$tmp"
+    [ -n "$serving" ] ||
+        echo "toolbox: orca: fatal: ${reason:-the start stopped with status $status before any server ran; see the lines above}"
     echo "toolbox: orca: server stopped with status $status"
 }
 trap on_exit EXIT
@@ -70,10 +79,10 @@ if [ -d "$ws" ]; then
     fi
 fi
 
-# fail ends an attempt that starts no server with the line the host reads to
-# report the reason and stop the Orca Shell (orca.WaitPairing).
+# fail ends an attempt that starts no server, naming the reason on_exit
+# writes as its fatal: line.
 fail() {
-    echo "toolbox: orca: fatal: $*"
+    reason="$*"
     exit 1
 }
 
@@ -99,6 +108,9 @@ installed=""
 if [ ! -x "$dest/bin/orca-ide" ]; then
     archive="orca-server-linux-$arch.tar.gz"
     base="https://github.com/stablyai/orca/releases/download/$version"
+    # An install killed before its EXIT trap left its directory behind: one
+    # Orca Shell per data volume, so none of them is another install's.
+    rm -rf "$servers"/.install-*
     # Beside the destination, so the final rename stays on one filesystem.
     tmp=$(mktemp -d "$servers/.install-$version.XXXXXX")
     echo "toolbox: orca: downloading $base/$archive"
@@ -182,4 +194,5 @@ fi
 # interface, not its loopback. The advertised address is the host's loopback,
 # where the session plan publishes the port (sessionplan.OrcaPort, which the
 # build test holds equal to --port). Not exec'd: on_exit logs its end.
+serving=1
 "$servers/current/bin/orca-ide" serve --port 6768 --bind 0.0.0.0 --pairing-address 127.0.0.1 --json

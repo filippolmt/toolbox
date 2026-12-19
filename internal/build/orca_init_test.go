@@ -424,6 +424,56 @@ func TestOrcaInitFailsOfflineWithAnEmptyCache(t *testing.T) {
 	}
 }
 
+// unreadableOrcaRelease is a release whose archive matches its checksum line
+// but is no gzip: tar fails after the download, an exit no fail() names.
+func unreadableOrcaRelease(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	archive := "orca-server-linux-arm64.tar.gz"
+	body := []byte("not a gzip archive")
+	sum := sha256.Sum256(body)
+	for name, b := range map[string][]byte{archive: body, "orca-server-sha256sums.txt": []byte(hex.EncodeToString(sum[:]) + "  " + archive + "\n")} {
+		if err := os.WriteFile(filepath.Join(dir, name), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// An install that stops before any server starts, on an error no explicit
+// check names (tar on an unreadable archive), still ends with a fatal line, so
+// the host stops the Orca Shell instead of leaving it running empty.
+func TestOrcaInitFailsWhenTheInstallStopsUnexpectedly(t *testing.T) {
+	data := filepath.Join(t.TempDir(), "orca")
+	run := runOrcaInit(t, data, unreadableOrcaRelease(t), "aarch64",
+		[]string{"TOOLBOX_ORCA_VERSION=v1.4.262"}, "--foreground")
+	if run.code == 0 {
+		t.Error("exit 0 on an unreadable archive")
+	}
+	if _, err := os.Stat(filepath.Join(data, "served")); !os.IsNotExist(err) {
+		t.Error("a server started from an unreadable archive")
+	}
+	if line := fatalLine(t, data); line == "" {
+		t.Errorf("serve.log has no fatal line\n%s", readFile(t, filepath.Join(data, "serve.log")))
+	}
+}
+
+// An install killed past its EXIT trap leaves its .install-* directory behind;
+// the next install attempt removes it.
+func TestOrcaInitRemovesAStaleInstallDirectory(t *testing.T) {
+	data := filepath.Join(t.TempDir(), "orca")
+	stale := filepath.Join(data, "server", ".install-v1.4.261.abc123")
+	if err := os.MkdirAll(filepath.Join(stale, "tree"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run := runOrcaInit(t, data, fakeOrcaRelease(t, "arm64", false), "aarch64",
+		[]string{"TOOLBOX_ORCA_VERSION=v1.4.262"}, "--foreground")
+	requireOrcaInitExitZero(t, run, data)
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Errorf("stale %s still there (stat err %v)", stale, err)
+	}
+}
+
 // Whatever ends the run — a refused install or a server that exits — the log
 // ends with the stop line the host reads as "not serving" (orca.WaitPairing),
 // so a join never reports a dead server's link.
@@ -443,6 +493,10 @@ func TestOrcaInitLogsTheServerStopping(t *testing.T) {
 			log := strings.TrimRight(readFile(t, filepath.Join(data, "serve.log")), "\n")
 			if last := log[strings.LastIndex(log, "\n")+1:]; last != tc.want {
 				t.Errorf("serve.log ends with %q, want %q\n%s", last, tc.want, log)
+			}
+			// A server that ran and exited leaves the Orca Shell up: no fatal line.
+			if line := fatalLine(t, data); !tc.corrupt && line != "" {
+				t.Errorf("a server that exited logged the fatal line %q", line)
 			}
 		})
 	}
