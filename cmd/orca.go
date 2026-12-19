@@ -183,7 +183,7 @@ func servePairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 		return errors.Join(err, container.StopByName(ctx, cli, plan.ContainerName))
 	}
 	if err != nil {
-		return fmt.Errorf("%w (the %s %s keeps running; %s removes it)", err, config.OrcaShell.Label, plan.ContainerName, config.OrcaShell.Stop())
+		return fmt.Errorf("%w (the Orca Shell %s keeps running; %s removes it)", err, plan.ContainerName, config.OrcaShell.Stop())
 	}
 	report()
 	if warnings, err := orca.Warnings(logPath, offset); err == nil {
