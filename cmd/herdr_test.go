@@ -406,9 +406,7 @@ func TestHerdrOnAVanishedShellReportsTheWorkspaceItPlanned(t *testing.T) {
 		}
 		return orcaDaemon{}, nil
 	}
-	var out bytes.Buffer
-	herdrCmd.SetOut(&out)
-	t.Cleanup(func() { herdrCmd.SetOut(nil) })
+	out := captureOut(t, herdrCmd)
 
 	if err := runHerdr(herdrCmd, []string{other}); err != nil {
 		t.Fatalf("runHerdr: %v", err)
