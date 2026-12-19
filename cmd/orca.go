@@ -9,6 +9,7 @@ import (
 	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
+	dockercontainer "github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 	"github.com/spf13/cobra"
 
@@ -96,7 +97,8 @@ func runOrca(cmd *cobra.Command, args []string) error {
 	if noVersion || noWorkspace {
 		// What the command cannot resolve, a running Orca Shell supplies: it
 		// is joined and reported at its own version and workspace.
-		if env, runErr := runningOrcaShellOf(profile); runErr == nil {
+		if running, runErr := runningOrcaShellOf(profile); runErr == nil {
+			env := running.Config.Env
 			if noVersion {
 				version, err = sessionplan.EnvValue(env, sessionplan.OrcaVersionEnv), nil
 			}
@@ -204,10 +206,11 @@ func runOrcaShell(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	env, err := runningOrcaShellOf(profile)
+	running, err := runningOrcaShellOf(profile)
 	if err != nil {
 		return err
 	}
+	env := running.Config.Env
 	return startSession(sessionIntent{
 		Plan: sessionplan.PlanInput{
 			Cfg:         cfg,
@@ -220,25 +223,21 @@ func runOrcaShell(cmd *cobra.Command, _ []string) error {
 	})
 }
 
-// runningOrcaShellOf returns the env of the running Orca Shell of profile.
-func runningOrcaShellOf(profile *mountplan.Profile) ([]string, error) {
+// runningOrcaShellOf returns the running Orca Shell of profile, or an error
+// naming the command that starts one.
+func runningOrcaShellOf(profile *mountplan.Profile) (dockercontainer.InspectResponse, error) {
 	name, err := sessionplan.OrcaContainerName(profile)
 	if err != nil {
-		return nil, err
+		return dockercontainer.InspectResponse{}, err
 	}
-	return runningOrcaShellEnv(name)
+	return runningSingleton(name, sessionplan.OrcaVersionEnv, "no Orca Shell "+name+" is running: start it with toolbox orca")
 }
 
-// runningOrcaShellEnv returns the env of the running Orca Shell called name,
-// or an error naming the command that starts one.
-func runningOrcaShellEnv(name string) ([]string, error) {
-	return runningSingletonEnv(name, sessionplan.OrcaVersionEnv, "no Orca Shell "+name+" is running: start it with toolbox orca")
-}
-
-// runningSingletonEnv returns the env of the running Detached Shell called
-// name, which must carry gate when gate is set; else an error saying missing.
-func runningSingletonEnv(name, gate, missing string) ([]string, error) {
-	var env []string
+// runningSingleton returns the running Detached Shell called name, its Config
+// set, which must carry gate in its env when gate is set; else an error saying
+// missing.
+func runningSingleton(name, gate, missing string) (dockercontainer.InspectResponse, error) {
+	var running dockercontainer.InspectResponse
 	err := withDocker(func(ctx context.Context, cli client.APIClient) error {
 		res, err := cli.ContainerInspect(ctx, name, client.ContainerInspectOptions{})
 		if err != nil && !cerrdefs.IsNotFound(err) {
@@ -249,11 +248,12 @@ func runningSingletonEnv(name, gate, missing string) ([]string, error) {
 			(gate != "" && sessionplan.EnvValue(c.Config.Env, gate) == "") {
 			return errors.New(missing)
 		}
-		env = c.Config.Env
+		running = c
 		return nil
 	})
-	return env, err
+	return running, err
 }
+
 
 // withDocker runs fn with the Docker client every orca subcommand uses and a
 // context cancelled on SIGINT/SIGTERM.

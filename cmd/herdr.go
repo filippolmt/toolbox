@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	cerrdefs "github.com/containerd/errdefs"
+	dockercontainer "github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 	"github.com/spf13/cobra"
 
@@ -75,14 +76,14 @@ func runHerdrShell(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	env, err := runningHerdrCoreShellOf(profile)
+	running, err := runningHerdrCoreShellOf(profile)
 	if err != nil {
 		return err
 	}
 	return startSession(sessionIntent{
 		Plan: sessionplan.PlanInput{
 			Cfg:         cfg,
-			Workspace:   sessionplan.EnvValue(env, sessionplan.HostWorkspaceEnv),
+			Workspace:   sessionplan.EnvValue(running.Config.Env, sessionplan.HostWorkspaceEnv),
 			Profile:     profile,
 			HerdrCore:   true,
 			HerdrAttach: true,
@@ -106,8 +107,8 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 	// Detached Shell Refresh; sessionplan plans on it and keeps the request
 	// for the mismatch report.
 	var running string
-	if env, err := runningHerdrCoreShellOf(profile); err == nil {
-		running = sessionplan.EnvValue(env, sessionplan.HostWorkspaceEnv)
+	if shell, err := runningHerdrCoreShellOf(profile); err == nil {
+		running = sessionplan.EnvValue(shell.Config.Env, sessionplan.HostWorkspaceEnv)
 	}
 	warnIfNewProfile(hostBestEffort(), profile)
 	return startSession(sessionIntent{
@@ -162,14 +163,14 @@ func reportHerdrReplaced(w io.Writer, plan *sessionplan.SessionPlan) {
 	}
 }
 
-// runningHerdrCoreShellOf returns the env of the running Herdr Core Shell of
-// profile, or an error naming the command that starts one.
-func runningHerdrCoreShellOf(profile *mountplan.Profile) ([]string, error) {
+// runningHerdrCoreShellOf returns the running Herdr Core Shell of profile, or
+// an error naming the command that starts one.
+func runningHerdrCoreShellOf(profile *mountplan.Profile) (dockercontainer.InspectResponse, error) {
 	name, err := sessionplan.HerdrCoreContainerName(profile)
 	if err != nil {
-		return nil, err
+		return dockercontainer.InspectResponse{}, err
 	}
-	return runningSingletonEnv(name, "", "no Herdr Core Shell "+name+" is running: start it with toolbox herdr")
+	return runningSingleton(name, "", "no Herdr Core Shell "+name+" is running: start it with toolbox herdr")
 }
 
 // addHerdrMachine registers the Herdr Core Shell called shell with the host's
