@@ -885,10 +885,41 @@ func TestOrcaRefreshAcceptedKeepsTheRecordedShareSet(t *testing.T) {
 // records gh: the replacement is planned with gh, and out says so naming stop.
 func assertKeptGh(t *testing.T, p *sessionplan.SessionPlan, out, stop string) {
 	t.Helper()
+	if p == nil {
+		t.Fatal("no session planned")
+	}
 	if !slices.Equal(p.Share, []string{"gh"}) {
 		t.Errorf("replacement planned with share %q, want the recorded [gh]", p.Share)
 	}
 	if want := "keeps its binds, as started with --share gh; for --share claude, " + stop + " first"; !strings.Contains(out, want) {
 		t.Errorf("output %q lacks %q", out, want)
+	}
+}
+
+// The kept --share set is reported only for an Orca Shell the re-read
+// confirms joined or replaced.
+func TestOrcaUnreadableRereadPrintsNoShareReport(t *testing.T) {
+	orcaHarness(t, "v1.4.262", "toolbox: orca v1.4.262: start x\n"+
+		`{"type":"orca_server_ready","pairing":{"available":true,"url":"orca://pair#running"}}`+"\n")
+	ws := sessionWorkspace(t, "src")
+	ran := false
+	newDockerClient = func() (client.APIClient, error) {
+		return unreadableAfterDaemon{runningOrcaDaemon: runningOrcaDaemon{version: "v1.4.262", workspace: ws, labels: runplan.ShareLabels([]string{"gh"})}, sessionRan: &ran}, nil
+	}
+	harnessShell := shellFn
+	shellFn = func(ctx context.Context, cli client.APIClient, p *sessionplan.SessionPlan) (*reload.From, error) {
+		ran = true
+		return harnessShell(ctx, cli, p)
+	}
+	underProfileWork(t, orcaCmd, &orcaShare, []string{"claude"})
+	var out bytes.Buffer
+	orcaCmd.SetOut(&out)
+	t.Cleanup(func() { orcaCmd.SetOut(nil) })
+
+	if err := runOrca(orcaCmd, []string{ws}); err != nil {
+		t.Fatalf("runOrca: %v", err)
+	}
+	if strings.Contains(out.String(), "for --share") {
+		t.Errorf("output %q reports a --share the re-read could not confirm kept", out.String())
 	}
 }
