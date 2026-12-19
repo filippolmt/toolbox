@@ -6,11 +6,25 @@ How the container sees host paths: the isolated `~/.toolbox/` credential layout,
 
 Every credential path the container sees lives under `~/.toolbox/` on the host (`.claude`, `state`, `gh`, `glab`, `cf/{auth,config}`, …) or is a symlink to the host's real file (`ssh`, `gitconfig`). Canonical list in `internal/mountplan/defaults.go`, exposed as `mountplan.Defaults()`. `~/.secrets` is intentionally NOT mounted.
 
-So by default the container never sees the real `~/.ssh`, `~/.gitconfig`, `~/.claude`, etc. directly — `gh auth login` inside the container writes to `~/.toolbox/gh/` on the host, not to the host's `~/.config/gh/`. To opt individual CLIs into the host's real credential path instead, see [inherit-host-auth](configuration.md#inherit-host-auth).
+So by default the container never sees the real `~/.ssh`, `~/.gitconfig`, `~/.claude`, etc. directly — `gh auth login` inside the container writes to `~/.toolbox/gh/` on the host, not to the host's `~/.config/gh/`. To opt individual CLIs into the host's real credential path instead, see [inherit-host-auth](configuration.md#inherit-host-auth). To restore the agents' personal config (settings, instructions, prompts) after a machine wipe, see [restoring personal agent config from dotfiles](#restoring-personal-agent-config-from-dotfiles).
 
 cf spreads state across two binds because it keeps credentials and user configuration under unrelated app directories with no override: `~/.config/cloudflare/` holds OAuth tokens and named profiles, while `~/.config/.cf/config.json` holds context defaults and preferences.
 
 The bind sources are nested under one `~/.toolbox/cf/` root so the host layout stays flat. The mount names read inverted against those app dirs on purpose: `cf-auth` backs the credential dir (`cloudflare`) and `cf-config` the preferences dir (`.cf`), named after what they hold rather than after the upstream directory, and kept stable because the names are user-visible in `mounts:` patches and `--share cf`.
+
+## Restoring personal agent config from dotfiles
+
+The bundled agents keep their personal config in host directories, so a dotfiles manager running on the host (chezmoi, GNU Stow, a git checkout plus a copy script) can restore it after a machine wipe without any toolbox setting. Each agent home is a default mount, by name: `claude` (the Claude Code config dir, `CLAUDE_CONFIG_DIR` in the image, so `settings.json`, `CLAUDE.md`, skills and plugin settings), `codex` (`config.toml`, rules, prompts) and `pi` (`agent/` under it: settings, agents, prompts). Their host sources are listed in `mountplan.Defaults()` (`internal/mountplan/defaults.go`) and printed by [`toolbox mounts`](#mounts-cli). Under [`mounts_root`](#mounts_root-retarget) or a [profile](#profiles) the same files live under that root (`~/.toolbox/profiles/<name>/.claude`, …) unless `--share` keeps the agent on the host root, so restore into each root you use.
+
+Three rules:
+
+- **Leave credentials and per-machine state out of the repository.** Claude's `.credentials.json` and `.claude.json`, Codex's `auth.json` and pi's `agent/auth.json` hold tokens and account state, and the session directories next to them hold transcripts. A dotfiles repository is meant to be pushed and cloned on other machines; these files are not. Each agent's login inside `toolbox shell` recreates them once per machine.
+- **Copy files, do not symlink them.** The container sees the agent home through a bind mount and resolves a symlink there against its own filesystem, where the dotfiles repository is not mounted: a link that works on the host is dangling inside the Shell, whether absolute or relative. Use a manager mode that writes real files, such as chezmoi's default or a `cp`/`rsync` script; Stow's symlink farm does not work for these directories.
+- **Do not capture what the image writes in.** The [Init Sequence](../CONTEXT.md#init-sequence) writes into the agent homes on every start. [Agent Wiring](../CONTEXT.md#agent-wiring) merges hooks and the managed `statusLine` into Claude's `settings.json`, the telemetry block into Codex's `config.toml` and extensions under pi's `agent/extensions/`; the bundled tools' skills land under Claude's `skills/`. The scripts that do it are in `internal/build/assets/init.d/`. After a start the host copy differs from the repository by those entries: keep them out of the repository, since the next start writes them again.
+
+Run the dotfiles apply on the host before `toolbox shell`. The agent homes are bind mounts, so a Shell already running sees the new files at once; an agent session already open may need a restart to read them.
+
+A setting every developer of a team should get belongs in the image's system config layer, as an [Image Default](../CONTEXT.md#image-default), or in the organisation's own channel (Claude Code managed settings, for one), not in each developer's dotfiles.
 
 ## SSH host-key trust (git over SSH)
 
