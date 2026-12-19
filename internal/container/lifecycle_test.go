@@ -1445,6 +1445,14 @@ func TestFormatPortConflictHintsByHolderAndPort(t *testing.T) {
 				"\n    that is the Orca Shell of profile work: toolbox orca stop --profile work removes it",
 		},
 		{
+			// The stop hint wins: an Orca Shell is not where a login is run.
+			name:   "Orca Shell holder on an OAuth port",
+			port:   "1455/tcp",
+			holder: "toolbox-orca",
+			want: head + "\n  1455/tcp held by container \"toolbox-orca\"" +
+				"\n    that is an Orca Shell: toolbox orca stop removes it",
+		},
+		{
 			// toolbox-orca-<8hex> is the workspace container of a directory named orca.
 			name:   "workspace container of a directory named orca",
 			port:   "6768/tcp",

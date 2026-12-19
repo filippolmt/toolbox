@@ -306,8 +306,8 @@ func preflightPortConflicts(ctx context.Context, cli client.APIClient, plan *ses
 
 // formatPortConflict renders the pre-flight failure, grouped by holder so a
 // published range collapses to one line per container. An Orca Shell holder is
-// named with `toolbox orca stop`: one is started deliberately, per Profile. Any
-// other toolbox holder of an --oauth recipe port earns the login suggestion:
+// named with `toolbox orca stop`, whatever the port: one is started
+// deliberately, per Profile. Any other toolbox holder of an --oauth recipe port earns the login suggestion:
 // credentials live on shared ~/.toolbox bind mounts, so the login can simply be
 // finished inside that session — deliberately not offering `toolbox stop`
 // there, which would kill someone else's shell.
