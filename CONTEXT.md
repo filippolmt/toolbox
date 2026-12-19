@@ -2287,8 +2287,9 @@ trace of it: `toolbox orca shell` and `toolbox herdr shell` plan with the
 recorded set and refuse a `--share` whose canonical form differs
 (`mountplan.SameShare`); `toolbox orca` and `toolbox herdr` plan a running
 Shell, and a refresh's replacement, with it too, and report a differing
-`--share` instead, as they report a workspace the Shell keeps, since a start
-on a running Shell joins it rather than fails. A Shell created before the
+`--share` instead, for a Shell they confirm joined or replaced, as they report
+a workspace the Shell keeps, since a start on a running Shell joins it rather
+than fails. A Shell created before the
 record takes the flag as given. Unlike
 the detached label, the set is the plan's, never read off the container being
 replaced: it records the binds the create made. Decision and alternatives:

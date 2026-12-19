@@ -55,7 +55,7 @@ The Shell has no terminal of its own, so nothing tells you about a new runtime i
 
 Before the question it lists what a replacement would end: agents, language servers, anything else running in the Shell's terminals. Empty terminals, herdr-core's own processes and the proximo watcher are not listed. When the process table cannot be read it says so, and the countdown answers no. Answer `y` or `n`; an unanswered countdown answers yes when nothing is listed and no otherwise, so walking away never ends an agent. `ctrl+c` abandons the command.
 
-On `y`, the newer image is pulled first: a pull that fails leaves the running Shell as it was. Then the Shell is replaced on its own workspace, still detached, with its state, and the machine is updated so herdr.app reaches it again. On `n` nothing changes.
+On `y`, the newer image is pulled first: a pull that fails leaves the running Shell as it was. Then the Shell is replaced on its own workspace and `--share` set, still detached, with its state, and the machine is updated so herdr.app reaches it again. On `n` nothing changes.
 
 There is no offer without a tty (a script, a login item), and none from `toolbox herdr shell`, which does not register the machine. `pull: never` and `TOOLBOX_NO_UPDATE_CHECK` skip the registry check only: a store newer than the Shell is still offered. `pull: always` pulls at every `toolbox herdr` on a running Shell, before the comparison, as it does at every shell start.
 

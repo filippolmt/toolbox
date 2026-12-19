@@ -174,8 +174,8 @@ func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 }
 
 // servePairing waits for the readiness record past offset, runs report (what
-// the start says about a running Orca Shell) once the server is up, relays the start's warnings and
-// pairs the desktop app with the server.
+// the start says about a running Orca Shell) once the server is up, relays
+// the start's warnings and pairs the desktop app with the server.
 func servePairing(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, cmd *cobra.Command, offset int64, report func()) error {
 	logPath := plan.OrcaLogPath()
 	_, err := orca.WaitPairing(logPath, offset, orcaReadyTimeout)
@@ -299,10 +299,10 @@ func shareToPlan(running dockercontainer.InspectResponse, flag []string, kind si
 	return recorded, nil
 }
 
-// keepRecordedShare plans profile with the --share set the running singleton
-// Shell records, as a start that joins it or refreshes it keeps its binds, and
-// returns the flag's set when it differs, for the report. A Shell created
-// before the record, or no profile, keeps the flag's.
+// keepRecordedShare overwrites profile.Share with the --share set the running
+// singleton Shell records, as a start that joins it or refreshes it keeps its
+// binds, and returns the flag's set when it differs, for the report. A Shell
+// created before the record, or no profile, keeps the flag's.
 func keepRecordedShare(running dockercontainer.InspectResponse, profile *mountplan.Profile) (asked []string) {
 	recorded, ok := runplan.Share(running)
 	if profile == nil || !ok {
