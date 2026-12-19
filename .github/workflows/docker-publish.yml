@@ -57,8 +57,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # Diff from the last run that succeeded, not the push's before: the
         # group above cancels runs, and a cancelled or failed run's change
-        # must still reach the next gate. No base to read publishes.
+        # must still reach the next gate. No base to read publishes, and a
+        # manual dispatch (a forced rebuild) always does.
         run: |
+          if [ "$GITHUB_EVENT_NAME" != push ]; then echo publish=true >> "$GITHUB_OUTPUT"; exit 0; fi
           base=$(gh run list -R "$GITHUB_REPOSITORY" --workflow docker-publish.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // ""') || base=
           [ -z "$base" ] || git fetch --no-tags --depth=1 origin "$base" || echo "base $base not fetchable: the gate publishes"
           .github/scripts/publish-gate.sh "$base" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"

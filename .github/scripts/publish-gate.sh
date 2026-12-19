@@ -5,7 +5,8 @@
 # leaves the image as it is and a rebuild would only move :latest's digest.
 # Any doubt publishes: a missed publish is silent, an extra one only costs.
 # Usage: publish-gate.sh <base> <after>, two commits of the current repo; base
-# is what :latest was last built from (docker-publish.yml reads it).
+# is the head of the workflow's last successful run (a publish, or a push this
+# gate found image-neutral), which docker-publish.yml reads.
 set -euo pipefail
 
 base=$1 after=$2

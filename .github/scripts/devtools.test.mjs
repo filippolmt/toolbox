@@ -732,6 +732,8 @@ test("docker-publish fires on go.mod and publishes only through publish-gate", (
   assert.match(src, /gh run list -R "\$GITHUB_REPOSITORY" --workflow docker-publish\.yml --branch main --status success --limit 1 --json headSha --jq '\.\[0\]\.headSha \/\/ ""'/);
   assert.match(src, /\.github\/scripts\/publish-gate\.sh "\$base" "\$GITHUB_SHA" >> "\$GITHUB_OUTPUT"/);
   assert.doesNotMatch(src, /github\.event\.before/);
+  // A manual dispatch is how a rebuild is forced (a refreshed base image): never gated.
+  assert.match(src, /\n          if \[ "\$GITHUB_EVENT_NAME" != push \]; then echo publish=true >> "\$GITHUB_OUTPUT"; exit 0; fi\n          base=/);
   assert.match(src, /^concurrency:\n  group: docker-publish-\$\{\{ github\.ref \}\}\n  cancel-in-progress: true\n/m);
   assert.match(src, /  publish:\n    needs: gate\n    if: needs\.gate\.outputs\.publish == 'true'\n    uses: \.\/\.github\/workflows\/docker-publish-reusable\.yml/);
 });
