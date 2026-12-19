@@ -80,8 +80,8 @@ after the server's identity changed. The Orca Shell must be running.`,
 }
 
 // runOrca validates the flags before any container work (only an inspect for
-// a running Orca Shell, whose --share set and, when the command resolves none,
-// version and workspace it keeps), then opens the Orca Shell through
+// a running Orca Shell, whose --share set under a profile and, when the
+// command resolves none, version and workspace it keeps), then opens the Orca Shell through
 // startSession like `shell` does; the session plan makes it the Orca Shell.
 func runOrca(cmd *cobra.Command, args []string) error {
 	profile, err := resolveShellProfile(cmd, orcaProfile, orcaShare)
@@ -99,17 +99,19 @@ func runOrca(cmd *cobra.Command, args []string) error {
 	noVersion := err != nil
 	noWorkspace := ws == "" && cfg.OrcaWorkspace == ""
 	var asked []string // a --share the running Orca Shell does not record
-	if running, runErr := runningOrcaShellOf(profile); runErr == nil {
-		// A running Orca Shell keeps its --share set, and supplies what the
-		// command cannot resolve: it is joined and reported at its own
-		// version and workspace.
-		asked = keepRecordedShare(running, profile)
-		env := running.Config.Env
-		if noVersion {
-			version, err = sessionplan.EnvValue(env, sessionplan.OrcaVersionEnv), nil
-		}
-		if noWorkspace {
-			ws = sessionplan.EnvValue(env, sessionplan.HostWorkspaceEnv)
+	// A running Orca Shell keeps its --share set under a profile, and
+	// supplies what the command cannot resolve: it is joined and reported at
+	// its own version and workspace. Without either need there is no inspect.
+	if profile != nil || noVersion || noWorkspace {
+		if running, runErr := runningOrcaShellOf(profile); runErr == nil {
+			asked = keepRecordedShare(running, profile)
+			env := running.Config.Env
+			if noVersion {
+				version, err = sessionplan.EnvValue(env, sessionplan.OrcaVersionEnv), nil
+			}
+			if noWorkspace {
+				ws = sessionplan.EnvValue(env, sessionplan.HostWorkspaceEnv)
+			}
 		}
 	}
 	if err != nil {
@@ -148,18 +150,24 @@ func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 	return func() error {
 		// A re-read that fails proves no replacement: the join stands, as
 		// toolbox herdr reads it, but no "already running" line vouches for it.
-		var join bool
+		// The kept --share set is reported for a Shell the re-read confirms
+		// joined or replaced, as the join report is for one it confirms joined.
+		var join, kept bool
 		if joining {
-			if replaced, unread := rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID); !replaced {
+			replaced, unread := rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID)
+			if !replaced {
 				offset = 0
 				join = !unread && res.Container.Config != nil
 			}
+			kept = !unread
 		}
 		report := func() {
 			if join {
 				reportJoin(cmd.OutOrStdout(), plan, res.Container.Config.Env)
 			}
-			reportKeptShare(cmd.OutOrStdout(), "Orca Shell", plan, asked, "toolbox orca stop")
+			if kept {
+				reportKeptShare(cmd.OutOrStdout(), "Orca Shell", plan, asked, "toolbox orca stop")
+			}
 		}
 		return servePairing(ctx, cli, plan, cmd, offset, report)
 	}, nil

@@ -465,6 +465,32 @@ func TestHerdrUnreadableRereadPrintsNoJoinReport(t *testing.T) {
 	}
 }
 
+// The kept --share set is reported, like the workspace, only for a Shell the
+// re-read confirms joined or replaced.
+func TestHerdrUnreadableRereadPrintsNoShareReport(t *testing.T) {
+	herdrHarness(t, fakeHerdrCore{noHC: true})
+	ws := sessionWorkspace(t, "src")
+	ran := false
+	newDockerClient = func() (client.APIClient, error) {
+		return unreadableAfterDaemon{runningOrcaDaemon: runningOrcaDaemon{workspace: ws, labels: runplan.ShareLabels([]string{"gh"})}, sessionRan: &ran}, nil
+	}
+	shellFn = func(context.Context, client.APIClient, *sessionplan.SessionPlan) (*reload.From, error) {
+		ran = true
+		return nil, nil
+	}
+	underProfileWork(t, herdrCmd, &herdrShare, []string{"claude"})
+	var out bytes.Buffer
+	herdrCmd.SetOut(&out)
+	t.Cleanup(func() { herdrCmd.SetOut(nil) })
+
+	if err := runHerdr(herdrCmd, nil); err != nil {
+		t.Fatalf("runHerdr: %v", err)
+	}
+	if strings.Contains(out.String(), "for --share") {
+		t.Errorf("output %q reports a --share the re-read could not confirm kept", out.String())
+	}
+}
+
 // joinHerdr runs `toolbox herdr args` against a running Herdr Core Shell on
 // running, through the real attach, and returns what it printed.
 func joinHerdr(t *testing.T, running string, args []string, env ...string) string {

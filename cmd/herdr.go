@@ -140,7 +140,9 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 				case joined && !unread && res.Container.Config != nil:
 					reportHerdrJoin(w, plan, res.Container.Config.Env)
 				}
-				reportKeptShare(w, "Herdr Core Shell", plan, asked, "toolbox herdr stop")
+				if joined && !unread {
+					reportKeptShare(w, "Herdr Core Shell", plan, asked, "toolbox herdr stop")
+				}
 				return addHerdrMachine(ctx, cli, plan.ContainerName, !joined || replaced, w)
 			}, nil
 		},
