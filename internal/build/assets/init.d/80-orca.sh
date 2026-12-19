@@ -58,8 +58,9 @@ reason=""
 on_exit() {
     local status=$?
     [ -z "$tmp" ] || rm -rf "$tmp"
-    # A readiness record is a JSON line, parsed as the host parses it
-    # (internal/orca, readLog); text merely quoting one is not.
+    # A readiness record is a line holding a JSON object whose type is
+    # orca_server_ready, as the host requires (internal/orca, readLog); text
+    # merely quoting one is not.
     jq -nRe 'any(inputs | fromjson? | objects; .type == "orca_server_ready")' \
         <(tail -c +"$((start_at + 1))" "$log") >/dev/null ||
         echo "toolbox: orca: fatal: ${reason:-the start stopped with status $status before any server was ready; see the lines above}"
