@@ -174,7 +174,7 @@ Both pins are held by `TestGitHTTPVersionPinned` (`internal/build/git_http_versi
 
 ### Why the assertions are needle-shaped here
 
-`smoke-test.sh` asserts the value rather than the behaviour, which is the weaker kind of assertion — deliberately. Reproducing the failure needs a real HTTP/2 peer, and that smoke test makes no network calls at all; that property is worth more than one behavioural check. Same for the Go test. Reproduce by hand instead, from a shell with every `GIT_CONFIG_*` cleared: `git -c http.version=HTTP/2 ls-remote https://github.com/git/git`.
+`smoke-test.sh` asserts the value rather than the behaviour, which is the weaker kind of assertion — deliberately. Reproducing the failure needs a real HTTP/2 peer, and the smoke test reaches the network only for the [Playwright Chromium sync](shell-start.md#playwright-browser-cache-sync) its first container runs; adding a git host to that would put a second outside service between a change and its smoke verdict, for one behavioural check. Same for the Go test. Reproduce by hand instead, from a shell with every `GIT_CONFIG_*` cleared: `git -c http.version=HTTP/2 ls-remote https://github.com/git/git`.
 
 ## DO_NOT_TRACK + claude wrapper
 
@@ -210,7 +210,7 @@ Known cost: every process codegraph spawns inherits the variable, but only git r
 
 ## Playwright Chromium wrapper
 
-The image's one browser is Playwright's Chromium, which the [cache sync](shell-start.md#playwright-browser-cache-sync) downloads at runtime under a path carrying the revision and the arch (`chromium-<rev>/chrome-linux*/chrome`). `/usr/local/bin/playwright-chromium` gives it a stable path: it asks playwright for `chromium.executablePath()` and execs it with the caller's arguments, or exits 3 with a `playwright install chromium` hint while the cache holds no browser. The smoke test (`playwright-chromium wrapper`) asserts the env var and that the wrapper resolves playwright; in CI it reaches the exit-3 branch only, since the build never downloads the browser.
+The image's one browser is Playwright's Chromium, which the [cache sync](shell-start.md#playwright-browser-cache-sync) downloads at runtime under a path carrying the revision and the arch (`chromium-<rev>/chrome-linux*/chrome`). `/usr/local/bin/playwright-chromium` gives it a stable path: it asks playwright for `chromium.executablePath()` and execs it with the caller's arguments, or exits 3 with a `playwright install chromium` hint while the cache holds no browser. The smoke test (`playwright-chromium wrapper`) asserts the env var and that the wrapper execs the real browser, which the run's first init.d syncs into the smoke test's [shared cache](shell-start.md#playwright-browser-cache-sync); a failed download fails the check, so the smoke run needs the network.
 
 The image exports it as `CHROME_PATH`. impeccable's URL scans (`detect`, `shot`) look for Chrome, Edge or Brave by install name and find none in the image; they also honour `CHROME_PATH`, `PUPPETEER_EXECUTABLE_PATH` and `IMPECCABLE_BROWSER`. `IMPECCABLE_BROWSER` is the wrong one to set image-wide: impeccable's `--open` opens the live overlay in it first, ahead of the project config, `BROWSER` (the [host bridge](../bridge.md)) and the agent harness's own browser, so the overlay would land in a container Chromium with no display. `PUPPETEER_EXECUTABLE_PATH` would push this Chromium onto every Puppeteer project in the workspace, whatever revision that Puppeteer expects. `CHROME_PATH` is read by launchers that want a Chrome and by nothing that opens a page for the user.
 

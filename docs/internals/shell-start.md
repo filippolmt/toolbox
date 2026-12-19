@@ -80,6 +80,8 @@ Both are registered as system init scripts (`systemInitScripts` in `internal/cat
 
 The synced Chromium is what the [Playwright Chromium wrapper](image-build.md#playwright-chromium-wrapper) execs.
 
+`smoke-test.sh` starts its containers without the bind, so each would sync from an empty cache. It creates one Docker named volume per run instead (docker picks the name, so parallel runs never share one), mounts it on the directory `40-playwright-cli.sh` resolves in every container whose entrypoint runs init.d, and removes it on exit: the first container syncs from empty, and the script checks that its sentinel landed in the volume, so the rest find it (`TestSmokeTestInitContainersMountTheSharedPlaywrightCache`). A named volume, not a host path, because from a toolbox shell the daemon resolves a host path on the host; its mount point is absent from the image, so the volume starts root-owned and a root container opens it to every UID before the first check.
+
 ## `cf` Cloudflare CLI skill auto-install
 
 When the `cf` and `claude` binaries are present and `~/.claude` exists, `internal/build/assets/init.d/20-cf.sh` writes a Claude Code skill to `~/.claude/skills/cf/SKILL.md` if absent. Skill is hand-written and points Claude to `cf agent-context <product>` for on-demand product context (instead of pre-baking the ~107-product corpus). Idempotent — only re-creates when the file is missing, so user edits persist.
