@@ -278,8 +278,8 @@ func (d stoppingDaemon) ContainerRemove(_ context.Context, name string, _ client
 func TestOrcaStopsTheOrcaShellWhenNoServerStarts(t *testing.T) {
 	for _, tc := range []struct{ name, log, reason string }{
 		{"offline", "toolbox: orca: fatal: could not download Orca server v1.4.262 and no server is cached\n", "no server is cached"},
-		{"unexpected exit", "toolbox: orca: fatal: the start stopped with status 2 before any server ran; see the lines above\n" +
-			"toolbox: orca: server stopped with status 2\n", "status 2 before any server ran"},
+		{"unexpected exit", "toolbox: orca: fatal: the start stopped with status 2 before any server was ready; see the lines above\n" +
+			"toolbox: orca: server stopped with status 2\n", "status 2 before any server was ready"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			orcaHarness(t, "1.4.262", "toolbox: orca v1.4.262: start x\n"+tc.log)
@@ -299,7 +299,7 @@ func TestOrcaStopsTheOrcaShellWhenNoServerStarts(t *testing.T) {
 	}
 }
 
-// A server that started and then stopped fails the command but leaves the
+// A server that reported ready and then stopped fails the command but leaves the
 // Orca Shell up: its log says why, and toolbox orca stop removes it.
 func TestOrcaKeepsTheOrcaShellWhenItsServerStopped(t *testing.T) {
 	orcaHarness(t, "1.4.262", "toolbox: orca v1.4.262: start x\n"+

@@ -318,7 +318,7 @@ func seedOrcaVersion(t *testing.T, data, version string) {
 		t.Fatal(err)
 	}
 	writeExecutable(t, filepath.Join(bin, "orca-ide"),
-		"#!/bin/sh\n"+fakeSkillsInstaller(version)+"echo \"orca-ide "+version+" $*\" >> \"$ORCA_USER_DATA_PATH/served\"\n")
+		"#!/bin/sh\n"+fakeSkillsInstaller(version)+"echo \"orca-ide "+version+" $*\" >> \"$ORCA_USER_DATA_PATH/served\"\necho '{\"type\":\"orca_server_ready\"}'\n")
 }
 
 // Installing a version prunes the older cached versions and moves
@@ -453,6 +453,19 @@ func TestOrcaInitFailsWhenTheInstallStopsUnexpectedly(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(data, "served")); !os.IsNotExist(err) {
 		t.Error("a server started from an unreadable archive")
 	}
+	if line := fatalLine(t, data); line == "" {
+		t.Errorf("serve.log has no fatal line\n%s", readFile(t, filepath.Join(data, "serve.log")))
+	}
+}
+
+// A server that exits before its readiness record never served on that
+// start: it ends with a fatal line too, so the host stops the Orca Shell.
+func TestOrcaInitFailsWhenTheServerStopsBeforeReady(t *testing.T) {
+	data := filepath.Join(t.TempDir(), "orca")
+	seedOrcaVersion(t, data, "v1.4.262")
+	writeExecutable(t, filepath.Join(data, "server", "v1.4.262", "bin", "orca-ide"),
+		"#!/bin/sh\n"+fakeSkillsInstaller("v1.4.262")+"echo 'orcad: failed to start: EADDRINUSE'\nexit 1\n")
+	runOrcaInit(t, data, t.TempDir(), "aarch64", []string{"TOOLBOX_ORCA_VERSION=v1.4.262"}, "--foreground")
 	if line := fatalLine(t, data); line == "" {
 		t.Errorf("serve.log has no fatal line\n%s", readFile(t, filepath.Join(data, "serve.log")))
 	}

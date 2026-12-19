@@ -20,9 +20,9 @@ set -euo pipefail
 # archive matched its line in the release's checksum file, and a `current`
 # link switched atomically after that; a fresh install then prunes the
 # versions older than it. A failed download falls back to the newest cached version with a
-# `warning:` line; any other run that ends before the server starts (a
-# mismatch, a failed download with nothing cached, a failed extract) ends
-# with a `fatal:` line and no server. No restart of a crashed server: tini
+# `warning:` line; any other run that ends before a server reports ready (a
+# mismatch, a failed download with nothing cached, a failed extract, a
+# server that exits at start-up) ends with a `fatal:` line. No restart of a crashed server: tini
 # (PID 1) keeps the container up, and the log says why the server stopped.
 # However the run ends, its last log line is the stop line the host reads as
 # "not serving" (internal/orca, ExitedMarker).
@@ -45,19 +45,22 @@ fi
 
 mkdir -p "$data" "$(dirname "$log")"
 exec >>"$log" 2>&1 </dev/null
+start_at=$(wc -c <"$log")
 echo "toolbox: orca ${TOOLBOX_ORCA_VERSION}: start $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 tmp=""
-# serving is set once the server is launched; until then every exit, a
-# fail() or one set -e takes (tar, mv), is a start with no server, and its
-# fatal: line is the one the host reads to report the reason and stop the
-# Orca Shell (orca.WaitPairing). A server that ran and stopped leaves it up.
-serving=""
+# A start that ends with no readiness record past its start line never
+# served: a fail(), an exit set -e takes (tar, mv), or a server that died
+# before ready. Its fatal: line is the one the host reads to report the
+# reason and stop the Orca Shell (orca.WaitPairing). A server that was ready
+# and then stopped leaves it up.
 reason=""
 on_exit() {
     local status=$?
     [ -z "$tmp" ] || rm -rf "$tmp"
-    [ -n "$serving" ] ||
-        echo "toolbox: orca: fatal: ${reason:-the start stopped with status $status before any server ran; see the lines above}"
+    # Process substitution, not a pipe: grep -q closing early must not fail
+    # the check under pipefail.
+    grep -Eq '"type": *"orca_server_ready"' <(tail -c +"$((start_at + 1))" "$log") ||
+        echo "toolbox: orca: fatal: ${reason:-the start stopped with status $status before any server was ready; see the lines above}"
     echo "toolbox: orca: server stopped with status $status"
 }
 trap on_exit EXIT
@@ -194,5 +197,4 @@ fi
 # interface, not its loopback. The advertised address is the host's loopback,
 # where the session plan publishes the port (sessionplan.OrcaPort, which the
 # build test holds equal to --port). Not exec'd: on_exit logs its end.
-serving=1
 "$servers/current/bin/orca-ide" serve --port 6768 --bind 0.0.0.0 --pairing-address 127.0.0.1 --json

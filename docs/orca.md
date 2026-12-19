@@ -102,7 +102,7 @@ Each start downloads the requested version unless it is already cached. When the
 - **A version is cached**: the newest cached version starts, and `toolbox orca` prints a warning naming the version you asked for and the one that runs. A desktop app at another version may refuse to pair or misbehave; once online, `toolbox orca stop` and start again to install the matching version.
 - **Nothing is cached**: `toolbox orca` fails with the installer's reason, and removes the Orca Shell, so no container is left running without a server. Connect and start again.
 
-A checksum mismatch never falls back: it fails the same way as an empty cache, as does any other failure before the server starts. A server that started and then stopped leaves the Orca Shell up, its log saying why.
+A checksum mismatch never falls back: it fails the same way as an empty cache, as does any other failure before the server reports ready. A server that was ready and then stopped leaves the Orca Shell up, its log saying why.
 
 ## What Orca changes in your toolbox config
 

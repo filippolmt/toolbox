@@ -2323,7 +2323,7 @@ opens; the host waits for the server's readiness record in `serve.log`
 through the state mount (`internal/orca.WaitPairing`, as of the latest
 start: a run that ended wrote a stop line, so a join never reports a dead
 server as ready), removing an
-Orca Shell whose installer logged a `fatal:` line instead and relaying its
+Orca Shell whose start logged a `fatal:` line instead (no server ready) and relaying its
 `warning:` lines, then registers it with the desktop app as the environment
 `toolbox` or `toolbox-<profile>`
 (`orca.Pair`, from an offer the server makes through `orca.Offer`; an
