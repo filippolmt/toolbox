@@ -417,12 +417,7 @@ func TestHerdrRefreshAcceptedKeepsTheRecordedShareSet(t *testing.T) {
 	if err := runHerdr(herdrCmd, nil); err != nil {
 		t.Fatalf("runHerdr: %v", err)
 	}
-	if !slices.Equal(attached.Share, []string{"gh"}) {
-		t.Errorf("replacement planned with share %q, want the recorded [gh]", attached.Share)
-	}
-	if want := "keeps its binds, as started with --share gh; for --share claude, toolbox herdr stop first"; !strings.Contains(out.String(), want) {
-		t.Errorf("output %q lacks %q", out.String(), want)
-	}
+	assertKeptGh(t, attached, out.String(), "toolbox herdr stop")
 }
 
 // unreadableAfterDaemon is a running Herdr Core Shell whose re-read after the

@@ -841,13 +841,20 @@ func TestOrcaRefreshAcceptedKeepsTheRecordedShareSet(t *testing.T) {
 	if err := runOrca(orcaCmd, []string{ws}); err != nil {
 		t.Fatalf("runOrca: %v", err)
 	}
-	if !slices.Equal((*attached).Share, []string{"gh"}) {
-		t.Errorf("replacement planned with share %q, want the recorded [gh]", (*attached).Share)
-	}
+	assertKeptGh(t, *attached, out.String(), "toolbox orca stop")
 	if strings.Contains(out.String(), "already running") {
 		t.Errorf("output %q reports a join of the Shell it replaced", out.String())
 	}
-	if want := "keeps its binds, as started with --share gh; for --share claude, toolbox orca stop first"; !strings.Contains(out.String(), want) {
-		t.Errorf("output %q lacks %q", out.String(), want)
+}
+
+// assertKeptGh checks a start asking for --share claude on a Shell that
+// records gh: the replacement is planned with gh, and out says so naming stop.
+func assertKeptGh(t *testing.T, p *sessionplan.SessionPlan, out, stop string) {
+	t.Helper()
+	if !slices.Equal(p.Share, []string{"gh"}) {
+		t.Errorf("replacement planned with share %q, want the recorded [gh]", p.Share)
+	}
+	if want := "keeps its binds, as started with --share gh; for --share claude, " + stop + " first"; !strings.Contains(out, want) {
+		t.Errorf("output %q lacks %q", out, want)
 	}
 }
