@@ -109,12 +109,14 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 	if len(args) == 1 {
 		ws = args[0]
 	}
-	// A running Herdr Core Shell keeps its workspace, joined or replaced by a
-	// Detached Shell Refresh; sessionplan plans on it and keeps the request
-	// for the mismatch report.
+	// A running Herdr Core Shell keeps its workspace and --share set, joined
+	// or replaced by a Detached Shell Refresh; sessionplan plans on the
+	// workspace and keeps the request for the mismatch report.
 	var running string
+	var asked []string // a --share the running Shell does not record
 	if shell, err := runningHerdrCoreShellOf(profile); err == nil {
 		running = sessionplan.EnvValue(shell.Config.Env, sessionplan.HostWorkspaceEnv)
+		asked = keepRecordedShare(shell, profile)
 	}
 	warnIfNewProfile(hostBestEffort(), profile)
 	return startSession(sessionIntent{
@@ -138,6 +140,7 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 				case joined && !unread && res.Container.Config != nil:
 					reportHerdrJoin(w, plan, res.Container.Config.Env)
 				}
+				reportKeptShare(w, "Herdr Core Shell", plan, asked, "toolbox herdr stop")
 				return addHerdrMachine(ctx, cli, plan.ContainerName, !joined || replaced, w)
 			}, nil
 		},
