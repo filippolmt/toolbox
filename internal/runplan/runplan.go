@@ -15,7 +15,6 @@
 package runplan
 
 import (
-	"slices"
 	"strings"
 
 	cerrdefs "github.com/containerd/errdefs"
@@ -106,11 +105,6 @@ const shareLabel = "toolbox.share"
 // same. An empty set is recorded too, as an empty value.
 func ShareLabels(share []string) map[string]string {
 	return map[string]string{shareLabel: strings.Join(mountplan.CanonicalShare(share), ",")}
-}
-
-// SameShare reports whether two --share sets are the same once canonical.
-func SameShare(a, b []string) bool {
-	return slices.Equal(mountplan.CanonicalShare(a), mountplan.CanonicalShare(b))
 }
 
 // Share returns the share set an inspected container records, and whether it

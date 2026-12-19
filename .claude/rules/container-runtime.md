@@ -105,6 +105,7 @@ them.
   override; an unlabelled Shell takes the flag:
   `TestShareLabelRecordsTheCanonicalShareSet`,
   `TestShareTellsAnEmptySetFromNoRecord`,
+  `TestCanonicalShareDropsTokensThatChangeNoBind`,
   `TestPlanCarriesTheProfilesShareSet`,
   `TestShellDetachedRecordsItsShareSet`,
   `TestOrcaShellPlansTheRecordedShareSet`,

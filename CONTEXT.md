@@ -2285,7 +2285,7 @@ change no bind, such as the always-shared `bridge`; empty when none), since
 the fixed name of a Detached Shell, unlike an ordinary Shell's hash, holds no
 trace of it: `toolbox orca shell` and `toolbox herdr shell` plan with the
 recorded set and refuse a `--share` whose canonical form differs
-(`runplan.SameShare`), and a Shell created before the record takes the flag as
+(`mountplan.SameShare`), and a Shell created before the record takes the flag as
 given. Unlike
 the detached label, the set is the plan's, never read off the container being
 replaced: it records the binds the create made. Decision and alternatives:
