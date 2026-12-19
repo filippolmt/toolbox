@@ -42,6 +42,15 @@ func planWorkspace(t *testing.T) (fsx.Host, string) {
 	return host, ws
 }
 
+// symlink makes link point at target and returns link.
+func symlink(t *testing.T, target, link string) string {
+	t.Helper()
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	return link
+}
+
 // --- Plan tier (fs side effects) ---
 
 // TestPlanComposesImage asserts every config resolves to the canonical

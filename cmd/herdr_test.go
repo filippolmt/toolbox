@@ -535,9 +535,10 @@ func TestHerdrJoinReportsAShellWithoutTheRelayAddress(t *testing.T) {
 func TestHerdrJoinReportsAWorkspaceMismatch(t *testing.T) {
 	for _, tc := range []struct {
 		name, arg, key string
-		mismatch       bool
+		link, mismatch bool
 	}{
 		{name: "same dir argument", arg: "src"},
+		{name: "dir argument linking to it", arg: "src", link: true},
 		{name: "other dir argument", arg: "other", mismatch: true},
 		{name: "other herdr_workspace", key: "other", mismatch: true},
 	} {
@@ -548,13 +549,19 @@ func TestHerdrJoinReportsAWorkspaceMismatch(t *testing.T) {
 			if tc.arg != "" {
 				args = []string{sessionWorkspace(t, tc.arg)}
 			}
+			if tc.link {
+				args[0] = linkTo(t, running, "src-link")
+			}
 			if tc.key != "" {
 				cfg.HerdrWorkspace = sessionWorkspace(t, tc.key)
 			}
 			out := joinHerdr(t, running, args)
 			note := "it keeps " + running + "; to mount " + other + ", toolbox herdr stop first"
-			if got := strings.Contains(out, note); got != tc.mismatch {
+			if got := strings.Contains(out, "; to mount "); got != tc.mismatch {
 				t.Errorf("output %q: workspace-mismatch note = %v, want %v", out, got, tc.mismatch)
+			}
+			if tc.mismatch && !strings.Contains(out, note) {
+				t.Errorf("output %q lacks %q", out, note)
 			}
 		})
 	}

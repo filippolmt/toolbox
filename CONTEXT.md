@@ -2320,10 +2320,12 @@ fixed name `toolbox-orca` or `toolbox-orca-<profile>`
 server log on the state mount (`TOOLBOX_ORCA_LOG`), the workspace from the `dir`
 argument, `orca_workspace`, or else the running Orca Shell's own (a start
 uses it; a join keeps the running Orca Shell's workspace and version and
-`toolbox orca` reports any difference, unless a
+`toolbox orca` reports any difference, a symlink resolving to the running
+workspace being none, unless a
 [Detached Shell Refresh](#detached-shell-refresh) is accepted; one check
-for all: an existing directory, never the home itself, which would mount the
-whole home), a host-port probe
+for all: an existing directory that, symlinks resolved, neither is nor
+contains the home, which would mount the whole home; the plan keeps the path
+unresolved), a host-port probe
 on create, and `Detached` — unless `OrcaAttach`
 (`toolbox orca shell`) asks for a terminal, planned off the running Orca
 Shell's version and workspace so a recreate restarts the server. The gate is read by
@@ -2336,7 +2338,7 @@ opens; the host waits for the server's readiness record in `serve.log`
 through the state mount (`internal/orca.WaitPairing`, as of the latest
 start: a run that ended wrote a stop line, so a join never reports a dead
 server as ready), removing an
-Orca Shell whose installer logged a `fatal:` line instead and relaying its
+Orca Shell whose start logged a `fatal:` line instead (no server ready) and relaying its
 `warning:` lines, then registers it with the desktop app as the environment
 `toolbox` or `toolbox-<profile>`
 (`orca.Pair`, from an offer the server makes through `orca.Offer`; an
@@ -2396,7 +2398,8 @@ running Shell's own (`PlanInput.HerdrRunning`) planned in their place and the
 request kept in `SessionPlan.RequestedWorkspace`, and `Detached` and
 `RefreshOnJoin` unless `PlanInput.HerdrAttach` asks for a terminal (`toolbox
 herdr shell`). A `toolbox herdr` on a running Shell joins it: its workspace
-reported, a different one requested reported as a mismatch, and no create
+reported, a different one requested (not a symlink resolving to it) reported
+as a mismatch, and no create
 unless a [Detached Shell Refresh](#detached-shell-refresh) is accepted. After
 the create, `toolbox herdr` registers the Shell with the host's herdr-core
 through the `herdrcore.Host` seam (adapter `herdrcore.CLI`) as the machine

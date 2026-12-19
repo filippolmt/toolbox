@@ -206,12 +206,13 @@ func TestPlanHerdrCoreWorkspaceRefusals(t *testing.T) {
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	homeLink := symlink(t, planHost.Home, planHost.Join("home-link"))
 	const (
 		colon    = "contains ':'"
 		relative = "is not absolute"
 		missing  = "no such file or directory"
 		notDir   = "is not a directory"
-		home     = "is the home directory"
+		home     = "is or contains the home directory"
 	)
 	for _, tc := range []struct{ label, value, dirReason, keyReason string }{
 		{"colon", planHost.Join("a:b"), colon, colon},
@@ -222,6 +223,9 @@ func TestPlanHerdrCoreWorkspaceRefusals(t *testing.T) {
 		{"tilde slash", "~/", relative, home},
 		{"home", planHost.Home, home, home},
 		{"home with trailing slash", planHost.Home + "/", home, home},
+		{"symlink to the home", homeLink, home, home},
+		{"ancestor of the home", filepath.Dir(planHost.Home), home, home},
+		{"root", "/", home, home},
 	} {
 		routes := map[string]struct {
 			in     sessionplan.PlanInput

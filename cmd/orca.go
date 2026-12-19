@@ -355,7 +355,7 @@ func reportJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []string)
 		_, _ = fmt.Fprintf(w, "; to run %s, toolbox orca stop first", want)
 	}
 	served := sessionplan.EnvValue(runningEnv, sessionplan.HostWorkspaceEnv)
-	if want := sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv); want != served {
+	if want := sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv); !sessionplan.SameWorkspace(want, served) {
 		_, _ = fmt.Fprintf(w, "; it keeps serving %s; to serve %s, toolbox orca stop first", served, want)
 	}
 	_, _ = fmt.Fprintln(w, ".")
