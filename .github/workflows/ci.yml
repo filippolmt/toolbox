@@ -168,7 +168,7 @@ jobs:
 
       - name: Run golangci-lint
         if: steps.go-lint-inputs.outputs.run == 'true'
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: ${{ steps.gola.outputs.version }}
           skip-cache: true
@@ -183,7 +183,7 @@ jobs:
 
       - name: Check cognitive complexity in changed functions
         if: steps.go-lint-inputs.outputs.run == 'true'
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: ${{ steps.gola.outputs.version }}
           skip-cache: true
