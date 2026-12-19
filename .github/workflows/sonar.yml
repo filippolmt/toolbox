@@ -47,7 +47,10 @@ jobs:
             exit 0
           fi
           echo "::add-mask::$SONAR_HOST_URL"
-          if curl -sSf -m 10 "$SONAR_HOST_URL/api/system/status" | grep -q '"status":"UP"'; then
+          # A here-string, not a pipe: a lint fix for actionlint's shellcheck
+          # (SC2337), which assumes pipefail. This step runs `bash -e` without
+          # it, so the pipe's SIGPIPE race could not flip the result here.
+          if grep -q '"status":"UP"' <<<"$(curl -sSf -m 10 "$SONAR_HOST_URL/api/system/status")"; then
             echo 'up=true' >> "$GITHUB_OUTPUT"
           else
             echo 'SonarQube is not reachable or not UP — skipping analysis.'

@@ -1,7 +1,7 @@
 # Publishes the toolbox runtime image to GHCR on every main push that touches
-# the image assets. The build/merge pipeline lives in the reusable workflow
-# `docker-publish-reusable.yml`; this file is just the main-branch trigger + the
-# main-specific cache ref and tag set.
+# the image assets or moves GO_VERSION (see `gate`). The build/merge pipeline
+# lives in the reusable workflow `docker-publish-reusable.yml`; this file is
+# just the main-branch trigger + the main-specific cache ref and tag set.
 
 name: Toolbox Docker Publish
 run-name: Toolbox Docker Publish @ ${{ github.ref_name }}
@@ -14,6 +14,8 @@ on:
       - '.github/workflows/docker-publish.yml'
       - '.github/workflows/docker-publish-reusable.yml'
       - '.github/scripts/go-version.sh'
+      # GO_VERSION's source; publish-gate.sh reads this list and decides.
+      - 'go.mod'
   workflow_dispatch:
   # NOTE: tag-driven semver publish lives in `docker-release.yml`. Two
   # workflow files because GitHub Actions ANDs `paths:` with every push
@@ -38,7 +40,38 @@ permissions:
   packages: write
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Decide whether this push changes the image
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        # A push touching any other push path always publishes. A go.mod-
+        # only push is compared with the last successful run's head, not its
+        # before: the group above cancels runs, and a cancelled or failed
+        # run's change must still reach the next gate. A commit it cannot
+        # read publishes, and a manual dispatch (a forced rebuild) always does.
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != push ]; then echo publish=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          base=$(gh run list -R "$GITHUB_REPOSITORY" --workflow docker-publish.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // ""') || base=
+          for commit in "$BEFORE" "$base"; do
+            [ -z "$commit" ] || git fetch --no-tags --depth=1 origin "$commit" || echo "$commit not fetchable: the gate publishes"
+          done
+          .github/scripts/publish-gate.sh "$BEFORE" "$base" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
   publish:
+    needs: gate
+    if: needs.gate.outputs.publish == 'true'
     uses: ./.github/workflows/docker-publish-reusable.yml
     with:
       cache_ref: ghcr.io/${{ github.repository }}:buildcache-main
