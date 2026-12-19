@@ -82,7 +82,7 @@ func runHerdrShell(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	if profile != nil { // without one, --share was refused above
-		if profile.Share, err = shareToPlan(running, profile.Share, "the Herdr Core Shell", "toolbox herdr stop"); err != nil {
+		if profile.Share, err = shareToPlan(running, profile.Share, herdrCoreShellKind); err != nil {
 			return err
 		}
 	}
@@ -141,7 +141,7 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 					reportHerdrJoin(w, plan, res.Container.Config.Env)
 				}
 				if joined && !unread {
-					reportKeptShare(w, "Herdr Core Shell", plan, asked, "toolbox herdr stop")
+					reportKeptShare(w, herdrCoreShellKind, plan, asked)
 				}
 				return addHerdrMachine(ctx, cli, plan.ContainerName, !joined || replaced, w)
 			}, nil

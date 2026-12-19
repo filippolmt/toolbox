@@ -166,7 +166,7 @@ func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 				reportJoin(cmd.OutOrStdout(), plan, res.Container.Config.Env)
 			}
 			if kept {
-				reportKeptShare(cmd.OutOrStdout(), "Orca Shell", plan, asked, "toolbox orca stop")
+				reportKeptShare(cmd.OutOrStdout(), orcaShellKind, plan, asked)
 			}
 		}
 		return servePairing(ctx, cli, plan, cmd, offset, report)
@@ -227,7 +227,7 @@ func runOrcaShell(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	if profile != nil { // without one, --share was refused above
-		if profile.Share, err = shareToPlan(running, profile.Share, "the Orca Shell", "toolbox orca stop"); err != nil {
+		if profile.Share, err = shareToPlan(running, profile.Share, orcaShellKind); err != nil {
 			return err
 		}
 	}
@@ -275,17 +275,26 @@ func runningSingleton(name, gate, missing string) (dockercontainer.InspectRespon
 	return running, err
 }
 
-// shareToPlan is the --share set to plan the running singleton Shell with:
-// the one it records, since its binds are fixed at create, and a flag that
-// differs is refused, naming shell and stop. A Shell created before the record
-// keeps the flag's.
-func shareToPlan(running dockercontainer.InspectResponse, flag []string, shell, stop string) ([]string, error) {
+// singletonKind is how a message names a singleton Shell: what it is called
+// and the command that stops it.
+type singletonKind struct{ noun, stop string }
+
+var (
+	orcaShellKind      = singletonKind{noun: "Orca Shell", stop: "toolbox orca stop"}
+	herdrCoreShellKind = singletonKind{noun: "Herdr Core Shell", stop: "toolbox herdr stop"}
+)
+
+// shareToPlan is the --share set to plan the running singleton Shell of kind
+// with: the one it records, since its binds are fixed at create, and a flag
+// that differs is refused, naming kind's stop. A Shell created before the
+// record keeps the flag's.
+func shareToPlan(running dockercontainer.InspectResponse, flag []string, kind singletonKind) ([]string, error) {
 	recorded, ok := runplan.Share(running)
 	if !ok {
 		return flag, nil
 	}
 	if len(flag) > 0 && !mountplan.SameShare(flag, recorded) {
-		return nil, fmt.Errorf("%s was started %s: run it without --share, or %s first to start it with another", shell, startedWith(recorded), stop)
+		return nil, fmt.Errorf("the %s was started %s: run it without --share, or %s first to start it with another", kind.noun, startedWith(recorded), kind.stop)
 	}
 	return recorded, nil
 }
@@ -306,15 +315,15 @@ func keepRecordedShare(running dockercontainer.InspectResponse, profile *mountpl
 	return asked
 }
 
-// reportKeptShare says the singleton Shell kept the --share set it was started
-// with, which the plan carries, when the command asked for another (asked;
-// nil when it did not).
-func reportKeptShare(w io.Writer, shell string, plan *sessionplan.SessionPlan, asked []string, stop string) {
+// reportKeptShare says the singleton Shell of kind kept the --share set it was
+// started with, which the plan carries, when the command asked for another
+// (asked; nil when it did not).
+func reportKeptShare(w io.Writer, kind singletonKind, plan *sessionplan.SessionPlan, asked []string) {
 	if asked == nil {
 		return
 	}
 	_, _ = fmt.Fprintf(w, "The %s %s keeps its binds, as started %s; for --share %s, %s first.\n",
-		shell, plan.ContainerName, startedWith(plan.Share), strings.Join(asked, ","), stop)
+		kind.noun, plan.ContainerName, startedWith(plan.Share), strings.Join(asked, ","), kind.stop)
 }
 
 // startedWith names a recorded --share set the way a refusal or a report
