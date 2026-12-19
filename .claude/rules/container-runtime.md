@@ -102,7 +102,17 @@ them.
   `TestShellDetachedJoinsALabelledContainer`,
   `TestShellDetachedJoinStillWarnsOnPublishMismatch`,
   `TestShellExitLeavesADetachedShellRunning`,
-  `TestStopByNameRemovesADetachedShell` and `TestStopAll`. →
+  `TestStopByNameRemovesADetachedShell` and `TestStopAll`. A detached
+  create also records the Profile's `--share` set (`toolbox.share`), which
+  `toolbox orca shell` / `toolbox herdr shell` plan with and refuse to
+  override; an unlabelled Shell takes the flag:
+  `TestShareLabelRecordsTheCanonicalShareSet`,
+  `TestShareTellsAnEmptySetFromNoRecord`,
+  `TestCanonicalShareDropsTokensThatChangeNoBind`,
+  `TestPlanCarriesTheProfilesShareSet`,
+  `TestShellDetachedRecordsItsShareSet`,
+  `TestOrcaShellPlansTheRecordedShareSet`,
+  `TestHerdrShellPlansTheRecordedShareSet`. →
   [Detached Shell](../../CONTEXT.md#detached-shell)
 
 - **The Orca Shell is planned, not assembled:** `toolbox orca` reaches the

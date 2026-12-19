@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"slices"
 	"sort"
@@ -858,6 +859,7 @@ func createAndStart(ctx context.Context, cli client.APIClient, plan *sessionplan
 	var labels map[string]string
 	if detached {
 		labels = runplan.DetachedLabels()
+		maps.Copy(labels, runplan.ShareLabels(plan.Share))
 	}
 
 	ui.Info("Creating container " + plan.ContainerName + "...")

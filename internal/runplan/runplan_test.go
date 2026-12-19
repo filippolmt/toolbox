@@ -2,6 +2,7 @@ package runplan
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/moby/moby/api/types/container"
@@ -122,6 +123,39 @@ func TestActionString(t *testing.T) {
 	for action, want := range cases {
 		if got := action.String(); got != want {
 			t.Errorf("Action(%d).String() = %q, want %q", action, got, want)
+		}
+	}
+}
+
+// The share label records a Shell's --share set in one canonical spelling, so
+// two creates with the same set in another order, with a repeat, an empty
+// token, the always-shared bridge or a retired RTK name label alike,
+// and reads back the set it records: the literal, since the label outlives the
+// binary that wrote it.
+func TestShareLabelRecordsTheCanonicalShareSet(t *testing.T) {
+	labels := ShareLabels([]string{"gh", "claude", "gh", "bridge", "", "rtk"})
+	if got := labels["toolbox.share"]; got != "claude,gh" {
+		t.Fatalf("toolbox.share = %q, want claude,gh", got)
+	}
+	share, recorded := Share(container.InspectResponse{Config: &container.Config{Labels: labels}})
+	if !recorded || !slices.Equal(share, []string{"claude", "gh"}) {
+		t.Errorf("Share = %q, %v; want [claude gh], true", share, recorded)
+	}
+}
+
+// An empty set is recorded too, apart from a Shell that records none: one
+// created before the label, or an inspect with no Config.
+func TestShareTellsAnEmptySetFromNoRecord(t *testing.T) {
+	share, recorded := Share(container.InspectResponse{Config: &container.Config{Labels: ShareLabels(nil)}})
+	if !recorded || len(share) != 0 {
+		t.Errorf("empty set: Share = %q, %v; want [], true", share, recorded)
+	}
+	for name, inspect := range map[string]container.InspectResponse{
+		"unlabelled": {Config: &container.Config{Labels: DetachedLabels()}},
+		"nil Config": {},
+	} {
+		if share, recorded := Share(inspect); recorded || share != nil {
+			t.Errorf("%s: Share = %q, %v; want nil, false", name, share, recorded)
 		}
 	}
 }

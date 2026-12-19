@@ -549,6 +549,24 @@ func TestHerdrShellReentersTheRunningShell(t *testing.T) {
 	}
 }
 
+// `toolbox herdr shell` plans with the --share set the running Herdr Core
+// Shell records, and refuses one that differs; one created before the record
+// keeps the flag's.
+func TestHerdrShellPlansTheRecordedShareSet(t *testing.T) {
+	for _, tc := range shareCases {
+		t.Run(tc.label, func(t *testing.T) {
+			attached, _ := herdrHarness(t, fakeHerdrCore{})
+			ws := sessionWorkspace(t, "src")
+			runShareCase(t, tc, herdrShellCmd, &herdrShellShare, attached, "toolbox herdr stop", func(labels map[string]string) error {
+				newDockerClient = func() (client.APIClient, error) {
+					return runningOrcaDaemon{workspace: ws, labels: labels}, nil
+				}
+				return runHerdrShell(herdrShellCmd, nil)
+			})
+		})
+	}
+}
+
 // Without a running Herdr Core Shell, `toolbox herdr shell` points at
 // `toolbox herdr` and creates nothing.
 func TestHerdrShellWithoutAShellPointsAtToolboxHerdr(t *testing.T) {

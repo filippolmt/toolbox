@@ -43,7 +43,7 @@ The Herdr TUI (`herdr` in a toolbox shell) is unaffected: the two runtimes coexi
 toolbox herdr shell
 ```
 
-It attaches a terminal to the running Herdr Core Shell, on its workspace; `exit` leaves herdr-core running. With no Herdr Core Shell running it fails and tells you to start one with `toolbox herdr`. A [session reload](session-reload.md) from that terminal re-enters `toolbox herdr shell`.
+It attaches a terminal to the running Herdr Core Shell, on its workspace; `exit` leaves herdr-core running. With no Herdr Core Shell running it fails and tells you to start one with `toolbox herdr`. Under `--profile` it keeps the `--share` set the Herdr Core Shell was started with, so no `--share` is needed; a different one is refused until `toolbox herdr stop`. A [session reload](session-reload.md) from that terminal re-enters `toolbox herdr shell`.
 
 ## Run it again
 

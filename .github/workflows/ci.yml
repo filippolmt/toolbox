@@ -168,7 +168,7 @@ jobs:
 
       - name: Run golangci-lint
         if: steps.go-lint-inputs.outputs.run == 'true'
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: ${{ steps.gola.outputs.version }}
           skip-cache: true
@@ -183,7 +183,7 @@ jobs:
 
       - name: Check cognitive complexity in changed functions
         if: steps.go-lint-inputs.outputs.run == 'true'
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: ${{ steps.gola.outputs.version }}
           skip-cache: true
@@ -259,7 +259,7 @@ jobs:
           # but its tarball 404s, so `npx --yes --package renovate` fails before
           # it ever reads renovate.json. Renovate bumps this pin itself, via the
           # customManager for this file in renovate.json.
-          RENOVATE_VERSION: 45.43.4
+          RENOVATE_VERSION: 45.43.5
         run: |
           npx --yes --package "renovate@${RENOVATE_VERSION}" \
             renovate-config-validator renovate.json
