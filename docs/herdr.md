@@ -47,7 +47,7 @@ It attaches a terminal to the running Herdr Core Shell, on its workspace; `exit`
 
 ## Run it again
 
-A second `toolbox herdr` on a running Herdr Core Shell says the Shell is already running and on which workspace. The Shell keeps that workspace: a `dir` argument or `herdr_workspace` that differs from it (a symlink resolving to it does not) is not applied, and the report says so; `toolbox herdr stop` first to mount another.
+A second `toolbox herdr` on a running Herdr Core Shell says the Shell is already running and on which workspace. The Shell keeps that workspace: a `dir` argument or `herdr_workspace` that differs from it (a symlink resolving to it does not) is not applied, and the report says so; `toolbox herdr stop` first to mount another. Under `--profile` the Shell, and an [image update](#image-updates)'s replacement, also keep the `--share` set it was started with: no `--share` is needed, and a different one is reported the same way. A Shell started before toolbox recorded the set takes `--share` as given.
 
 ### Image updates
 
@@ -55,7 +55,7 @@ The Shell has no terminal of its own, so nothing tells you about a new runtime i
 
 Before the question it lists what a replacement would end: agents, language servers, anything else running in the Shell's terminals. Empty terminals, herdr-core's own processes and the proximo watcher are not listed. When the process table cannot be read it says so, and the countdown answers no. Answer `y` or `n`; an unanswered countdown answers yes when nothing is listed and no otherwise, so walking away never ends an agent. `ctrl+c` abandons the command.
 
-On `y`, the newer image is pulled first: a pull that fails leaves the running Shell as it was. Then the Shell is replaced on its own workspace, still detached, with its state, and the machine is updated so herdr.app reaches it again. On `n` nothing changes.
+On `y`, the newer image is pulled first: a pull that fails leaves the running Shell as it was. Then the Shell is replaced on its own workspace and `--share` set, still detached, with its state, and the machine is updated so herdr.app reaches it again. On `n` nothing changes.
 
 There is no offer without a tty (a script, a login item), and none from `toolbox herdr shell`, which does not register the machine. `pull: never` and `TOOLBOX_NO_UPDATE_CHECK` skip the registry check only: a store newer than the Shell is still offered. `pull: always` pulls at every `toolbox herdr` on a running Shell, before the comparison, as it does at every shell start.
 

@@ -82,7 +82,7 @@ func runHerdrShell(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	if profile != nil { // without one, --share was refused above
-		if profile.Share, err = shareToPlan(running, profile.Share, "the Herdr Core Shell", "toolbox herdr stop"); err != nil {
+		if profile.Share, err = shareToPlan(running, profile.Share, herdrCoreShellKind); err != nil {
 			return err
 		}
 	}
@@ -109,12 +109,14 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 	if len(args) == 1 {
 		ws = args[0]
 	}
-	// A running Herdr Core Shell keeps its workspace, joined or replaced by a
-	// Detached Shell Refresh; sessionplan plans on it and keeps the request
-	// for the mismatch report.
+	// A running Herdr Core Shell keeps its workspace and --share set, joined
+	// or replaced by a Detached Shell Refresh; sessionplan plans on the
+	// workspace and keeps the request for the mismatch report.
 	var running string
+	var asked []string // a --share the running Shell does not record
 	if shell, err := runningHerdrCoreShellOf(profile); err == nil {
 		running = sessionplan.EnvValue(shell.Config.Env, sessionplan.HostWorkspaceEnv)
+		asked = keepRecordedShare(shell, profile)
 	}
 	warnIfNewProfile(hostBestEffort(), profile)
 	return startSession(sessionIntent{
@@ -134,9 +136,9 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 				w := cmd.OutOrStdout()
 				switch {
 				case replaced:
-					reportHerdrReplaced(w, plan)
+					reportHerdrReplaced(w, plan, asked)
 				case joined && !unread && res.Container.Config != nil:
-					reportHerdrJoin(w, plan, res.Container.Config.Env)
+					reportHerdrJoin(w, plan, res.Container.Config.Env, asked)
 				}
 				return addHerdrMachine(ctx, cli, plan.ContainerName, !joined || replaced, w)
 			}, nil
@@ -145,28 +147,30 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 }
 
 // reportHerdrJoin says the Herdr Core Shell was already running and on which
-// workspace, that a different requested workspace needs a stop first, and
-// that a Shell created without the Host Terminal Relay's return address needs
-// a recreate for hc-host.
-func reportHerdrJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []string) {
+// workspace, that a different requested workspace or --share set (asked) needs
+// a stop first, and that a Shell created without the Host Terminal Relay's
+// return address needs a recreate for hc-host.
+func reportHerdrJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []string, asked []string) {
 	served := sessionplan.EnvValue(runningEnv, sessionplan.HostWorkspaceEnv)
 	_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s is already running on %s", plan.ContainerName, served)
 	if want := plan.RequestedWorkspace; want != "" && !sessionplan.SameWorkspace(want, served) {
 		_, _ = fmt.Fprintf(w, "; it keeps %s; to mount %s, toolbox herdr stop first", served, want)
 	}
 	_, _ = fmt.Fprintln(w, ".")
+	reportKeptShare(w, herdrCoreShellKind, plan, asked)
 	if sessionplan.EnvValue(runningEnv, sessionplan.HerdrMachineEnv) == "" {
 		_, _ = fmt.Fprintf(w, "It predates hc-host (it has no %s): toolbox herdr stop, then toolbox herdr, to reach the host's agents from it.\n", sessionplan.HerdrMachineEnv)
 	}
 }
 
-// reportHerdrReplaced says a Detached Shell Refresh kept the workspace when the
-// command asked for another one.
-func reportHerdrReplaced(w io.Writer, plan *sessionplan.SessionPlan) {
+// reportHerdrReplaced says a Detached Shell Refresh kept the workspace or the
+// --share set when the command asked for another one (asked, for the set).
+func reportHerdrReplaced(w io.Writer, plan *sessionplan.SessionPlan, asked []string) {
 	served := sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv)
 	if want := plan.RequestedWorkspace; want != "" && !sessionplan.SameWorkspace(want, served) {
 		_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s was replaced on its workspace %s; to mount %s, toolbox herdr stop first.\n", plan.ContainerName, served, want)
 	}
+	reportKeptShare(w, herdrCoreShellKind, plan, asked)
 }
 
 // runningHerdrCoreShellOf returns the running Herdr Core Shell of profile, or
@@ -281,7 +285,7 @@ func init() {
 	herdrCmd.PersistentFlags().StringVar(&herdrProfile, "profile", "",
 		"the toolbox profile whose Herdr Core Shell to act on (its own credentials and herdr-core state)")
 	herdrCmd.Flags().StringSliceVar(&herdrShare, "share", nil,
-		"under --profile, keep the named tools on the host's ~/.toolbox/ root (see toolbox shell --share)")
+		"under --profile, keep the named tools on the host's ~/.toolbox/ root (see toolbox shell --share); a running Herdr Core Shell keeps the set it was started with")
 	herdrCmd.Flags().BoolVar(&herdrReregister, "reregister", false,
 		"remove the machine from the host's herdr-core and add it again, reinstalling hc in the Shell")
 	herdrShellCmd.Flags().StringSliceVar(&herdrShellShare, "share", nil,

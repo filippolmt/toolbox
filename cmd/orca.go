@@ -79,10 +79,11 @@ after the server's identity changed. The Orca Shell must be running.`,
 	RunE: runOrcaPair,
 }
 
-// runOrca validates the flags before any container work (only an inspect for
-// a running Orca Shell when no version or no workspace resolves), then opens
-// the Orca Shell through startSession like `shell` does; the session plan
-// makes it the Orca Shell.
+// runOrca validates the flags before any container work (only an inspect of a
+// running Orca Shell: under a profile for its --share set, and for the version
+// and workspace the command does not resolve), then opens the Orca Shell
+// through startSession like `shell` does; the session plan makes it the Orca
+// Shell.
 func runOrca(cmd *cobra.Command, args []string) error {
 	profile, err := resolveShellProfile(cmd, orcaProfile, orcaShare)
 	if err != nil {
@@ -93,20 +94,24 @@ func runOrca(cmd *cobra.Command, args []string) error {
 		ws = args[0]
 	}
 	version, err := orca.ResolveVersion(orcaVersion, orcaDesktop)
-	noVersion := err != nil && orcaVersion == ""
+	if err != nil && orcaVersion != "" {
+		return &usageError{err: err}
+	}
+	noVersion := err != nil
 	noWorkspace := ws == "" && cfg.OrcaWorkspace == ""
-	if noVersion || noWorkspace {
-		// What the command cannot resolve, a running Orca Shell supplies: it
-		// is joined and reported at its own version and workspace.
-		if running, runErr := runningOrcaShellOf(profile); runErr == nil {
-			env := running.Config.Env
-			if noVersion {
-				version, err = sessionplan.EnvValue(env, sessionplan.OrcaVersionEnv), nil
-			}
-			if noWorkspace {
-				ws = sessionplan.EnvValue(env, sessionplan.HostWorkspaceEnv)
-			}
-		}
+	// A running Orca Shell keeps its --share set under a profile, and
+	// supplies what the command cannot resolve: it is joined and reported at
+	// its own version and workspace. Without either need there is no inspect.
+	var running dockercontainer.InspectResponse // zero, no Config, when none runs
+	if profile != nil || noVersion || noWorkspace {
+		running, _ = runningOrcaShellOf(profile)
+	}
+	asked := keepRecordedShare(running, profile) // a --share it does not record
+	if c := running.Config; c != nil && noVersion {
+		version, err = sessionplan.EnvValue(c.Env, sessionplan.OrcaVersionEnv), nil
+	}
+	if c := running.Config; c != nil && noWorkspace {
+		ws = sessionplan.EnvValue(c.Env, sessionplan.HostWorkspaceEnv)
 	}
 	if err != nil {
 		return &usageError{err: err}
@@ -121,7 +126,7 @@ func runOrca(cmd *cobra.Command, args []string) error {
 			OrcaVersion: version,
 		},
 		Around: func(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan) (func() error, error) {
-			return awaitPairing(ctx, cli, plan, cmd)
+			return awaitPairing(ctx, cli, plan, cmd, asked)
 		},
 	})
 }
@@ -131,8 +136,9 @@ func runOrca(cmd *cobra.Command, args []string) error {
 // log as of its latest server start says whether that server still serves,
 // and the report says it was already running. A new one, or one a Detached
 // Shell Refresh put in place of the joined one, appends past what the log
-// holds now, which may end in an earlier container's record.
-func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, cmd *cobra.Command) (func() error, error) {
+// holds now, which may end in an earlier container's record. asked is a
+// --share the running Orca Shell does not record, for the report.
+func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, cmd *cobra.Command, asked []string) (func() error, error) {
 	logPath := plan.OrcaLogPath()
 	var offset int64
 	res, err := cli.ContainerInspect(ctx, plan.ContainerName, client.ContainerInspectOptions{})
@@ -143,22 +149,32 @@ func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 	return func() error {
 		// A re-read that fails proves no replacement: the join stands, as
 		// toolbox herdr reads it, but no "already running" line vouches for it.
-		var report func()
+		// The kept --share set is reported for a Shell the re-read confirms
+		// joined or replaced, as the join report is for one it confirms joined.
+		var join, kept bool
 		if joining {
-			if replaced, unread := rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID); !replaced {
+			replaced, unread := rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID)
+			if !replaced {
 				offset = 0
-				if !unread && res.Container.Config != nil {
-					report = func() { reportJoin(cmd.OutOrStdout(), plan, res.Container.Config.Env) }
-				}
+				join = !unread && res.Container.Config != nil
+			}
+			kept = !unread
+		}
+		report := func() {
+			if join {
+				reportJoin(cmd.OutOrStdout(), plan, res.Container.Config.Env)
+			}
+			if kept {
+				reportKeptShare(cmd.OutOrStdout(), orcaShellKind, plan, asked)
 			}
 		}
 		return servePairing(ctx, cli, plan, cmd, offset, report)
 	}, nil
 }
 
-// servePairing waits for the readiness record past offset, runs report (a
-// join's, or nil) once the server is up, relays the start's warnings and
-// pairs the desktop app with the server.
+// servePairing waits for the readiness record past offset, runs report (what
+// the start says about a running Orca Shell) once the server is up, relays
+// the start's warnings and pairs the desktop app with the server.
 func servePairing(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, cmd *cobra.Command, offset int64, report func()) error {
 	logPath := plan.OrcaLogPath()
 	_, err := orca.WaitPairing(logPath, offset, orcaReadyTimeout)
@@ -169,9 +185,7 @@ func servePairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 	if err != nil {
 		return fmt.Errorf("%w (the Orca Shell %s keeps running; toolbox orca stop removes it)", err, plan.ContainerName)
 	}
-	if report != nil {
-		report()
-	}
+	report()
 	if warnings, err := orca.Warnings(logPath, offset); err == nil {
 		for _, w := range warnings {
 			ui.Warning(w)
@@ -212,7 +226,7 @@ func runOrcaShell(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	if profile != nil { // without one, --share was refused above
-		if profile.Share, err = shareToPlan(running, profile.Share, "the Orca Shell", "toolbox orca stop"); err != nil {
+		if profile.Share, err = shareToPlan(running, profile.Share, orcaShellKind); err != nil {
 			return err
 		}
 	}
@@ -229,8 +243,8 @@ func runOrcaShell(cmd *cobra.Command, _ []string) error {
 	})
 }
 
-// runningOrcaShellOf returns the running Orca Shell of profile, or an error
-// naming the command that starts one.
+// runningOrcaShellOf returns the running Orca Shell of profile, or a zero
+// inspect and an error naming the command that starts one.
 func runningOrcaShellOf(profile *mountplan.Profile) (dockercontainer.InspectResponse, error) {
 	name, err := sessionplan.OrcaContainerName(profile)
 	if err != nil {
@@ -260,23 +274,64 @@ func runningSingleton(name, gate, missing string) (dockercontainer.InspectRespon
 	return running, err
 }
 
-// shareToPlan is the --share set to plan the running singleton Shell with:
-// the one it records, since its binds are fixed at create, and a flag that
-// differs is refused, naming shell and stop. A Shell created before the record
-// keeps the flag's.
-func shareToPlan(running dockercontainer.InspectResponse, flag []string, shell, stop string) ([]string, error) {
+// singletonKind is how a message names a singleton Shell: what it is called
+// and the command that stops it.
+type singletonKind struct{ noun, stop string }
+
+var (
+	orcaShellKind      = singletonKind{noun: "Orca Shell", stop: "toolbox orca stop"}
+	herdrCoreShellKind = singletonKind{noun: "Herdr Core Shell", stop: "toolbox herdr stop"}
+)
+
+// shareToPlan is the --share set to plan the running singleton Shell of kind
+// with: the one it records, since its binds are fixed at create, and a flag
+// that differs is refused, naming kind's stop. A Shell created before the
+// record keeps the flag's.
+func shareToPlan(running dockercontainer.InspectResponse, flag []string, kind singletonKind) ([]string, error) {
 	recorded, ok := runplan.Share(running)
 	if !ok {
 		return flag, nil
 	}
 	if len(flag) > 0 && !mountplan.SameShare(flag, recorded) {
-		was := "without --share"
-		if len(recorded) > 0 {
-			was = "with --share " + strings.Join(recorded, ",")
-		}
-		return nil, fmt.Errorf("%s was started %s: run it without --share, or %s first to start it with another", shell, was, stop)
+		return nil, fmt.Errorf("the %s was started %s: run it without --share, or %s first to start it with another", kind.noun, startedWith(recorded), kind.stop)
 	}
 	return recorded, nil
+}
+
+// keepRecordedShare overwrites profile.Share with the --share set the running
+// singleton Shell records, as a start that joins it or refreshes it keeps its
+// binds, and returns the flag's set when it differs, for the report. A Shell
+// created before the record, or no profile, keeps the flag's.
+func keepRecordedShare(running dockercontainer.InspectResponse, profile *mountplan.Profile) (asked []string) {
+	recorded, ok := runplan.Share(running)
+	if profile == nil || !ok {
+		return nil
+	}
+	asked, profile.Share = profile.Share, recorded
+	if len(asked) == 0 || mountplan.SameShare(asked, recorded) {
+		return nil
+	}
+	return asked
+}
+
+// reportKeptShare says the singleton Shell of kind kept the --share set it was
+// started with, which the plan carries, when the command asked for another
+// (asked; nil when it did not).
+func reportKeptShare(w io.Writer, kind singletonKind, plan *sessionplan.SessionPlan, asked []string) {
+	if asked == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "The %s %s keeps its binds, as started %s; for --share %s, %s first.\n",
+		kind.noun, plan.ContainerName, startedWith(plan.Share), strings.Join(asked, ","), kind.stop)
+}
+
+// startedWith names a recorded --share set the way a refusal or a report
+// says it: "with --share gh,claude", or "without --share" for an empty one.
+func startedWith(recorded []string) string {
+	if len(recorded) == 0 {
+		return "without --share"
+	}
+	return "with --share " + strings.Join(recorded, ",")
 }
 
 // withDocker runs fn with the Docker client every orca subcommand uses and a
@@ -353,7 +408,7 @@ func init() {
 	orcaCmd.Flags().StringVar(&orcaVersion, "version", "",
 		"Orca server release to run (e.g. 1.4.262); default: the installed Orca desktop app's version")
 	orcaCmd.Flags().StringSliceVar(&orcaShare, "share", nil,
-		"under --profile, keep the named tools on the host's ~/.toolbox/ root (see toolbox shell --share)")
+		"under --profile, keep the named tools on the host's ~/.toolbox/ root (see toolbox shell --share); a running Orca Shell keeps the set it was started with")
 	orcaShellCmd.Flags().StringSliceVar(&orcaShellShare, "share", nil,
 		"under --profile, the --share the Orca Shell was started with; one it records needs no flag, and a different set is refused")
 	orcaCmd.AddCommand(orcaStopCmd, orcaPairCmd, orcaShellCmd)

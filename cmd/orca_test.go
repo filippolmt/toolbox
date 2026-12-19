@@ -445,19 +445,26 @@ var shareCases = []shareCase{
 	{label: "an empty token is no different set", recorded: []string{"gh"}, flag: []string{"gh", ""}, want: []string{"gh"}},
 }
 
-// runShareCase runs a `<cmd> shell` share case: run is the subcommand cmd,
-// under --profile work, with its --share variable share set to the flag,
-// against a running Shell carrying labels.
-func runShareCase(t *testing.T, tc shareCase, cmd *cobra.Command, share *[]string, attached **sessionplan.SessionPlan, stop string, run func(labels map[string]string) error) {
+// underProfileWork runs cmd under --profile work with its --share variable
+// share set to flag, both restored when t ends.
+func underProfileWork(t *testing.T, cmd *cobra.Command, share *[]string, flag []string) {
 	t.Helper()
 	origShare := *share
 	t.Cleanup(func() { *share = origShare })
-	*share = tc.flag
+	*share = flag
 	cmd.InheritedFlags() // merges the persistent --profile, as cobra's parse does
 	if err := cmd.Flags().Set("profile", "work"); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cmd.Flags().Lookup("profile").Changed = false })
+}
+
+// runShareCase runs a `<cmd> shell` share case: run is the subcommand cmd,
+// under --profile work, with its --share variable share set to the flag,
+// against a running Shell carrying labels.
+func runShareCase(t *testing.T, tc shareCase, cmd *cobra.Command, share *[]string, attached **sessionplan.SessionPlan, stop string, run func(labels map[string]string) error) {
+	t.Helper()
+	underProfileWork(t, cmd, share, tc.flag)
 	var labels map[string]string
 	if tc.recorded != nil {
 		labels = runplan.ShareLabels(tc.recorded)
@@ -502,6 +509,90 @@ func TestOrcaShellPlansTheRecordedShareSet(t *testing.T) {
 					return runningOrcaDaemon{version: "v1.4.262", workspace: ws, labels: labels}, nil
 				}
 				return runOrcaShell(orcaShellCmd, nil)
+			})
+		})
+	}
+}
+
+// startShareCase is a `toolbox <cmd>` start under --profile work: whether a
+// Shell runs, the --share set it records (nil: created before the record),
+// the --share flag, the share set the start must plan, and the report that
+// the Shell keeps its set, when the flag asks for another.
+type startShareCase struct {
+	label    string
+	running  bool
+	recorded []string
+	flag     []string
+	want     []string
+	report   string
+}
+
+var startShareCases = []startShareCase{
+	{label: "no flag takes the recorded set", running: true, recorded: []string{"gh"}, want: []string{"gh"}},
+	{label: "the same set proceeds", running: true, recorded: []string{"gh"}, flag: []string{"gh"}, want: []string{"gh"}},
+	{label: "another set keeps the recorded one and says so", running: true, recorded: []string{"gh"}, flag: []string{"claude"}, want: []string{"gh"}, report: "keeps its binds, as started with --share gh; for --share claude"},
+	{label: "a set on a Shell started without one keeps none and says so", running: true, recorded: []string{}, flag: []string{"gh"}, want: []string{}, report: "keeps its binds, as started without --share; for --share gh"},
+	{label: "an unlabelled Shell takes the flag", running: true, flag: []string{"gh"}, want: []string{"gh"}},
+	{label: "a new Shell takes the flag", flag: []string{"gh"}, want: []string{"gh"}},
+}
+
+// runStartShareCase runs a start share case: run is the start command cmd,
+// under --profile work, with its --share variable share set to the flag,
+// against labels (nil: unlabelled) on a running Shell when tc.running; a
+// report names stop.
+func runStartShareCase(t *testing.T, tc startShareCase, cmd *cobra.Command, share *[]string, attached **sessionplan.SessionPlan, stop string, run func(labels map[string]string) error) {
+	t.Helper()
+	underProfileWork(t, cmd, share, tc.flag)
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	t.Cleanup(func() { cmd.SetOut(nil) })
+	var labels map[string]string
+	if tc.recorded != nil {
+		labels = runplan.ShareLabels(tc.recorded)
+	}
+	if err := run(labels); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	p := *attached
+	if p == nil {
+		t.Fatal("no session planned")
+	}
+	if !slices.Equal(p.Share, tc.want) {
+		t.Errorf("planned share = %q, want %q", p.Share, tc.want)
+	}
+	// The binds follow: gh is on the host's root only when the set shares it.
+	i := slices.IndexFunc(p.Binds, func(b mountplan.Bind) bool { return b.Target == "/home/toolbox/.config/gh" })
+	if i < 0 {
+		t.Fatal("no gh bind planned")
+	}
+	if host := !strings.Contains(p.Binds[i].Source, "profiles"); host != slices.Contains(tc.want, "gh") {
+		t.Errorf("gh bind = %s, want it on the host's root: %v", p.Binds[i], slices.Contains(tc.want, "gh"))
+	}
+	switch {
+	case tc.report != "" && !strings.Contains(out.String(), tc.report+", "+stop+" first"):
+		t.Errorf("output %q lacks %q naming %s", out.String(), tc.report, stop)
+	case tc.report == "" && strings.Contains(out.String(), "for --share"):
+		t.Errorf("output %q reports a --share mismatch", out.String())
+	}
+}
+
+// `toolbox orca` on a running Orca Shell plans the --share set it records,
+// and says so when the flag asks for another; a new or unlabelled Shell takes
+// the flag's.
+func TestOrcaPlansTheRecordedShareSet(t *testing.T) {
+	for _, tc := range startShareCases {
+		t.Run(tc.label, func(t *testing.T) {
+			attached, _ := orcaHarness(t, "v1.4.262", "toolbox: orca v1.4.262: start x\n"+
+				`{"type":"orca_server_ready","pairing":{"available":true,"url":"orca://pair#running"}}`+"\n")
+			ws := sessionWorkspace(t, "src")
+			runStartShareCase(t, tc, orcaCmd, &orcaShare, attached, "toolbox orca stop", func(labels map[string]string) error {
+				newDockerClient = func() (client.APIClient, error) {
+					if !tc.running {
+						return orcaDaemon{}, nil
+					}
+					return runningOrcaDaemon{version: "v1.4.262", workspace: ws, labels: labels}, nil
+				}
+				return runOrca(orcaCmd, []string{ws})
 			})
 		})
 	}
@@ -757,5 +848,78 @@ func TestOrcaRefreshAcceptedWaitsForTheNewServerWithoutAJoinReport(t *testing.T)
 	}
 	if want := []string{"rm toolbox", "add toolbox orca://pair?code=toolbox-orca"}; !slices.Equal(calls, want) {
 		t.Errorf("desktop calls %q, want %q (the new server's record)", calls, want)
+	}
+}
+
+// An accepted refresh recreates the Orca Shell with the --share set it
+// records, which the create records again, and says so when the flag asked
+// for another.
+func TestOrcaRefreshAcceptedKeepsTheRecordedShareSet(t *testing.T) {
+	attached, _ := orcaHarness(t, "v1.4.262", "toolbox: orca v1.4.262: start y\n"+
+		`{"type":"orca_server_ready","pairing":{"available":true,"url":"orca://pair#new"}}`+"\n")
+	ws := sessionWorkspace(t, "src")
+	replaced := false
+	newDockerClient = func() (client.APIClient, error) {
+		return replacingDaemon{runningOrcaDaemon: runningOrcaDaemon{version: "v1.4.262", workspace: ws, labels: runplan.ShareLabels([]string{"gh"})}, replaced: &replaced}, nil
+	}
+	harnessShell := shellFn
+	shellFn = func(ctx context.Context, cli client.APIClient, p *sessionplan.SessionPlan) (*reload.From, error) {
+		replaced = true
+		return harnessShell(ctx, cli, p)
+	}
+	underProfileWork(t, orcaCmd, &orcaShare, []string{"claude"})
+	var out bytes.Buffer
+	orcaCmd.SetOut(&out)
+	t.Cleanup(func() { orcaCmd.SetOut(nil) })
+
+	if err := runOrca(orcaCmd, []string{ws}); err != nil {
+		t.Fatalf("runOrca: %v", err)
+	}
+	assertKeptGh(t, *attached, out.String(), "toolbox orca stop")
+	if strings.Contains(out.String(), "already running") {
+		t.Errorf("output %q reports a join of the Shell it replaced", out.String())
+	}
+}
+
+// assertKeptGh checks a start asking for --share claude on a Shell that
+// records gh: the replacement is planned with gh, and out says so naming stop.
+func assertKeptGh(t *testing.T, p *sessionplan.SessionPlan, out, stop string) {
+	t.Helper()
+	if p == nil {
+		t.Fatal("no session planned")
+	}
+	if !slices.Equal(p.Share, []string{"gh"}) {
+		t.Errorf("replacement planned with share %q, want the recorded [gh]", p.Share)
+	}
+	if want := "keeps its binds, as started with --share gh; for --share claude, " + stop + " first"; !strings.Contains(out, want) {
+		t.Errorf("output %q lacks %q", out, want)
+	}
+}
+
+// The kept --share set is reported only for an Orca Shell the re-read
+// confirms joined or replaced.
+func TestOrcaUnreadableRereadPrintsNoShareReport(t *testing.T) {
+	orcaHarness(t, "v1.4.262", "toolbox: orca v1.4.262: start x\n"+
+		`{"type":"orca_server_ready","pairing":{"available":true,"url":"orca://pair#running"}}`+"\n")
+	ws := sessionWorkspace(t, "src")
+	ran := false
+	newDockerClient = func() (client.APIClient, error) {
+		return unreadableAfterDaemon{runningOrcaDaemon: runningOrcaDaemon{version: "v1.4.262", workspace: ws, labels: runplan.ShareLabels([]string{"gh"})}, sessionRan: &ran}, nil
+	}
+	harnessShell := shellFn
+	shellFn = func(ctx context.Context, cli client.APIClient, p *sessionplan.SessionPlan) (*reload.From, error) {
+		ran = true
+		return harnessShell(ctx, cli, p)
+	}
+	underProfileWork(t, orcaCmd, &orcaShare, []string{"claude"})
+	var out bytes.Buffer
+	orcaCmd.SetOut(&out)
+	t.Cleanup(func() { orcaCmd.SetOut(nil) })
+
+	if err := runOrca(orcaCmd, []string{ws}); err != nil {
+		t.Fatalf("runOrca: %v", err)
+	}
+	if strings.Contains(out.String(), "for --share") {
+		t.Errorf("output %q reports a --share the re-read could not confirm kept", out.String())
 	}
 }
