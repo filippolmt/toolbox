@@ -1,6 +1,6 @@
 # Publishes the toolbox runtime image to GHCR on every main push that touches
-# the image assets, or moves GO_VERSION (go.mod's toolchain line, see `gate`). The build/merge pipeline lives in the reusable workflow
-# `docker-publish-reusable.yml`; this file is just the main-branch trigger + the
+# the image assets or moves GO_VERSION (see `gate`). The build/merge pipeline
+# lives in the reusable workflow `docker-publish-reusable.yml`; this file is just the main-branch trigger + the
 # main-specific cache ref and tag set.
 
 name: Toolbox Docker Publish
@@ -14,9 +14,7 @@ on:
       - '.github/workflows/docker-publish.yml'
       - '.github/workflows/docker-publish-reusable.yml'
       - '.github/scripts/go-version.sh'
-      # GO_VERSION's source. publish-gate.sh reads this list and lets a push
-      # that only touched go.mod publish when GO_VERSION moved, not on a
-      # require-only bump (an identical image under a new digest).
+      # GO_VERSION's source; publish-gate.sh reads this list and decides.
       - 'go.mod'
   workflow_dispatch:
   # NOTE: tag-driven semver publish lives in `docker-release.yml`. Two
@@ -28,14 +26,6 @@ on:
   # cancel-main-publish in docker-release.yml) and also pushes `latest`,
   # so a release isn't stuck behind — or clobbered by — an older main
   # build. Both workflows write `latest`; last pusher wins.
-
-# Group by ref so rapid main pushes (or workflow_dispatch landing on top
-# of an in-flight push) collapse to one publisher per `:latest` /
-# `:sha-<short>`. The previous group keyed on `github.run_id`, which is
-# unique per run and made the stanza a no-op.
-concurrency:
-  group: docker-publish-${{ github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -65,6 +55,15 @@ jobs:
   publish:
     needs: gate
     if: needs.gate.outputs.publish == 'true'
+    # Group by ref so rapid main pushes (or workflow_dispatch landing on top
+    # of an in-flight push) collapse to one publisher per `:latest` /
+    # `:sha-<short>`. On this job, not the workflow: a run whose gate skips
+    # (a require-only go.mod push) must not cancel an earlier publish whose
+    # change its own diff no longer sees. The previous group keyed on
+    # `github.run_id`, which is unique per run and made the stanza a no-op.
+    concurrency:
+      group: docker-publish-${{ github.ref }}
+      cancel-in-progress: true
     uses: ./.github/workflows/docker-publish-reusable.yml
     with:
       cache_ref: ghcr.io/${{ github.repository }}:buildcache-main

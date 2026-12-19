@@ -715,8 +715,8 @@ test("publish-gate publishes when the before commit is unusable", () => {
 test("publish-gate publishes an image asset change that rides along an unchanged GO_VERSION", () => {
   publishGateFixture(({ commit, gate }) => {
     const base = commit({ "go.mod": gomodAt("1.26.1", "v1.0.0"), "internal/build/assets/Dockerfile": "FROM a\n" });
-    for (const [path, body] of [["internal/build/assets/Dockerfile", "FROM b\n"], [".github/workflows/docker-publish-reusable.yml", "x\n"]]) {
-      const after = commit({ "go.mod": gomodAt("1.26.1", `v1.${body.length}.${path.length}`), [path]: body });
+    for (const [path, dep] of [["internal/build/assets/Dockerfile", "v1.1.0"], [".github/workflows/docker-publish-reusable.yml", "v1.2.0"]]) {
+      const after = commit({ "go.mod": gomodAt("1.26.1", dep), [path]: `${dep}\n` });
       const result = gate(base, after);
       assert.equal(result.status, 0, result.stderr);
       assert.equal(result.stdout, "publish=true\n", `${path}: ${result.stderr}`);
@@ -729,5 +729,10 @@ test("docker-publish fires on go.mod and publishes only through publish-gate", (
   assert.match(src, /^    paths:\n(?:      [-#] .*\n)*      - 'go\.mod'\n/m, "go.mod must be in the push filter");
   assert.match(src, /\.github\/scripts\/publish-gate\.sh "\$BEFORE" "\$GITHUB_SHA" >> "\$GITHUB_OUTPUT"/);
   assert.match(src, /BEFORE: \$\{\{ github\.event\.before \}\}/);
-  assert.match(src, /  publish:\n    needs: gate\n    if: needs\.gate\.outputs\.publish == 'true'\n    uses: \.\/\.github\/workflows\/docker-publish-reusable\.yml/);
+  assert.match(src, /  publish:\n    needs: gate\n    if: needs\.gate\.outputs\.publish == 'true'\n/);
+  assert.match(src, /    uses: \.\/\.github\/workflows\/docker-publish-reusable\.yml/);
+  // A gate-skipped run must not cancel an earlier publish its diff cannot see:
+  // the group lives on the publish job only.
+  assert.doesNotMatch(src, /^concurrency:/m);
+  assert.match(src, /\n    if: needs\.gate\.outputs\.publish == 'true'\n(?:    #.*\n)*    concurrency:\n      group: docker-publish-\$\{\{ github\.ref \}\}\n      cancel-in-progress: true\n/);
 });

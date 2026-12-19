@@ -17,7 +17,11 @@ git cat-file -e "$before^{commit}" 2>/dev/null || publish "before commit $before
 # The workflow's own push filter, go.mod aside: one list, read where it is kept.
 filter=()
 while IFS= read -r path; do
-  [ "$path" = go.mod ] || filter+=(":(glob)$path")
+  case $path in
+    go.mod) ;;
+    '!'*) echo "publish-gate: negated push path $path is not supported" >&2; exit 1 ;;
+    *) filter+=(":(glob)$path") ;;
+  esac
 done < <(awk '/^ +paths:$/{p=1; next} p && /^ *#/{next} p && /^ +- /{sub(/^ +- /, ""); gsub(/\047/, ""); print; next} p{exit}' \
   "$dir/../workflows/docker-publish.yml")
 [ "${#filter[@]}" -gt 0 ] || { echo "publish-gate: no push paths in docker-publish.yml" >&2; exit 1; }
