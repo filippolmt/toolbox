@@ -459,15 +459,28 @@ func TestOrcaInitFailsWhenTheInstallStopsUnexpectedly(t *testing.T) {
 }
 
 // A server that exits before its readiness record never served on that
-// start: it ends with a fatal line too, so the host stops the Orca Shell.
+// start: it ends with a fatal line too, so the host stops the Orca Shell. A
+// readiness record is a JSON line as the host parses it, spacing aside; a
+// line merely quoting one is not.
 func TestOrcaInitFailsWhenTheServerStopsBeforeReady(t *testing.T) {
-	data := filepath.Join(t.TempDir(), "orca")
-	seedOrcaVersion(t, data, "v1.4.262")
-	writeExecutable(t, filepath.Join(data, "server", "v1.4.262", "bin", "orca-ide"),
-		"#!/bin/sh\n"+fakeSkillsInstaller("v1.4.262")+"echo 'orcad: failed to start: EADDRINUSE'\nexit 1\n")
-	runOrcaInit(t, data, t.TempDir(), "aarch64", []string{"TOOLBOX_ORCA_VERSION=v1.4.262"}, "--foreground")
-	if line := fatalLine(t, data); line == "" {
-		t.Errorf("serve.log has no fatal line\n%s", readFile(t, filepath.Join(data, "serve.log")))
+	for _, tc := range []struct {
+		label, server string
+		fatal         bool
+	}{
+		{"exits at start-up", "echo 'orcad: failed to start: EADDRINUSE'\nexit 1\n", true},
+		{"quotes a record", `echo 'orcad: cannot send {"type":"orca_server_ready"}'` + "\nexit 1\n", true},
+		{"ready, spaced JSON", `echo '{ "type" : "orca_server_ready" }'` + "\n", false},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			data := filepath.Join(t.TempDir(), "orca")
+			seedOrcaVersion(t, data, "v1.4.262")
+			writeExecutable(t, filepath.Join(data, "server", "v1.4.262", "bin", "orca-ide"),
+				"#!/bin/sh\n"+fakeSkillsInstaller("v1.4.262")+tc.server)
+			runOrcaInit(t, data, t.TempDir(), "aarch64", []string{"TOOLBOX_ORCA_VERSION=v1.4.262"}, "--foreground")
+			if line := fatalLine(t, data); (line != "") != tc.fatal {
+				t.Errorf("fatal line %q, want one: %v\n%s", line, tc.fatal, readFile(t, filepath.Join(data, "serve.log")))
+			}
+		})
 	}
 }
 

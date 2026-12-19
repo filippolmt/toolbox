@@ -155,7 +155,7 @@ them.
   `TestOrcaInitFailsWhenTheServerStopsBeforeReady`,
   `TestOrcaInitRemovesAStaleInstallDirectory`,
   `TestOrcaKeepsTheOrcaShellWhenItsServerStopped` and
-  `TestOrcaStopsTheOrcaShellWhenNoServerStarts`. Pairing reaches the desktop
+  `TestOrcaStopsTheOrcaShellWhenNoServerIsReady`. Pairing reaches the desktop
   app only through the `orca.Desktop` seam, which refuses a link that is not
   `orca://` and a Spotlight result that is not an absolute `.app`; an
   environment already there is left alone unless it points at the endpoint

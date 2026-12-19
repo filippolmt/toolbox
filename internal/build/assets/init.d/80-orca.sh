@@ -19,11 +19,12 @@ set -euo pipefail
 # extracted beside its final name and renamed into place only after the
 # archive matched its line in the release's checksum file, and a `current`
 # link switched atomically after that; a fresh install then prunes the
-# versions older than it. A failed download falls back to the newest cached version with a
-# `warning:` line; any other run that ends before a server reports ready (a
-# mismatch, a failed download with nothing cached, a failed extract, a
-# server that exits at start-up) ends with a `fatal:` line. No restart of a crashed server: tini
-# (PID 1) keeps the container up, and the log says why the server stopped.
+# versions older than it. A failed download falls back to the newest cached
+# version with a `warning:` line; any other run that ends before a server
+# reports ready (a mismatch, a failed download with nothing cached, a failed
+# extract, a server that exits at start-up) ends with a `fatal:` line. No
+# restart of a crashed server: tini (PID 1) keeps the container up, and the
+# log says why the server stopped.
 # However the run ends, its last log line is the stop line the host reads as
 # "not serving" (internal/orca, ExitedMarker).
 
@@ -57,9 +58,10 @@ reason=""
 on_exit() {
     local status=$?
     [ -z "$tmp" ] || rm -rf "$tmp"
-    # Process substitution, not a pipe: grep -q closing early must not fail
-    # the check under pipefail.
-    grep -Eq '"type": *"orca_server_ready"' <(tail -c +"$((start_at + 1))" "$log") ||
+    # A readiness record is a JSON line, parsed as the host parses it
+    # (internal/orca, readLog); text merely quoting one is not.
+    jq -nRe 'any(inputs | fromjson? | objects; .type == "orca_server_ready")' \
+        <(tail -c +"$((start_at + 1))" "$log") >/dev/null ||
         echo "toolbox: orca: fatal: ${reason:-the start stopped with status $status before any server was ready; see the lines above}"
     echo "toolbox: orca: server stopped with status $status"
 }

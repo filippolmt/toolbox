@@ -275,7 +275,7 @@ func (d stoppingDaemon) ContainerRemove(_ context.Context, name string, _ client
 // An installer that starts no server (offline, nothing cached, or an exit no
 // explicit check names) fails the command with its reason and removes the
 // Orca Shell: none is left running empty.
-func TestOrcaStopsTheOrcaShellWhenNoServerStarts(t *testing.T) {
+func TestOrcaStopsTheOrcaShellWhenNoServerIsReady(t *testing.T) {
 	for _, tc := range []struct{ name, log, reason string }{
 		{"offline", "toolbox: orca: fatal: could not download Orca server v1.4.262 and no server is cached\n", "no server is cached"},
 		{"unexpected exit", "toolbox: orca: fatal: the start stopped with status 2 before any server was ready; see the lines above\n" +
