@@ -418,19 +418,26 @@ var shareCases = []shareCase{
 	{label: "an empty token is no different set", recorded: []string{"gh"}, flag: []string{"gh", ""}, want: []string{"gh"}},
 }
 
-// runShareCase runs a `<cmd> shell` share case: run is the subcommand cmd,
-// under --profile work, with its --share variable share set to the flag,
-// against a running Shell carrying labels.
-func runShareCase(t *testing.T, tc shareCase, cmd *cobra.Command, share *[]string, attached **sessionplan.SessionPlan, stop string, run func(labels map[string]string) error) {
+// underProfileWork runs cmd under --profile work with its --share variable
+// share set to flag, both restored when t ends.
+func underProfileWork(t *testing.T, cmd *cobra.Command, share *[]string, flag []string) {
 	t.Helper()
 	origShare := *share
 	t.Cleanup(func() { *share = origShare })
-	*share = tc.flag
+	*share = flag
 	cmd.InheritedFlags() // merges the persistent --profile, as cobra's parse does
 	if err := cmd.Flags().Set("profile", "work"); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cmd.Flags().Lookup("profile").Changed = false })
+}
+
+// runShareCase runs a `<cmd> shell` share case: run is the subcommand cmd,
+// under --profile work, with its --share variable share set to the flag,
+// against a running Shell carrying labels.
+func runShareCase(t *testing.T, tc shareCase, cmd *cobra.Command, share *[]string, attached **sessionplan.SessionPlan, stop string, run func(labels map[string]string) error) {
+	t.Helper()
+	underProfileWork(t, cmd, share, tc.flag)
 	var labels map[string]string
 	if tc.recorded != nil {
 		labels = runplan.ShareLabels(tc.recorded)
@@ -508,14 +515,7 @@ var startShareCases = []startShareCase{
 // report names stop.
 func runStartShareCase(t *testing.T, tc startShareCase, cmd *cobra.Command, share *[]string, attached **sessionplan.SessionPlan, stop string, run func(labels map[string]string) error) {
 	t.Helper()
-	origShare := *share
-	t.Cleanup(func() { *share = origShare })
-	*share = tc.flag
-	cmd.InheritedFlags()
-	if err := cmd.Flags().Set("profile", "work"); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cmd.Flags().Lookup("profile").Changed = false })
+	underProfileWork(t, cmd, share, tc.flag)
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	t.Cleanup(func() { cmd.SetOut(nil) })
@@ -833,14 +833,7 @@ func TestOrcaRefreshAcceptedKeepsTheRecordedShareSet(t *testing.T) {
 		replaced = true
 		return harnessShell(ctx, cli, p)
 	}
-	origShare := orcaShare
-	t.Cleanup(func() { orcaShare = origShare })
-	orcaShare = []string{"claude"}
-	orcaCmd.InheritedFlags()
-	if err := orcaCmd.Flags().Set("profile", "work"); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { orcaCmd.Flags().Lookup("profile").Changed = false })
+	underProfileWork(t, orcaCmd, &orcaShare, []string{"claude"})
 	var out bytes.Buffer
 	orcaCmd.SetOut(&out)
 	t.Cleanup(func() { orcaCmd.SetOut(nil) })

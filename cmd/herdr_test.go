@@ -409,14 +409,7 @@ func TestHerdrRefreshAcceptedKeepsTheRecordedShareSet(t *testing.T) {
 		attached, replaced = p, true
 		return nil, nil
 	}
-	origShare := herdrShare
-	t.Cleanup(func() { herdrShare = origShare })
-	herdrShare = []string{"claude"}
-	herdrCmd.InheritedFlags()
-	if err := herdrCmd.Flags().Set("profile", "work"); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { herdrCmd.Flags().Lookup("profile").Changed = false })
+	underProfileWork(t, herdrCmd, &herdrShare, []string{"claude"})
 	var out bytes.Buffer
 	herdrCmd.SetOut(&out)
 	t.Cleanup(func() { herdrCmd.SetOut(nil) })
