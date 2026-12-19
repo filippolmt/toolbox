@@ -81,8 +81,10 @@ func runHerdrShell(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	if err := keepRecordedShare(profile, running, "the Herdr Core Shell", "toolbox herdr stop"); err != nil {
-		return err
+	if profile != nil { // without one, --share was refused above
+		if profile.Share, err = shareToPlan(running, profile.Share, "the Herdr Core Shell", "toolbox herdr stop"); err != nil {
+			return err
+		}
 	}
 	return startSession(sessionIntent{
 		Plan: sessionplan.PlanInput{

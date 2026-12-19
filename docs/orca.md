@@ -55,7 +55,7 @@ Open a **git** project through the link and Orca records its real path: `~/_work
 toolbox orca shell
 ```
 
-It attaches a terminal to the running Orca Shell, the agents' own workspace and tools; `exit` leaves Orca running. With no Orca Shell running it fails and tells you to start one with `toolbox orca`. A [session reload](session-reload.md) from that terminal re-enters `toolbox orca shell`, and the recreated Orca Shell starts the server again; if the desktop app loses it, `toolbox orca pair`. Ordinary `toolbox shell` sessions run alongside it.
+It attaches a terminal to the running Orca Shell, the agents' own workspace and tools; `exit` leaves Orca running. With no Orca Shell running it fails and tells you to start one with `toolbox orca`. Under `--profile` it keeps the `--share` set the Orca Shell was started with, so no `--share` is needed; a different one is refused until `toolbox orca stop`. A [session reload](session-reload.md) from that terminal re-enters `toolbox orca shell`, and the recreated Orca Shell starts the server again; if the desktop app loses it, `toolbox orca pair`. Ordinary `toolbox shell` sessions run alongside it.
 
 ## Run it again
 

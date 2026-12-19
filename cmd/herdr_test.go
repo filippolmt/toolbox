@@ -550,18 +550,10 @@ func TestHerdrShellPlansTheRecordedShareSet(t *testing.T) {
 		t.Run(tc.label, func(t *testing.T) {
 			attached, _ := herdrHarness(t, fakeHerdrCore{})
 			ws := sessionWorkspace(t, "src")
-			origShare := herdrShellShare
-			t.Cleanup(func() { herdrShellShare = origShare })
-			herdrShellCmd.InheritedFlags()
-			if err := herdrShellCmd.Flags().Set("profile", "work"); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { herdrShellCmd.Flags().Lookup("profile").Changed = false })
-			runShareCase(t, tc, attached, "toolbox herdr stop", func(labels map[string]string) error {
+			runShareCase(t, tc, herdrShellCmd, &herdrShellShare, attached, "toolbox herdr stop", func(labels map[string]string) error {
 				newDockerClient = func() (client.APIClient, error) {
 					return runningOrcaDaemon{workspace: ws, labels: labels}, nil
 				}
-				herdrShellShare = tc.flag
 				return runHerdrShell(herdrShellCmd, nil)
 			})
 		})

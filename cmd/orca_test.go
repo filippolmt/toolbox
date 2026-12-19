@@ -15,6 +15,7 @@ import (
 	cerrdefs "github.com/containerd/errdefs"
 	dockercontainer "github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
+	"github.com/spf13/cobra"
 
 	"github.com/filippolmt/toolbox/internal/config"
 	"github.com/filippolmt/toolbox/internal/container"
@@ -413,10 +414,19 @@ var shareCases = []shareCase{
 	{label: "an unlabelled Shell takes the flag", flag: []string{"gh"}, want: []string{"gh"}},
 }
 
-// runShareCase runs a `<cmd> shell` share case: run is the subcommand with its
-// --profile work and --share flag set, against a running Shell carrying labels.
-func runShareCase(t *testing.T, tc shareCase, attached **sessionplan.SessionPlan, stop string, run func(labels map[string]string) error) {
+// runShareCase runs a `<cmd> shell` share case: run is the subcommand cmd,
+// under --profile work, with its --share variable share set to the flag,
+// against a running Shell carrying labels.
+func runShareCase(t *testing.T, tc shareCase, cmd *cobra.Command, share *[]string, attached **sessionplan.SessionPlan, stop string, run func(labels map[string]string) error) {
 	t.Helper()
+	origShare := *share
+	t.Cleanup(func() { *share = origShare })
+	*share = tc.flag
+	cmd.InheritedFlags() // merges the persistent --profile, as cobra's parse does
+	if err := cmd.Flags().Set("profile", "work"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cmd.Flags().Lookup("profile").Changed = false })
 	var labels map[string]string
 	if tc.recorded != nil {
 		labels = runplan.ShareLabels(tc.recorded)
@@ -456,18 +466,10 @@ func TestOrcaShellPlansTheRecordedShareSet(t *testing.T) {
 		t.Run(tc.label, func(t *testing.T) {
 			attached, _ := orcaHarness(t, "", "")
 			ws := sessionWorkspace(t, "src")
-			origShare := orcaShellShare
-			t.Cleanup(func() { orcaShellShare = origShare })
-			orcaShellCmd.InheritedFlags()
-			if err := orcaShellCmd.Flags().Set("profile", "work"); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { orcaShellCmd.Flags().Lookup("profile").Changed = false })
-			runShareCase(t, tc, attached, "toolbox orca stop", func(labels map[string]string) error {
+			runShareCase(t, tc, orcaShellCmd, &orcaShellShare, attached, "toolbox orca stop", func(labels map[string]string) error {
 				newDockerClient = func() (client.APIClient, error) {
 					return runningOrcaDaemon{version: "v1.4.262", workspace: ws, labels: labels}, nil
 				}
-				orcaShellShare = tc.flag
 				return runOrcaShell(orcaShellCmd, nil)
 			})
 		})

@@ -212,8 +212,10 @@ func runOrcaShell(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	if err := keepRecordedShare(profile, running, "the Orca Shell", "toolbox orca stop"); err != nil {
-		return err
+	if profile != nil { // without one, --share was refused above
+		if profile.Share, err = shareToPlan(running, profile.Share, "the Orca Shell", "toolbox orca stop"); err != nil {
+			return err
+		}
 	}
 	env := running.Config.Env
 	return startSession(sessionIntent{
@@ -259,24 +261,23 @@ func runningSingleton(name, gate, missing string) (dockercontainer.InspectRespon
 	return running, err
 }
 
-// keepRecordedShare plans profile with the --share set the running singleton
-// Shell records, since its binds are fixed at create: a --share that differs
-// is refused, naming shell and stop. A Shell created before the record keeps the
-// flag's, and one without a Profile has no set to keep.
-func keepRecordedShare(profile *mountplan.Profile, running dockercontainer.InspectResponse, shell, stop string) error {
+// shareToPlan is the --share set to plan the running singleton Shell with:
+// the one it records, since its binds are fixed at create, and a flag that
+// differs is refused, naming shell and stop. A Shell created before the record
+// keeps the flag's.
+func shareToPlan(running dockercontainer.InspectResponse, flag []string, shell, stop string) ([]string, error) {
 	recorded, ok := runplan.Share(running)
-	if !ok || profile == nil {
-		return nil
+	if !ok {
+		return flag, nil
 	}
-	if len(profile.Share) > 0 && !maps.Equal(runplan.ShareLabels(profile.Share), runplan.ShareLabels(recorded)) {
+	if len(flag) > 0 && !maps.Equal(runplan.ShareLabels(flag), runplan.ShareLabels(recorded)) {
 		was := "without --share"
 		if len(recorded) > 0 {
 			was = "with --share " + strings.Join(recorded, ",")
 		}
-		return fmt.Errorf("%s was started %s: run it without --share, or %s first to start it with another", shell, was, stop)
+		return nil, fmt.Errorf("%s was started %s: run it without --share, or %s first to start it with another", shell, was, stop)
 	}
-	profile.Share = recorded
-	return nil
+	return recorded, nil
 }
 
 // withDocker runs fn with the Docker client every orca subcommand uses and a
