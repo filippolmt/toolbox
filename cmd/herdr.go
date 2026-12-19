@@ -116,7 +116,9 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 	var asked []string // a --share the running Shell does not record
 	if shell, err := runningHerdrCoreShellOf(profile); err == nil {
 		running = sessionplan.EnvValue(shell.Config.Env, sessionplan.HostWorkspaceEnv)
-		asked = keepRecordedShare(shell, profile)
+		if profile != nil { // without one, --share was refused above
+			profile.Share, asked = startShare(shell, profile.Share)
+		}
 	}
 	warnIfNewProfile(hostBestEffort(), profile)
 	return startSession(sessionIntent{

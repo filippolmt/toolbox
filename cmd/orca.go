@@ -106,7 +106,10 @@ func runOrca(cmd *cobra.Command, args []string) error {
 	if profile != nil || noVersion || noWorkspace {
 		running, _ = runningOrcaShellOf(profile)
 	}
-	asked := keepRecordedShare(running, profile) // a --share it does not record
+	var asked []string  // a --share the running Shell does not record
+	if profile != nil { // without one, --share was refused above
+		profile.Share, asked = startShare(running, profile.Share)
+	}
 	if c := running.Config; c != nil && noVersion {
 		version, err = sessionplan.EnvValue(c.Env, sessionplan.OrcaVersionEnv), nil
 	}
@@ -290,30 +293,26 @@ var (
 // that differs is refused, naming kind's stop. A Shell created before the
 // record keeps the flag's.
 func shareToPlan(running dockercontainer.InspectResponse, flag []string, kind singletonKind) ([]string, error) {
-	recorded, ok := runplan.Share(running)
-	if !ok {
-		return flag, nil
+	share, asked := startShare(running, flag)
+	if asked != nil {
+		return nil, fmt.Errorf("the %s was started %s: run it without --share, or %s first to start it with another", kind.noun, startedWith(share), kind.stop)
 	}
-	if len(flag) > 0 && !mountplan.SameShare(flag, recorded) {
-		return nil, fmt.Errorf("the %s was started %s: run it without --share, or %s first to start it with another", kind.noun, startedWith(recorded), kind.stop)
-	}
-	return recorded, nil
+	return share, nil
 }
 
-// keepRecordedShare overwrites profile.Share with the --share set the running
-// singleton Shell records, as a start that joins it or refreshes it keeps its
-// binds, and returns the flag's set when it differs, for the report. A Shell
-// created before the record, or no profile, keeps the flag's.
-func keepRecordedShare(running dockercontainer.InspectResponse, profile *mountplan.Profile) (asked []string) {
+// startShare is the --share set to plan the running singleton Shell with
+// (zero inspect: none runs): the one it records, as a start that joins or
+// refreshes it keeps its binds, else the flag's; and asked, the flag's set
+// when it differs from the recorded one, nil otherwise.
+func startShare(running dockercontainer.InspectResponse, flag []string) (share, asked []string) {
 	recorded, ok := runplan.Share(running)
-	if profile == nil || !ok {
-		return nil
+	switch {
+	case !ok:
+		return flag, nil
+	case len(flag) > 0 && !mountplan.SameShare(flag, recorded):
+		return recorded, flag
 	}
-	asked, profile.Share = profile.Share, recorded
-	if len(asked) == 0 || mountplan.SameShare(asked, recorded) {
-		return nil
-	}
-	return asked
+	return recorded, nil
 }
 
 // reportKeptShare says the singleton Shell of kind runs the --share set the

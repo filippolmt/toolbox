@@ -107,7 +107,7 @@ them.
   `toolbox orca shell` / `toolbox herdr shell` plan with and refuse to
   override, and which `toolbox orca` / `toolbox herdr` plan a running Shell
   with, a refresh included, reporting a differing flag as they report a
-  workspace they keep (`keepRecordedShare`); an unlabelled Shell takes the
+  workspace they keep (`startShare`); an unlabelled Shell takes the
   flag:
   `TestShareLabelRecordsTheCanonicalShareSet`,
   `TestShareTellsAnEmptySetFromNoRecord`,
