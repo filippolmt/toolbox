@@ -28,7 +28,9 @@ func TestSmokeTestInitContainersMountTheSharedPlaywrightCache(t *testing.T) {
 			continue
 		}
 		runs++
-		if !strings.Contains(cmd.text, "--entrypoint") && !strings.Contains(cmd.text, smokePlaywrightCacheMount) {
+		// The flags sit before the image; a -c body after it may say anything.
+		flags, _, _ := strings.Cut(cmd.text, `"${IMAGE}"`)
+		if !strings.Contains(flags, "--entrypoint") && !strings.Contains(flags, smokePlaywrightCacheMount) {
 			t.Errorf("smoke-test.sh:%d: a container that runs init.d without %s downloads Chromium again: %s", cmd.line, smokePlaywrightCacheMount, cmd.text)
 		}
 	}

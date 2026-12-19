@@ -17,22 +17,22 @@ SMOKE_LOG="$(mktemp)"
 # a second `trap … EXIT` anywhere below would silently drop this cleanup. The
 # sections that start their own containers set CLEANUP_CID instead of trapping.
 CLEANUP_CID=""
-PW_CACHE=""
+PW_CACHE_VOLUME=""
 cleanup() {
     rm -f "${SMOKE_LOG}"
     [ -z "${CLEANUP_CID}" ] || docker rm -f "${CLEANUP_CID}" >/dev/null 2>&1 || true
-    [ -z "${PW_CACHE}" ] || docker volume rm -f "${PW_CACHE}" >/dev/null 2>&1 \
-        || echo "WARNING: could not remove the Playwright cache volume ${PW_CACHE}" >&2
+    [ -z "${PW_CACHE_VOLUME}" ] || docker volume rm -f "${PW_CACHE_VOLUME}" >/dev/null 2>&1 \
+        || echo "WARNING: could not remove the Playwright cache volume ${PW_CACHE_VOLUME}" >&2
 }
 trap cleanup EXIT
 
 # One Playwright browser cache for the whole run, mounted in every container
 # that runs init.d, on the directory 40-playwright-cli.sh resolves; root opens
 # it to every UID. Why: docs/internals/shell-start.md#playwright-browser-cache-sync
-PW_CACHE=$(docker volume create --label toolbox-smoke=playwright-cache)
-PW_CACHE_DIR=$(docker run --rm --user 0 --entrypoint sh -v "${PW_CACHE}:/cache" "${IMAGE}" \
+PW_CACHE_VOLUME=$(docker volume create --label toolbox-smoke=playwright-cache)
+PW_CACHE_DIR=$(docker run --rm --user 0 --entrypoint sh -v "${PW_CACHE_VOLUME}:/cache" "${IMAGE}" \
     -c 'chmod 0777 /cache && printf %s "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"')
-PW_CACHE_MOUNT="${PW_CACHE}:${PW_CACHE_DIR}"
+PW_CACHE_MOUNT="${PW_CACHE_VOLUME}:${PW_CACHE_DIR}"
 
 echo "=== Toolbox Smoke Test ==="
 echo "Image: ${IMAGE}"
@@ -1017,9 +1017,10 @@ echo "=== Results: ${PASS} passed, ${FAIL} failed, ${SKIP} skipped ==="
 grep -q "^=== Results:" "${SMOKE_LOG}" \
   || { echo "FAILED: the check block ended before its own Results line — its single-quoted body was truncated, so an unknown number of checks and the FAIL gate never ran"; exit 1; }
 # The first container meets the shared Playwright cache empty, so its init.d
-# must still go through the Chromium sync a real first shell runs.
-grep -q "playwright: syncing Chromium" "${SMOKE_LOG}" \
-  || { echo "FAILED: the first container did not sync Chromium into the empty shared Playwright cache"; exit 1; }
+# must go through the Chromium sync a real first shell runs, and complete it:
+# without the sentinel it writes, every later container would sync again.
+grep -q "^    Chromium synced" "${SMOKE_LOG}" \
+  || { echo "FAILED: the first container did not sync Chromium into the empty shared Playwright cache (see its playwright line above), so every later container would download it again"; exit 1; }
 
 echo ""
 echo "=== Signal handling check (SIGTERM propagates via tini) ==="
