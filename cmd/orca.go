@@ -106,7 +106,10 @@ func runOrca(cmd *cobra.Command, args []string) error {
 	if profile != nil || noVersion || noWorkspace {
 		running, _ = runningOrcaShellOf(profile)
 	}
-	asked := keepRecordedShare(running, profile) // a --share it does not record
+	var asked []string  // a --share the running Shell does not record
+	if profile != nil { // without one, --share was refused above
+		profile.Share, asked = startShare(running, profile.Share)
+	}
 	if c := running.Config; c != nil && noVersion {
 		version, err = sessionplan.EnvValue(c.Env, sessionplan.OrcaVersionEnv), nil
 	}
@@ -141,30 +144,26 @@ func runOrca(cmd *cobra.Command, args []string) error {
 func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, cmd *cobra.Command, asked []string) (func() error, error) {
 	logPath := plan.OrcaLogPath()
 	var offset int64
-	res, err := cli.ContainerInspect(ctx, plan.ContainerName, client.ContainerInspectOptions{})
-	joining := err == nil && res.Container.State != nil && res.Container.State.Running && runplan.IsDetached(res.Container)
+	start := inspectJoin(ctx, cli, plan.ContainerName)
 	if info, statErr := os.Stat(logPath); statErr == nil {
 		offset = info.Size()
 	}
 	return func() error {
 		// A re-read that fails proves no replacement: the join stands, as
 		// toolbox herdr reads it, but no "already running" line vouches for it.
-		// The kept --share set is reported for a Shell the re-read confirms
-		// joined or replaced, as the join report is for one it confirms joined.
-		var join, kept bool
-		if joining {
-			replaced, unread := rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID)
-			if !replaced {
-				offset = 0
-				join = !unread && res.Container.Config != nil
-			}
-			kept = !unread
+		// The kept --share set is reported unless the re-read failed: for a
+		// Shell it confirms joined or replaced, and for one this start
+		// created, since one gone since runOrca's inspect is created with the
+		// set planned from it.
+		join, replaced, unread := start.settle(ctx, cli, plan.ContainerName)
+		if start.joining && !replaced {
+			offset = 0
 		}
 		report := func() {
 			if join {
-				reportJoin(cmd.OutOrStdout(), plan, res.Container.Config.Env)
+				reportJoin(cmd.OutOrStdout(), plan, start.found.Config.Env)
 			}
-			if kept {
+			if !unread {
 				reportKeptShare(cmd.OutOrStdout(), orcaShellKind, plan, asked)
 			}
 		}
@@ -197,12 +196,35 @@ func servePairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 	return pairOrcaShell(ctx, cli, plan.ContainerName, serving, false, cmd)
 }
 
-// rereadJoined reads the Detached Shell a run joined again after its session:
+// startJoin is what a singleton Shell's start found under the plan's name
+// before it: found, that inspect (zero when it failed), and joining when it
+// is the Shell running detached, so the start joins it or a Detached Shell
+// Refresh replaces it.
+type startJoin struct {
+	found   dockercontainer.InspectResponse
+	joining bool
+}
+
+// inspectJoin reads the singleton Shell named name before its start.
+func inspectJoin(ctx context.Context, cli client.APIClient, name string) startJoin {
+	res, err := cli.ContainerInspect(ctx, name, client.ContainerInspectOptions{})
+	c := res.Container
+	return startJoin{found: c, joining: err == nil && c.State != nil && c.State.Running && runplan.IsDetached(c)}
+}
+
+// settle reads the Shell a start was joining again after its session:
 // replaced when a Detached Shell Refresh put another container in its place,
-// unread when the re-read failed.
-func rereadJoined(ctx context.Context, cli client.APIClient, name, id string) (replaced, unread bool) {
+// unread when the re-read failed, which proves neither, and join when the
+// re-read confirms the join (the joined Shell's Config is set:
+// runplan.IsDetached read its labels). All false for a start that was not
+// joining.
+func (s startJoin) settle(ctx context.Context, cli client.APIClient, name string) (join, replaced, unread bool) {
+	if !s.joining {
+		return false, false, false
+	}
 	after, err := cli.ContainerInspect(ctx, name, client.ContainerInspectOptions{})
-	return err == nil && after.Container.ID != id, err != nil
+	replaced, unread = err == nil && after.Container.ID != s.found.ID, err != nil
+	return !replaced && !unread, replaced, unread
 }
 
 var orcaShellCmd = &cobra.Command{
@@ -288,40 +310,36 @@ var (
 // that differs is refused, naming kind's stop. A Shell created before the
 // record keeps the flag's.
 func shareToPlan(running dockercontainer.InspectResponse, flag []string, kind singletonKind) ([]string, error) {
-	recorded, ok := runplan.Share(running)
-	if !ok {
-		return flag, nil
+	share, asked := startShare(running, flag)
+	if asked != nil {
+		return nil, fmt.Errorf("the %s was started %s: run it without --share, or %s first to start it with another", kind.noun, startedWith(share), kind.stop)
 	}
-	if len(flag) > 0 && !mountplan.SameShare(flag, recorded) {
-		return nil, fmt.Errorf("the %s was started %s: run it without --share, or %s first to start it with another", kind.noun, startedWith(recorded), kind.stop)
+	return share, nil
+}
+
+// startShare is the --share set to plan the running singleton Shell with
+// (zero inspect: none runs): the one it records, as a start that joins or
+// refreshes it keeps its binds, else the flag's; and asked, the flag's set
+// when it differs from the recorded one, nil otherwise.
+func startShare(running dockercontainer.InspectResponse, flag []string) (share, asked []string) {
+	recorded, ok := runplan.Share(running)
+	switch {
+	case !ok:
+		return flag, nil
+	case len(flag) > 0 && !mountplan.SameShare(flag, recorded):
+		return recorded, flag
 	}
 	return recorded, nil
 }
 
-// keepRecordedShare overwrites profile.Share with the --share set the running
-// singleton Shell records, as a start that joins it or refreshes it keeps its
-// binds, and returns the flag's set when it differs, for the report. A Shell
-// created before the record, or no profile, keeps the flag's.
-func keepRecordedShare(running dockercontainer.InspectResponse, profile *mountplan.Profile) (asked []string) {
-	recorded, ok := runplan.Share(running)
-	if profile == nil || !ok {
-		return nil
-	}
-	asked, profile.Share = profile.Share, recorded
-	if len(asked) == 0 || mountplan.SameShare(asked, recorded) {
-		return nil
-	}
-	return asked
-}
-
-// reportKeptShare says the singleton Shell of kind kept the --share set it was
-// started with, which the plan carries, when the command asked for another
+// reportKeptShare says the singleton Shell of kind runs the --share set the
+// plan carries, the one it records, when the command asked for another
 // (asked; nil when it did not).
 func reportKeptShare(w io.Writer, kind singletonKind, plan *sessionplan.SessionPlan, asked []string) {
 	if asked == nil {
 		return
 	}
-	_, _ = fmt.Fprintf(w, "The %s %s keeps its binds, as started %s; for --share %s, %s first.\n",
+	_, _ = fmt.Fprintf(w, "The %s %s runs %s; for --share %s, %s first.\n",
 		kind.noun, plan.ContainerName, startedWith(plan.Share), strings.Join(asked, ","), kind.stop)
 }
 

@@ -2289,7 +2289,8 @@ recorded set and refuse a `--share` whose canonical form differs
 Shell, and a refresh's replacement, with it too, and report a differing
 `--share` instead, for a Shell they confirm joined or replaced, as they report
 a workspace the Shell keeps, since a start on a running Shell joins it rather
-than fails. A Shell created before the
+than fails; a Shell gone before the start is created with that set, the plan
+being built first, and reported the same way. A Shell created before the
 record takes the flag as given. Unlike
 the detached label, the set is the plan's, never read off the container being
 replaced: it records the binds the create made. Decision and alternatives:
@@ -2400,7 +2401,9 @@ request kept in `SessionPlan.RequestedWorkspace`, and `Detached` and
 herdr shell`). A `toolbox herdr` on a running Shell joins it: its workspace
 reported, a different one requested (not a symlink resolving to it) reported
 as a mismatch, and no create
-unless a [Detached Shell Refresh](#detached-shell-refresh) is accepted. After
+unless a [Detached Shell Refresh](#detached-shell-refresh) is accepted. A Shell
+gone between that inspect and the start is created on the workspace planned
+from it, and the mismatch reported as after a refresh. After
 the create, `toolbox herdr` registers the Shell with the host's herdr-core
 through the `herdrcore.Host` seam (adapter `herdrcore.CLI`) as the machine
 `toolbox` or `toolbox-<profile>` (`sessionplan.HerdrMachineName`), reached

@@ -107,7 +107,8 @@ them.
   `toolbox orca shell` / `toolbox herdr shell` plan with and refuse to
   override, and which `toolbox orca` / `toolbox herdr` plan a running Shell
   with, a refresh included, reporting a differing flag as they report a
-  workspace they keep (`keepRecordedShare`); an unlabelled Shell takes the
+  workspace they keep (`startShare` plans it, `reportKeptShare` reports
+  it); an unlabelled Shell takes the
   flag:
   `TestShareLabelRecordsTheCanonicalShareSet`,
   `TestShareTellsAnEmptySetFromNoRecord`,
@@ -116,9 +117,10 @@ them.
   `TestShellDetachedRecordsItsShareSet`,
   `TestOrcaShellPlansTheRecordedShareSet`,
   `TestHerdrShellPlansTheRecordedShareSet`,
-  `TestOrcaPlansTheRecordedShareSet`, `TestHerdrPlansTheRecordedShareSet`,
-  `TestOrcaRefreshAcceptedKeepsTheRecordedShareSet`,
-  `TestHerdrRefreshAcceptedKeepsTheRecordedShareSet`. →
+  `TestStartPlansTheRecordedShareSet`,
+  `TestStartRefreshAcceptedKeepsTheRecordedShareSet`,
+  `TestStartUnreadableRereadPrintsNoShareReport`,
+  `TestStartOnAVanishedShellReportsTheShareSetItPlanned`. →
   [Detached Shell](../../CONTEXT.md#detached-shell)
 
 - **The Orca Shell is planned, not assembled:** `toolbox orca` reaches the
@@ -293,6 +295,7 @@ them.
   `TestShellHerdrRefreshNamesNoWorkspaceChange`,
   `TestShellDetachedRefreshObservesTheImageIDOfABaseShellOnly`,
   `TestHerdrRefreshAcceptedReportsTheWorkspaceItKept`,
+  `TestHerdrOnAVanishedShellReportsTheWorkspaceItPlanned`,
   `TestHerdrUnreadableRereadPrintsNoJoinReport`,
   `TestShellDetachedRefreshYesReplacesTheShellDetached`,
   `TestShellDetachedRefreshNotTakenJoinsTheShellUntouched`,

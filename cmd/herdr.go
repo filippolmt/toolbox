@@ -15,7 +15,6 @@ import (
 	"github.com/filippolmt/toolbox/internal/container"
 	"github.com/filippolmt/toolbox/internal/herdrcore"
 	"github.com/filippolmt/toolbox/internal/mountplan"
-	"github.com/filippolmt/toolbox/internal/runplan"
 	"github.com/filippolmt/toolbox/internal/sessionplan"
 )
 
@@ -116,61 +115,76 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 	var asked []string // a --share the running Shell does not record
 	if shell, err := runningHerdrCoreShellOf(profile); err == nil {
 		running = sessionplan.EnvValue(shell.Config.Env, sessionplan.HostWorkspaceEnv)
-		asked = keepRecordedShare(shell, profile)
+		if profile != nil { // without one, --share was refused above
+			profile.Share, asked = startShare(shell, profile.Share)
+		}
 	}
 	warnIfNewProfile(hostBestEffort(), profile)
 	return startSession(sessionIntent{
 		Plan: sessionplan.PlanInput{Cfg: cfg, Workspace: ws, Profile: profile, HerdrCore: true, HerdrRunning: running},
 		Around: func(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan) (func() error, error) {
-			res, err := cli.ContainerInspect(ctx, plan.ContainerName, client.ContainerInspectOptions{})
-			joined := err == nil && res.Container.State != nil && res.Container.State.Running && runplan.IsDetached(res.Container)
-			return func() error {
-				// A Shell a Detached Shell Refresh replaced is one this run
-				// created: no join report, and its machine is updated. A
-				// re-read that fails proves neither, so it says nothing and
-				// leaves the binary probe to decide the machine.
-				var replaced, unread bool
-				if joined {
-					replaced, unread = rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID)
-				}
-				w := cmd.OutOrStdout()
-				switch {
-				case replaced:
-					reportHerdrReplaced(w, plan, asked)
-				case joined && !unread && res.Container.Config != nil:
-					reportHerdrJoin(w, plan, res.Container.Config.Env, asked)
-				}
-				return addHerdrMachine(ctx, cli, plan.ContainerName, !joined || replaced, w)
-			}, nil
+			return awaitHerdr(ctx, cli, plan, cmd.OutOrStdout(), asked)
 		},
 	})
 }
 
+// awaitHerdr reads whether the start joins a running Herdr Core Shell, and
+// returns what runs after it: the report on w of the Shell it joined or
+// created (asked is a --share the running Shell does not record), then its
+// machine.
+func awaitHerdr(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, w io.Writer, asked []string) (func() error, error) {
+	start := inspectJoin(ctx, cli, plan.ContainerName)
+	return func() error {
+		// A Shell a Detached Shell Refresh replaced is one this run
+		// created: no join report, and its machine is updated. A
+		// re-read that fails proves neither, so it says nothing and
+		// leaves the binary probe to decide the machine.
+		join, replaced, unread := start.settle(ctx, cli, plan.ContainerName)
+		switch {
+		case join:
+			reportHerdrJoin(w, plan, start.found.Config.Env)
+		case !unread: // created: replaced, new, or new in place of one gone since runHerdr's inspect
+			reportHerdrCreated(w, plan)
+		}
+		if !unread { // what both reports vouch for, the --share set kept too
+			reportKeptShare(w, herdrCoreShellKind, plan, asked)
+		}
+		if join {
+			reportHerdrPredatesHcHost(w, start.found.Config.Env)
+		}
+		return addHerdrMachine(ctx, cli, plan.ContainerName, !start.joining || replaced, w)
+	}, nil
+}
+
 // reportHerdrJoin says the Herdr Core Shell was already running and on which
-// workspace, that a different requested workspace or --share set (asked) needs
-// a stop first, and that a Shell created without the Host Terminal Relay's
-// return address needs a recreate for hc-host.
-func reportHerdrJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []string, asked []string) {
+// workspace, and that a different requested workspace needs a stop first.
+func reportHerdrJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []string) {
 	served := sessionplan.EnvValue(runningEnv, sessionplan.HostWorkspaceEnv)
 	_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s is already running on %s", plan.ContainerName, served)
 	if want := plan.RequestedWorkspace; want != "" && !sessionplan.SameWorkspace(want, served) {
 		_, _ = fmt.Fprintf(w, "; it keeps %s; to mount %s, toolbox herdr stop first", served, want)
 	}
 	_, _ = fmt.Fprintln(w, ".")
-	reportKeptShare(w, herdrCoreShellKind, plan, asked)
+}
+
+// reportHerdrPredatesHcHost says a joined Herdr Core Shell created without the
+// Host Terminal Relay's return address needs a recreate for hc-host.
+func reportHerdrPredatesHcHost(w io.Writer, runningEnv []string) {
 	if sessionplan.EnvValue(runningEnv, sessionplan.HerdrMachineEnv) == "" {
 		_, _ = fmt.Fprintf(w, "It predates hc-host (it has no %s): toolbox herdr stop, then toolbox herdr, to reach the host's agents from it.\n", sessionplan.HerdrMachineEnv)
 	}
 }
 
-// reportHerdrReplaced says a Detached Shell Refresh kept the workspace or the
-// --share set when the command asked for another one (asked, for the set).
-func reportHerdrReplaced(w io.Writer, plan *sessionplan.SessionPlan, asked []string) {
+// reportHerdrCreated says a Herdr Core Shell this run created, by a Detached
+// Shell Refresh or in place of one gone since runHerdr's inspect, runs the
+// workspace of the Shell it found when the command asked for another one. A
+// new Shell with none found before it says nothing: its plan requests no
+// other workspace.
+func reportHerdrCreated(w io.Writer, plan *sessionplan.SessionPlan) {
 	served := sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv)
 	if want := plan.RequestedWorkspace; want != "" && !sessionplan.SameWorkspace(want, served) {
-		_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s was replaced on its workspace %s; to mount %s, toolbox herdr stop first.\n", plan.ContainerName, served, want)
+		_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s runs on %s; to mount %s, toolbox herdr stop first.\n", plan.ContainerName, served, want)
 	}
-	reportKeptShare(w, herdrCoreShellKind, plan, asked)
 }
 
 // runningHerdrCoreShellOf returns the running Herdr Core Shell of profile, or
