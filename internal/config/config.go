@@ -258,6 +258,9 @@ type SingletonShell struct {
 	Label, Article string
 }
 
+// Stop is the CLI that stops and removes it ("toolbox orca stop").
+func (s SingletonShell) Stop() string { return s.Command + " stop" }
+
 // OrcaShell and HerdrCoreShell are the singleton Shells.
 var (
 	OrcaShell      = SingletonShell{Base: "orca", Command: "toolbox orca", Key: "orca_workspace", Label: "Orca Shell", Article: "an"}

@@ -31,6 +31,7 @@ import (
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
 
+	"github.com/filippolmt/toolbox/internal/config"
 	"github.com/filippolmt/toolbox/internal/dockeridentity"
 	"github.com/filippolmt/toolbox/internal/imagefreshness"
 	"github.com/filippolmt/toolbox/internal/imagereclaim"
@@ -332,10 +333,11 @@ func formatPortConflict(conflicts []sessionplan.PortConflict, workspaces map[str
 			fmt.Fprintf(&b, " (workspace %s)", ws)
 		}
 		if profile, orca := sessionplan.OrcaShellProfile(holder); orca {
+			orcaShell := config.OrcaShell
 			if profile == "" {
-				b.WriteString("\n    that is an Orca Shell: toolbox orca stop removes it")
+				fmt.Fprintf(&b, "\n    that is %s %s: %s removes it", orcaShell.Article, orcaShell.Label, orcaShell.Stop())
 			} else {
-				fmt.Fprintf(&b, "\n    that is the Orca Shell of profile %s: toolbox orca stop --profile %s removes it", profile, profile)
+				fmt.Fprintf(&b, "\n    that is the %s of profile %s: %s --profile %s removes it", orcaShell.Label, profile, orcaShell.Stop(), profile)
 			}
 		} else if sessionplan.IsToolboxContainerName(holder) && slices.ContainsFunc(byHolder[holder], sessionplan.IsOAuthCallbackPort) {
 			b.WriteString("\n    that is another toolbox: run the login inside it — credentials are shared through the ~/.toolbox mounts")

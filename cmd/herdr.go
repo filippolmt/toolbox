@@ -12,6 +12,7 @@ import (
 	"github.com/moby/moby/client"
 	"github.com/spf13/cobra"
 
+	"github.com/filippolmt/toolbox/internal/config"
 	"github.com/filippolmt/toolbox/internal/container"
 	"github.com/filippolmt/toolbox/internal/herdrcore"
 	"github.com/filippolmt/toolbox/internal/mountplan"
@@ -81,7 +82,7 @@ func runHerdrShell(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	if profile != nil { // without one, --share was refused above
-		if profile.Share, err = shareToPlan(running, profile.Share, herdrCoreShellKind); err != nil {
+		if profile.Share, err = shareToPlan(running, profile.Share, config.HerdrCoreShell); err != nil {
 			return err
 		}
 	}
@@ -147,7 +148,7 @@ func awaitHerdr(ctx context.Context, cli client.APIClient, plan *sessionplan.Ses
 			reportHerdrCreated(w, plan)
 		}
 		if !unread { // what both reports vouch for, the --share set kept too
-			reportKeptShare(w, herdrCoreShellKind, plan, asked)
+			reportKeptShare(w, config.HerdrCoreShell, plan, asked)
 		}
 		if join {
 			reportHerdrPredatesHcHost(w, start.found.Config.Env)

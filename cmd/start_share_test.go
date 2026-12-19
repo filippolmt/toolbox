@@ -10,6 +10,7 @@ import (
 	"github.com/moby/moby/client"
 	"github.com/spf13/cobra"
 
+	"github.com/filippolmt/toolbox/internal/config"
 	"github.com/filippolmt/toolbox/internal/mountplan"
 	"github.com/filippolmt/toolbox/internal/reload"
 	"github.com/filippolmt/toolbox/internal/runplan"
@@ -45,17 +46,17 @@ type startCommand struct {
 	name  string
 	cmd   *cobra.Command
 	share *[]string
-	kind  singletonKind
+	kind  config.SingletonShell
 	start func(t *testing.T) (**sessionplan.SessionPlan, func(ws string) error)
 }
 
 var startCommands = []startCommand{
-	{name: "orca", cmd: orcaCmd, share: &orcaShare, kind: orcaShellKind, start: func(t *testing.T) (**sessionplan.SessionPlan, func(string) error) {
+	{name: "orca", cmd: orcaCmd, share: &orcaShare, kind: config.OrcaShell, start: func(t *testing.T) (**sessionplan.SessionPlan, func(string) error) {
 		attached, _ := orcaHarness(t, "v1.4.262", "toolbox: orca v1.4.262: start x\n"+
 			`{"type":"orca_server_ready","pairing":{"available":true,"url":"orca://pair#x"}}`+"\n")
 		return attached, func(ws string) error { return runOrca(orcaCmd, []string{ws}) }
 	}},
-	{name: "herdr", cmd: herdrCmd, share: &herdrShare, kind: herdrCoreShellKind, start: func(t *testing.T) (**sessionplan.SessionPlan, func(string) error) {
+	{name: "herdr", cmd: herdrCmd, share: &herdrShare, kind: config.HerdrCoreShell, start: func(t *testing.T) (**sessionplan.SessionPlan, func(string) error) {
 		attached, _ := herdrHarness(t, fakeHerdrCore{})
 		return attached, func(ws string) error { return runHerdr(herdrCmd, []string{ws}) }
 	}},
@@ -125,8 +126,8 @@ func TestStartPlansTheRecordedShareSet(t *testing.T) {
 					t.Errorf("gh bind = %s, want it on the host's root: %v", p.Binds[i], slices.Contains(tc.want, "gh"))
 				}
 				switch {
-				case tc.report != "" && !strings.Contains(out.String(), tc.report+", "+c.kind.stop+" first"):
-					t.Errorf("output %q lacks %q naming %s", out.String(), tc.report, c.kind.stop)
+				case tc.report != "" && !strings.Contains(out.String(), tc.report+", "+c.kind.Stop()+" first"):
+					t.Errorf("output %q lacks %q naming %s", out.String(), tc.report, c.kind.Stop())
 				case tc.report == "" && strings.Contains(out.String(), "for --share"):
 					t.Errorf("output %q reports a --share mismatch", out.String())
 				}
@@ -138,7 +139,7 @@ func TestStartPlansTheRecordedShareSet(t *testing.T) {
 // assertKeptGh checks a start asking for --share claude on a Shell that
 // records gh: the Shell is planned with gh, and out says so naming kind's
 // stop.
-func assertKeptGh(t *testing.T, p *sessionplan.SessionPlan, out string, kind singletonKind) {
+func assertKeptGh(t *testing.T, p *sessionplan.SessionPlan, out string, kind config.SingletonShell) {
 	t.Helper()
 	if p == nil {
 		t.Fatal("no session planned")
@@ -146,7 +147,7 @@ func assertKeptGh(t *testing.T, p *sessionplan.SessionPlan, out string, kind sin
 	if !slices.Equal(p.Share, []string{"gh"}) {
 		t.Errorf("planned share %q, want the recorded [gh]", p.Share)
 	}
-	if want := "runs with --share gh; for --share claude, " + kind.stop + " first"; !strings.Contains(out, want) {
+	if want := "runs with --share gh; for --share claude, " + kind.Stop() + " first"; !strings.Contains(out, want) {
 		t.Errorf("output %q lacks %q", out, want)
 	}
 }
