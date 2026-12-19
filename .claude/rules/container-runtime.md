@@ -116,9 +116,9 @@ them.
   `TestShellDetachedRecordsItsShareSet`,
   `TestOrcaShellPlansTheRecordedShareSet`,
   `TestHerdrShellPlansTheRecordedShareSet`,
-  `TestOrcaPlansTheRecordedShareSet`, `TestHerdrPlansTheRecordedShareSet`,
-  `TestOrcaRefreshAcceptedKeepsTheRecordedShareSet`,
-  `TestHerdrRefreshAcceptedKeepsTheRecordedShareSet`,
+  `TestStartPlansTheRecordedShareSet`,
+  `TestStartRefreshAcceptedKeepsTheRecordedShareSet`,
+  `TestStartUnreadableRereadPrintsNoShareReport`,
   `TestStartOnAVanishedShellReportsTheShareSetItPlanned`. →
   [Detached Shell](../../CONTEXT.md#detached-shell)
 
