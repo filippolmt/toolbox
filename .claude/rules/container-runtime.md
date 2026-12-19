@@ -117,7 +117,9 @@ them.
   name or workspace check: the `dir` argument and `orca_workspace` pass the
   one check in `sessionplan`. Its init script stays gated on
   `TOOLBOX_ORCA_VERSION`, never blocks the entrypoint, and ends an attempt
-  that has no server ready with a `fatal:` log line the host acts on. Behind
+  that has no server ready with a `fatal:` log line the host acts on; an
+  install attempt first removes the `.install-*` directories a killed one
+  left behind. Behind
   the gate its `--foreground` child links `~/_workspace` to
   `TOOLBOX_HOST_WORKSPACE`, re-pointing only a link, naming anything else
   there in a `warning:` line, and never failing the start on it
