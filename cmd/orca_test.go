@@ -530,8 +530,8 @@ type startShareCase struct {
 var startShareCases = []startShareCase{
 	{label: "no flag takes the recorded set", running: true, recorded: []string{"gh"}, want: []string{"gh"}},
 	{label: "the same set proceeds", running: true, recorded: []string{"gh"}, flag: []string{"gh"}, want: []string{"gh"}},
-	{label: "another set keeps the recorded one and says so", running: true, recorded: []string{"gh"}, flag: []string{"claude"}, want: []string{"gh"}, report: "keeps its binds, as started with --share gh; for --share claude"},
-	{label: "a set on a Shell started without one keeps none and says so", running: true, recorded: []string{}, flag: []string{"gh"}, want: []string{}, report: "keeps its binds, as started without --share; for --share gh"},
+	{label: "another set keeps the recorded one and says so", running: true, recorded: []string{"gh"}, flag: []string{"claude"}, want: []string{"gh"}, report: "runs with --share gh; for --share claude"},
+	{label: "a set on a Shell started without one keeps none and says so", running: true, recorded: []string{}, flag: []string{"gh"}, want: []string{}, report: "runs without --share; for --share gh"},
 	{label: "an unlabelled Shell takes the flag", running: true, flag: []string{"gh"}, want: []string{"gh"}},
 	{label: "a new Shell takes the flag", flag: []string{"gh"}, want: []string{"gh"}},
 }
@@ -594,6 +594,56 @@ func TestOrcaPlansTheRecordedShareSet(t *testing.T) {
 				}
 				return runOrca(orcaCmd, []string{ws})
 			})
+		})
+	}
+}
+
+// A Shell that is gone by the start is created anew with the --share set the
+// start planned, the one it found recorded, so a flag asking for another is
+// reported as for a join: the plan is built before the start can tell.
+func TestStartOnAVanishedShellReportsTheShareSetItPlanned(t *testing.T) {
+	ws := ""
+	for _, c := range []struct {
+		name  string
+		cmd   *cobra.Command
+		share *[]string
+		stop  string
+		start func(t *testing.T) (**sessionplan.SessionPlan, func() error)
+	}{
+		{"orca", orcaCmd, &orcaShare, "toolbox orca stop", func(t *testing.T) (**sessionplan.SessionPlan, func() error) {
+			attached, _ := orcaHarness(t, "v1.4.262", "toolbox: orca v1.4.262: start x\n"+
+				`{"type":"orca_server_ready","pairing":{"available":true,"url":"orca://pair#new"}}`+"\n")
+			return attached, func() error { return runOrca(orcaCmd, []string{ws}) }
+		}},
+		{"herdr", herdrCmd, &herdrShare, "toolbox herdr stop", func(t *testing.T) (**sessionplan.SessionPlan, func() error) {
+			attached, _ := herdrHarness(t, fakeHerdrCore{})
+			return attached, func() error { return runHerdr(herdrCmd, []string{ws}) }
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			attached, run := c.start(t)
+			ws = sessionWorkspace(t, "src")
+			reads := 0 // the start's own inspect finds the Shell; every later one, none
+			newDockerClient = func() (client.APIClient, error) {
+				if reads++; reads == 1 {
+					return runningOrcaDaemon{version: "v1.4.262", workspace: ws, labels: runplan.ShareLabels([]string{"gh"})}, nil
+				}
+				return orcaDaemon{}, nil
+			}
+			underProfileWork(t, c.cmd, c.share, []string{"claude"})
+			var out bytes.Buffer
+			c.cmd.SetOut(&out)
+			t.Cleanup(func() { c.cmd.SetOut(nil) })
+
+			if err := run(); err != nil {
+				t.Fatalf("start: %v", err)
+			}
+			if p := *attached; p == nil || !slices.Equal(p.Share, []string{"gh"}) {
+				t.Fatalf("attached plan %+v, want one planned with the recorded [gh]", p)
+			}
+			if want := "runs with --share gh; for --share claude, " + c.stop + " first"; !strings.Contains(out.String(), want) {
+				t.Errorf("output %q lacks %q", out.String(), want)
+			}
 		})
 	}
 }
@@ -891,7 +941,7 @@ func assertKeptGh(t *testing.T, p *sessionplan.SessionPlan, out, stop string) {
 	if !slices.Equal(p.Share, []string{"gh"}) {
 		t.Errorf("replacement planned with share %q, want the recorded [gh]", p.Share)
 	}
-	if want := "keeps its binds, as started with --share gh; for --share claude, " + stop + " first"; !strings.Contains(out, want) {
+	if want := "runs with --share gh; for --share claude, " + stop + " first"; !strings.Contains(out, want) {
 		t.Errorf("output %q lacks %q", out, want)
 	}
 }

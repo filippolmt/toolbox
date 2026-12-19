@@ -2289,7 +2289,8 @@ recorded set and refuse a `--share` whose canonical form differs
 Shell, and a refresh's replacement, with it too, and report a differing
 `--share` instead, for a Shell they confirm joined or replaced, as they report
 a workspace the Shell keeps, since a start on a running Shell joins it rather
-than fails. A Shell created before the
+than fails; a Shell gone before the start is created with that set, the plan
+being built first, and reported the same way. A Shell created before the
 record takes the flag as given. Unlike
 the detached label, the set is the plan's, never read off the container being
 replaced: it records the binds the create made. Decision and alternatives:

@@ -150,8 +150,10 @@ func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 		// A re-read that fails proves no replacement: the join stands, as
 		// toolbox herdr reads it, but no "already running" line vouches for it.
 		// The kept --share set is reported for a Shell the re-read confirms
-		// joined or replaced, as the join report is for one it confirms joined.
-		var join, kept bool
+		// joined or replaced, as the join report is for one it confirms joined,
+		// and for one this start created: one gone since runOrca's inspect is
+		// created with the set planned from it.
+		join, kept := false, !joining
 		if joining {
 			replaced, unread := rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID)
 			if !replaced {
@@ -314,14 +316,14 @@ func keepRecordedShare(running dockercontainer.InspectResponse, profile *mountpl
 	return asked
 }
 
-// reportKeptShare says the singleton Shell of kind kept the --share set it was
-// started with, which the plan carries, when the command asked for another
+// reportKeptShare says the singleton Shell of kind runs the --share set the
+// plan carries, the one it records, when the command asked for another
 // (asked; nil when it did not).
 func reportKeptShare(w io.Writer, kind singletonKind, plan *sessionplan.SessionPlan, asked []string) {
 	if asked == nil {
 		return
 	}
-	_, _ = fmt.Fprintf(w, "The %s %s keeps its binds, as started %s; for --share %s, %s first.\n",
+	_, _ = fmt.Fprintf(w, "The %s %s runs %s; for --share %s, %s first.\n",
 		kind.noun, plan.ContainerName, startedWith(plan.Share), strings.Join(asked, ","), kind.stop)
 }
 

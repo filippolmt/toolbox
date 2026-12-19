@@ -118,7 +118,8 @@ them.
   `TestHerdrShellPlansTheRecordedShareSet`,
   `TestOrcaPlansTheRecordedShareSet`, `TestHerdrPlansTheRecordedShareSet`,
   `TestOrcaRefreshAcceptedKeepsTheRecordedShareSet`,
-  `TestHerdrRefreshAcceptedKeepsTheRecordedShareSet`. →
+  `TestHerdrRefreshAcceptedKeepsTheRecordedShareSet`,
+  `TestStartOnAVanishedShellReportsTheShareSetItPlanned`. →
   [Detached Shell](../../CONTEXT.md#detached-shell)
 
 - **The Orca Shell is planned, not assembled:** `toolbox orca` reaches the
