@@ -124,15 +124,16 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 	return startSession(sessionIntent{
 		Plan: sessionplan.PlanInput{Cfg: cfg, Workspace: ws, Profile: profile, HerdrCore: true, HerdrRunning: running},
 		Around: func(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan) (func() error, error) {
-			return awaitHerdr(ctx, cli, plan, cmd, asked)
+			return awaitHerdr(ctx, cli, plan, cmd.OutOrStdout(), asked)
 		},
 	})
 }
 
 // awaitHerdr reads whether the start joins a running Herdr Core Shell, and
-// returns what runs after it: the report of the Shell it joined or created
-// (asked is a --share the running Shell does not record), then its machine.
-func awaitHerdr(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, cmd *cobra.Command, asked []string) (func() error, error) {
+// returns what runs after it: the report on w of the Shell it joined or
+// created (asked is a --share the running Shell does not record), then its
+// machine.
+func awaitHerdr(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, w io.Writer, asked []string) (func() error, error) {
 	res, err := cli.ContainerInspect(ctx, plan.ContainerName, client.ContainerInspectOptions{})
 	joined := err == nil && res.Container.State != nil && res.Container.State.Running && runplan.IsDetached(res.Container)
 	return func() error {
@@ -144,7 +145,7 @@ func awaitHerdr(ctx context.Context, cli client.APIClient, plan *sessionplan.Ses
 		if joined {
 			replaced, unread = rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID)
 		}
-		w, join := cmd.OutOrStdout(), joined && !replaced && !unread
+		join := joined && !replaced && !unread
 		switch {
 		case join: // its Config held the detached label
 			reportHerdrJoin(w, plan, res.Container.Config.Env)
