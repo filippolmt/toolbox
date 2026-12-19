@@ -61,6 +61,7 @@ sections.** Every `##` of a linked guide needs an entry
 ## mounts.md
 
 - [Auth isolation under ~/.toolbox/](mounts.md#auth-isolation-under-toolbox)
+- [Restoring personal agent config from dotfiles](mounts.md#restoring-personal-agent-config-from-dotfiles)
 - [SSH host-key trust (git over SSH)](mounts.md#ssh-host-key-trust-git-over-ssh)
 - [mounts: merge semantics](mounts.md#mounts-merge-semantics) — [Source paths](mounts.md#source-paths)
 - [mounts_root retarget](mounts.md#mounts_root-retarget)
