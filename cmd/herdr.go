@@ -284,7 +284,7 @@ func init() {
 	herdrCmd.PersistentFlags().StringVar(&herdrProfile, "profile", "",
 		"the toolbox profile whose Herdr Core Shell to act on (its own credentials and herdr-core state)")
 	herdrCmd.Flags().StringSliceVar(&herdrShare, "share", nil,
-		"under --profile, keep the named tools on the host's ~/.toolbox/ root (see toolbox shell --share)")
+		"under --profile, keep the named tools on the host's ~/.toolbox/ root (see toolbox shell --share); a running Herdr Core Shell keeps the set it was started with")
 	herdrCmd.Flags().BoolVar(&herdrReregister, "reregister", false,
 		"remove the machine from the host's herdr-core and add it again, reinstalling hc in the Shell")
 	herdrShellCmd.Flags().StringSliceVar(&herdrShellShare, "share", nil,

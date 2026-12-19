@@ -392,7 +392,7 @@ func init() {
 	orcaCmd.Flags().StringVar(&orcaVersion, "version", "",
 		"Orca server release to run (e.g. 1.4.262); default: the installed Orca desktop app's version")
 	orcaCmd.Flags().StringSliceVar(&orcaShare, "share", nil,
-		"under --profile, keep the named tools on the host's ~/.toolbox/ root (see toolbox shell --share)")
+		"under --profile, keep the named tools on the host's ~/.toolbox/ root (see toolbox shell --share); a running Orca Shell keeps the set it was started with")
 	orcaShellCmd.Flags().StringSliceVar(&orcaShellShare, "share", nil,
 		"under --profile, the --share the Orca Shell was started with; one it records needs no flag, and a different set is refused")
 	orcaCmd.AddCommand(orcaStopCmd, orcaPairCmd, orcaShellCmd)

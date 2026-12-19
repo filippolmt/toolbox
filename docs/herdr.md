@@ -47,7 +47,7 @@ It attaches a terminal to the running Herdr Core Shell, on its workspace; `exit`
 
 ## Run it again
 
-A second `toolbox herdr` on a running Herdr Core Shell says the Shell is already running and on which workspace. The Shell keeps that workspace: a `dir` argument or `herdr_workspace` that differs from it is not applied, and the report says so; `toolbox herdr stop` first to mount another.
+A second `toolbox herdr` on a running Herdr Core Shell says the Shell is already running and on which workspace. The Shell keeps that workspace: a `dir` argument or `herdr_workspace` that differs from it is not applied, and the report says so; `toolbox herdr stop` first to mount another. Under `--profile` the Shell, and an [image update](#image-updates)'s replacement, also keep the `--share` set it was started with: no `--share` is needed, and a different one is reported the same way. A Shell started before toolbox recorded the set takes `--share` as given.
 
 ### Image updates
 

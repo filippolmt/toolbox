@@ -191,9 +191,9 @@ Start the [Orca Shell](../CONTEXT.md#orca-shell): a detached container running O
 |------|-------------|
 | `--version <v>` | Server release, digits and dots (`1.4.262` or `v1.4.262`); anything else is refused before container work. Default: the installed Orca desktop app's version ([where it comes from](orca.md#server-version)). |
 | `--profile <name>` | Run the Orca Shell for this [profile](#profiles) (`toolbox-orca-<name>`). |
-| `--share <tools>` | Under `--profile`, as for `toolbox shell`. |
+| `--share <tools>` | Under `--profile`, as for `toolbox shell`. A running Orca Shell keeps the set it was started with. |
 
-On a running Orca Shell it says the shell is already running, at which version, prints the endpoint, and pairs as a fresh start does; when that server has stopped, it fails and names the log. When the running Shell's image is behind the local store or the registry, it lists what a replacement would end, names the server version and workspace the replacement would run when they differ from the running Shell's, and offers to replace it (a [Detached Shell Refresh](orca.md#image-updates); no tty, no offer).
+On a running Orca Shell it says the shell is already running, at which version, prints the endpoint, and pairs as a fresh start does; when that server has stopped, it fails and names the log. When the running Shell's image is behind the local store or the registry, it lists what a replacement would end, names the server version and workspace the replacement would run when they differ from the running Shell's, and offers to replace it (a [Detached Shell Refresh](orca.md#image-updates); no tty, no offer). The running Orca Shell, and a replacement, keep the `--share` set it was started with, which the create records on the container: no `--share` is needed, and a different one is not applied, and is reported with `toolbox orca stop`. An Orca Shell started before toolbox recorded the set takes `--share` as given.
 
 `toolbox orca shell [--profile <name>] [--share <tools>]` opens a terminal in the running Orca Shell; exiting it leaves Orca running. With no Orca Shell running it fails and points at `toolbox orca`. It plans with the `--share` set the Orca Shell was started with, which `toolbox orca` records on the container, so a recreate on the way in (refresh, [reload](session-reload.md)) keeps its binds; a different `--share` is refused and names `toolbox orca stop`. An Orca Shell started before toolbox recorded the set takes `--share` as given: pass the one it was started with.
 
@@ -208,7 +208,7 @@ Start the [Herdr Core Shell](../CONTEXT.md#herdr-core-shell): a detached contain
 | Flag | Description |
 |------|-------------|
 | `--profile <name>` | Run the Herdr Core Shell for this [profile](#profiles) (`toolbox-herdr-<name>`). |
-| `--share <tools>` | Under `--profile`, as for `toolbox shell`. |
+| `--share <tools>` | Under `--profile`, as for `toolbox shell`. A running Herdr Core Shell keeps the set it was started with, and a different one is reported, as a workspace is. |
 | `--reregister` | Remove the machine from the host's herdr-core and add it again, reinstalling `hc` in the Shell. |
 
 `toolbox herdr stop [--profile <name>]` removes the Herdr Core Shell; its state in `~/.toolbox/herdr-core` stays. With none it exits 0 without a word.
