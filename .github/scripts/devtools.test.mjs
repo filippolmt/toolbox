@@ -659,6 +659,7 @@ test("smoke-one lifts each helper of the real smoke test whole, past a string li
 
 // A main push fires docker-publish.yml on go.mod, and publish-gate.sh decides:
 // a moved GO_VERSION republishes :latest, a require-only bump does not.
+// gate(before, base, after): the push's before, the last successful run's head, the push's head.
 function publishGateFixture(run) {
   const repo = mkdtempSync(join(tmpdir(), "publish-gate-"));
   const git = (...args) => {
@@ -675,7 +676,8 @@ function publishGateFixture(run) {
     git("commit", "-q", "--allow-empty", "-m", "c");
     return git("rev-parse", "HEAD");
   };
-  const gate = (before, after) => spawnSync(join(root, ".github/scripts/publish-gate.sh"), [before, after], { cwd: repo, encoding: "utf8" });
+  const gate = (before, base, after, env = {}) =>
+    spawnSync(join(root, ".github/scripts/publish-gate.sh"), [before, base, after], { cwd: repo, env: { ...process.env, ...env }, encoding: "utf8" });
   try {
     git("init", "-q", "-b", "main");
     run({ commit, gate });
@@ -691,23 +693,26 @@ test("publish-gate republishes on a toolchain bump and skips a require-only bump
     const base = commit({ "go.mod": gomodAt("1.26.1", "v1.0.0"), "go.sum": "a\n" });
     const requireOnly = commit({ "go.mod": gomodAt("1.26.1", "v1.1.0"), "go.sum": "b\n" });
     const toolchain = commit({ "go.mod": gomodAt("1.26.2", "v1.1.0") });
-    const skip = gate(base, requireOnly);
+    const skip = gate(base, base, requireOnly);
     assert.equal(skip.status, 0, skip.stderr);
     assert.equal(skip.stdout, "publish=false\n", skip.stderr);
-    const publish = gate(requireOnly, toolchain);
+    const publish = gate(requireOnly, requireOnly, toolchain);
     assert.equal(publish.status, 0, publish.stderr);
     assert.equal(publish.stdout, "publish=true\n", publish.stderr);
   });
 });
 
-test("publish-gate publishes when the base commit is unusable", () => {
+test("publish-gate publishes when the before or the base commit is unusable", () => {
   publishGateFixture(({ commit, gate }) => {
-    const after = commit({ "go.mod": gomodAt("1.26.1", "v1.0.0") });
-    // Empty: no successful run to read; all zeros: a new branch; the last: history it cannot fetch.
-    for (const before of ["", "0".repeat(40), "1234567890abcdef1234567890abcdef12345678"]) {
-      const result = gate(before, after);
-      assert.equal(result.status, 0, result.stderr);
-      assert.equal(result.stdout, "publish=true\n", `${before}: ${result.stderr}`);
+    const good = commit({ "go.mod": gomodAt("1.26.1", "v1.0.0") });
+    const after = commit({ "go.mod": gomodAt("1.26.1", "v1.1.0") });
+    // Empty: nothing to read; all zeros: a new branch; the last: history it cannot fetch.
+    for (const bad of ["", "0".repeat(40), "1234567890abcdef1234567890abcdef12345678"]) {
+      for (const [before, base] of [[bad, good], [good, bad]]) {
+        const result = gate(before, base, after);
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(result.stdout, "publish=true\n", `before=${before} base=${base}: ${result.stderr}`);
+      }
     }
   });
 });
@@ -717,9 +722,41 @@ test("publish-gate publishes an image asset change that rides along an unchanged
     const base = commit({ "go.mod": gomodAt("1.26.1", "v1.0.0"), "internal/build/assets/Dockerfile": "FROM a\n" });
     for (const [path, dep] of [["internal/build/assets/Dockerfile", "v1.1.0"], [".github/workflows/docker-publish-reusable.yml", "v1.2.0"]]) {
       const after = commit({ "go.mod": gomodAt("1.26.1", dep), [path]: `${dep}\n` });
-      const result = gate(base, after);
+      const result = gate(base, base, after);
       assert.equal(result.status, 0, result.stderr);
       assert.equal(result.stdout, "publish=true\n", `${path}: ${result.stderr}`);
+    }
+  });
+});
+
+test("publish-gate publishes an asset push even when its tree matches the last successful run", () => {
+  publishGateFixture(({ commit, gate }) => {
+    // base published; a later asset change was cancelled, and this push reverts it.
+    const base = commit({ "go.mod": gomodAt("1.26.1", "v1.0.0"), "internal/build/assets/Dockerfile": "FROM a\n" });
+    const cancelled = commit({ "internal/build/assets/Dockerfile": "FROM b\n" });
+    const revert = commit({ "internal/build/assets/Dockerfile": "FROM a\n" });
+    const result = gate(cancelled, base, revert);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, "publish=true\n", `an asset push rebuilds as before (base image, apt): ${result.stderr}`);
+  });
+});
+
+test("publish-gate reads double-quoted push paths, and refuses a filter it cannot read", () => {
+  publishGateFixture(({ commit, gate }) => {
+    const base = commit({ "go.mod": gomodAt("1.26.1", "v1.0.0"), "img/Dockerfile": "FROM a\n" });
+    const after = commit({ "img/Dockerfile": "FROM b\n" });
+    const dir = mkdtempSync(join(tmpdir(), "publish-gate-wf-"));
+    try {
+      const workflow = join(dir, "w.yml");
+      writeFileSync(workflow, `on:\n  push:\n    paths:\n      - "img/**"\n      - 'go.mod'\n`);
+      const quoted = gate(base, base, after, { PUBLISH_GATE_WORKFLOW: workflow });
+      assert.equal(quoted.status, 0, quoted.stderr);
+      assert.equal(quoted.stdout, "publish=true\n", quoted.stderr);
+      writeFileSync(workflow, `on:\n  push:\n    branches: [main]\n`);
+      const none = gate(base, base, after, { PUBLISH_GATE_WORKFLOW: workflow });
+      assert.notEqual(none.status, 0, "no push paths must fail the gate, not skip the publish");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });
@@ -730,8 +767,8 @@ test("docker-publish fires on go.mod and publishes only through publish-gate", (
   // The base is the last successful run, not the push's before: a run cancelled
   // by the per-run group never published, so the next gate must still see its diff.
   assert.match(src, /gh run list -R "\$GITHUB_REPOSITORY" --workflow docker-publish\.yml --branch main --status success --limit 1 --json headSha --jq '\.\[0\]\.headSha \/\/ ""'/);
-  assert.match(src, /\.github\/scripts\/publish-gate\.sh "\$base" "\$GITHUB_SHA" >> "\$GITHUB_OUTPUT"/);
-  assert.doesNotMatch(src, /github\.event\.before/);
+  assert.match(src, /\.github\/scripts\/publish-gate\.sh "\$BEFORE" "\$base" "\$GITHUB_SHA" >> "\$GITHUB_OUTPUT"/);
+  assert.match(src, /BEFORE: \$\{\{ github\.event\.before \}\}/);
   // A manual dispatch is how a rebuild is forced (a refreshed base image): never gated.
   assert.match(src, /\n          if \[ "\$GITHUB_EVENT_NAME" != push \]; then echo publish=true >> "\$GITHUB_OUTPUT"; exit 0; fi\n          base=/);
   assert.match(src, /^concurrency:\n  group: docker-publish-\$\{\{ github\.ref \}\}\n  cancel-in-progress: true\n/m);
