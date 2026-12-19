@@ -16,7 +16,15 @@ import (
 // fixed name, with its own data volume (the Orca Shell). The parts below are
 // what such a Shell shares; its name and wording are the caller's.
 
-var hashShapedRe = regexp.MustCompile(fmt.Sprintf(`^[a-f0-9]{%d}$`, WorkspaceHashLen))
+// workspaceHash is the shape of ContainerNameFor's hash suffix.
+var workspaceHash = fmt.Sprintf(`[a-f0-9]{%d}`, WorkspaceHashLen)
+
+var (
+	hashShapedRe = regexp.MustCompile(`^` + workspaceHash + `$`)
+	// workspaceHashTailRe matches the -<8hex> every workspace container name
+	// ends in.
+	workspaceHashTailRe = regexp.MustCompile(`-` + workspaceHash + `$`)
+)
 
 // singletonNameSet is every name a singleton Shell owns, from one profile check.
 type singletonNameSet struct {

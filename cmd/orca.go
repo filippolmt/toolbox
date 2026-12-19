@@ -14,6 +14,7 @@ import (
 	"github.com/moby/moby/client"
 	"github.com/spf13/cobra"
 
+	"github.com/filippolmt/toolbox/internal/config"
 	"github.com/filippolmt/toolbox/internal/container"
 	"github.com/filippolmt/toolbox/internal/mountplan"
 	"github.com/filippolmt/toolbox/internal/orca"
@@ -164,7 +165,7 @@ func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 				reportJoin(cmd.OutOrStdout(), plan, start.found.Config.Env)
 			}
 			if !unread {
-				reportKeptShare(cmd.OutOrStdout(), orcaShellKind, plan, asked)
+				reportKeptShare(cmd.OutOrStdout(), config.OrcaShell, plan, asked)
 			}
 		}
 		return servePairing(ctx, cli, plan, cmd, offset, report)
@@ -182,7 +183,7 @@ func servePairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 		return errors.Join(err, container.StopByName(ctx, cli, plan.ContainerName))
 	}
 	if err != nil {
-		return fmt.Errorf("%w (the Orca Shell %s keeps running; toolbox orca stop removes it)", err, plan.ContainerName)
+		return fmt.Errorf("%w (the Orca Shell %s keeps running; %s removes it)", err, plan.ContainerName, config.OrcaShell.Stop())
 	}
 	report()
 	if warnings, err := orca.Warnings(logPath, offset); err == nil {
@@ -248,7 +249,7 @@ func runOrcaShell(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	if profile != nil { // without one, --share was refused above
-		if profile.Share, err = shareToPlan(running, profile.Share, orcaShellKind); err != nil {
+		if profile.Share, err = shareToPlan(running, profile.Share, config.OrcaShell); err != nil {
 			return err
 		}
 	}
@@ -296,23 +297,14 @@ func runningSingleton(name, gate, missing string) (dockercontainer.InspectRespon
 	return running, err
 }
 
-// singletonKind is how a message names a singleton Shell: what it is called
-// and the command that stops it.
-type singletonKind struct{ noun, stop string }
-
-var (
-	orcaShellKind      = singletonKind{noun: "Orca Shell", stop: "toolbox orca stop"}
-	herdrCoreShellKind = singletonKind{noun: "Herdr Core Shell", stop: "toolbox herdr stop"}
-)
-
 // shareToPlan is the --share set to plan the running singleton Shell of kind
 // with: the one it records, since its binds are fixed at create, and a flag
 // that differs is refused, naming kind's stop. A Shell created before the
 // record keeps the flag's.
-func shareToPlan(running dockercontainer.InspectResponse, flag []string, kind singletonKind) ([]string, error) {
+func shareToPlan(running dockercontainer.InspectResponse, flag []string, kind config.SingletonShell) ([]string, error) {
 	share, asked := startShare(running, flag)
 	if asked != nil {
-		return nil, fmt.Errorf("the %s was started %s: run it without --share, or %s first to start it with another", kind.noun, startedWith(share), kind.stop)
+		return nil, fmt.Errorf("the %s was started %s: run it without --share, or %s first to start it with another", kind.Label, startedWith(share), kind.Stop())
 	}
 	return share, nil
 }
@@ -335,12 +327,12 @@ func startShare(running dockercontainer.InspectResponse, flag []string) (share, 
 // reportKeptShare says the singleton Shell of kind runs the --share set the
 // plan carries, the one it records, when the command asked for another
 // (asked; nil when it did not).
-func reportKeptShare(w io.Writer, kind singletonKind, plan *sessionplan.SessionPlan, asked []string) {
+func reportKeptShare(w io.Writer, kind config.SingletonShell, plan *sessionplan.SessionPlan, asked []string) {
 	if asked == nil {
 		return
 	}
 	_, _ = fmt.Fprintf(w, "The %s %s runs %s; for --share %s, %s first.\n",
-		kind.noun, plan.ContainerName, startedWith(plan.Share), strings.Join(asked, ","), kind.stop)
+		kind.Label, plan.ContainerName, startedWith(plan.Share), strings.Join(asked, ","), kind.Stop())
 }
 
 // startedWith names a recorded --share set the way a refusal or a report
@@ -371,11 +363,11 @@ func reportJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []string)
 	running := sessionplan.EnvValue(runningEnv, sessionplan.OrcaVersionEnv)
 	_, _ = fmt.Fprintf(w, "The Orca Shell %s is already running Orca %s", plan.ContainerName, running)
 	if want := sessionplan.EnvValue(plan.Env, sessionplan.OrcaVersionEnv); want != running {
-		_, _ = fmt.Fprintf(w, "; to run %s, toolbox orca stop first", want)
+		_, _ = fmt.Fprintf(w, "; to run %s, %s first", want, config.OrcaShell.Stop())
 	}
 	served := sessionplan.EnvValue(runningEnv, sessionplan.HostWorkspaceEnv)
 	if want := sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv); !sessionplan.SameWorkspace(want, served) {
-		_, _ = fmt.Fprintf(w, "; it keeps serving %s; to serve %s, toolbox orca stop first", served, want)
+		_, _ = fmt.Fprintf(w, "; it keeps serving %s; to serve %s, %s first", served, want, config.OrcaShell.Stop())
 	}
 	_, _ = fmt.Fprintln(w, ".")
 }

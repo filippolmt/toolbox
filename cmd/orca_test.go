@@ -462,7 +462,7 @@ func underProfileWork(t *testing.T, cmd *cobra.Command, share *[]string, flag []
 // runShareCase runs a `<cmd> shell` share case: run is the subcommand cmd,
 // under --profile work, with its --share variable share set to the flag,
 // against a running Shell carrying labels.
-func runShareCase(t *testing.T, tc shareCase, cmd *cobra.Command, share *[]string, attached **sessionplan.SessionPlan, kind singletonKind, run func(labels map[string]string) error) {
+func runShareCase(t *testing.T, tc shareCase, cmd *cobra.Command, share *[]string, attached **sessionplan.SessionPlan, kind config.SingletonShell, run func(labels map[string]string) error) {
 	t.Helper()
 	underProfileWork(t, cmd, share, tc.flag)
 	var labels map[string]string
@@ -472,8 +472,8 @@ func runShareCase(t *testing.T, tc shareCase, cmd *cobra.Command, share *[]strin
 	err := run(labels)
 	p := *attached
 	if tc.refusal != "" {
-		if err == nil || !strings.Contains(err.Error(), tc.refusal) || !strings.Contains(err.Error(), kind.stop) {
-			t.Fatalf("err = %v, want a refusal saying %q and naming %s", err, tc.refusal, kind.stop)
+		if err == nil || !strings.Contains(err.Error(), tc.refusal) || !strings.Contains(err.Error(), kind.Stop()) {
+			t.Fatalf("err = %v, want a refusal saying %q and naming %s", err, tc.refusal, kind.Stop())
 		}
 		if p != nil {
 			t.Error("a refused --share reached the attach")
@@ -504,7 +504,7 @@ func TestOrcaShellPlansTheRecordedShareSet(t *testing.T) {
 		t.Run(tc.label, func(t *testing.T) {
 			attached, _ := orcaHarness(t, "", "")
 			ws := sessionWorkspace(t, "src")
-			runShareCase(t, tc, orcaShellCmd, &orcaShellShare, attached, orcaShellKind, func(labels map[string]string) error {
+			runShareCase(t, tc, orcaShellCmd, &orcaShellShare, attached, config.OrcaShell, func(labels map[string]string) error {
 				newDockerClient = func() (client.APIClient, error) {
 					return runningOrcaDaemon{version: "v1.4.262", workspace: ws, labels: labels}, nil
 				}

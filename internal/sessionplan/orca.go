@@ -3,6 +3,7 @@ package sessionplan
 import (
 	"path"
 	"path/filepath"
+	"strings"
 
 	"github.com/filippolmt/toolbox/internal/config"
 	"github.com/filippolmt/toolbox/internal/mountplan"
@@ -38,6 +39,29 @@ const (
 func OrcaContainerName(profile *mountplan.Profile) (string, error) {
 	n, err := orcaNames(profile)
 	return n.container, err
+}
+
+// OrcaShellProfile reports whether name is an Orca Shell's container name, the
+// one OrcaContainerName gives, and the sanitized Profile it carries ("" for
+// none): `toolbox orca --profile <profile>` names that container again. A
+// name ending in -<8hex> is a workspace container (`toolbox-orca-foo-<8hex>`
+// is that of a directory named orca-foo), even when a Profile could produce
+// it too: taking a workspace shell for an Orca Shell would point at stopping
+// it.
+func OrcaShellProfile(name string) (profile string, ok bool) {
+	bare, _ := OrcaContainerName(nil) // no Profile, no error
+	if name == bare {
+		return "", true
+	}
+	suffix, found := strings.CutPrefix(name, bare+"-")
+	if !found || workspaceHashTailRe.MatchString(name) {
+		return "", false
+	}
+	// The suffix must already be sanitized, or no Profile names this container.
+	if n, err := OrcaContainerName(&mountplan.Profile{Name: suffix}); err != nil || n != name {
+		return "", false
+	}
+	return suffix, true
 }
 
 // orcaNames is every name an Orca Shell owns: its container, its data volume
