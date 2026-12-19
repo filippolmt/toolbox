@@ -57,15 +57,23 @@ func (p *Profile) Root() string {
 // mounts_root — shares only the bridge.
 func (p *Profile) EffectiveShare() []string {
 	if p == nil {
-		return []string{"bridge"}
+		return []string{alwaysShared}
 	}
-	return append(append([]string(nil), p.Share...), "bridge")
+	return append(append([]string(nil), p.Share...), alwaysShared)
 }
 
+// alwaysShared is the token EffectiveShare adds to every share set.
+const alwaysShared = "bridge"
+
 // CanonicalShare is the one spelling of a --share set: sorted, without
-// repeats. Two sets with the same canonical form plan the same binds.
+// repeats, and without the tokens that change no bind (an empty one, the
+// always-shared bridge, a retired RTK name). Two sets with the same
+// canonical form plan the same binds.
 func CanonicalShare(share []string) []string {
-	return slices.Compact(slices.Sorted(slices.Values(share)))
+	kept := slices.DeleteFunc(slices.Clone(share), func(t string) bool {
+		return t == "" || t == alwaysShared || isLegacyRTKName(t)
+	})
+	return slices.Compact(slices.Sorted(slices.Values(kept)))
 }
 
 // ProfileShare returns p.Share, or nil for a nil profile.

@@ -2279,11 +2279,14 @@ read off the container being replaced, even from an ordinary plan, whose
 terminal still opens. No user-facing flag sets the label: its callers are the
 [Orca Shell](#orca-shell) and the [Herdr Core Shell](#herdr-core-shell).
 The same create records the plan's [Profile](docs/commands.md#profiles)
-`--share` set beside it, as `toolbox.share` (`runplan.ShareLabels`: sorted, no
-repeats, empty when none), since the fixed name of a Detached Shell, unlike an
-ordinary Shell's hash, holds no trace of it: `toolbox orca shell` and
-`toolbox herdr shell` plan with the recorded set and refuse a `--share` that
-differs, and a Shell created before the record takes the flag as given. Unlike
+`--share` set beside it, as `toolbox.share` (`runplan.ShareLabels`, in the
+`mountplan.CanonicalShare` form: sorted, no repeats, none of the tokens that
+change no bind, such as the always-shared `bridge`; empty when none), since
+the fixed name of a Detached Shell, unlike an ordinary Shell's hash, holds no
+trace of it: `toolbox orca shell` and `toolbox herdr shell` plan with the
+recorded set and refuse a `--share` whose canonical form differs
+(`runplan.SameShare`), and a Shell created before the record takes the flag as
+given. Unlike
 the detached label, the set is the plan's, never read off the container being
 replaced: it records the binds the create made. Decision and alternatives:
 [ADR 0022](docs/adr/0022-shells-can-outlive-their-terminals.md).

@@ -412,6 +412,10 @@ var shareCases = []shareCase{
 	{label: "another set is refused", recorded: []string{"gh"}, flag: []string{"claude"}, refusal: "was started with --share gh"},
 	{label: "a set on a Shell started without one is refused", recorded: []string{}, flag: []string{"gh"}, refusal: "was started without --share"},
 	{label: "an unlabelled Shell takes the flag", flag: []string{"gh"}, want: []string{"gh"}},
+	// bridge is always shared, and an empty token names nothing: neither
+	// changes the binds, so neither is a different set.
+	{label: "the always-shared bridge is no different set", recorded: []string{"gh"}, flag: []string{"bridge", "gh"}, want: []string{"gh"}},
+	{label: "an empty token is no different set", recorded: []string{"gh"}, flag: []string{"gh", ""}, want: []string{"gh"}},
 }
 
 // runShareCase runs a `<cmd> shell` share case: run is the subcommand cmd,

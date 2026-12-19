@@ -128,11 +128,12 @@ func TestActionString(t *testing.T) {
 }
 
 // The share label records a Shell's --share set in one canonical spelling, so
-// two creates with the same set in another order or with a repeat label alike,
+// two creates with the same set in another order, with a repeat, an empty
+// token, the always-shared bridge or a retired RTK name label alike,
 // and reads back the set it records: the literal, since the label outlives the
 // binary that wrote it.
 func TestShareLabelRecordsTheCanonicalShareSet(t *testing.T) {
-	labels := ShareLabels([]string{"gh", "claude", "gh"})
+	labels := ShareLabels([]string{"gh", "claude", "gh", "bridge", "", "rtk"})
 	if got := labels["toolbox.share"]; got != "claude,gh" {
 		t.Fatalf("toolbox.share = %q, want claude,gh", got)
 	}
