@@ -700,11 +700,11 @@ test("publish-gate republishes on a toolchain bump and skips a require-only bump
   });
 });
 
-test("publish-gate publishes when the before commit is unusable", () => {
+test("publish-gate publishes when the base commit is unusable", () => {
   publishGateFixture(({ commit, gate }) => {
     const after = commit({ "go.mod": gomodAt("1.26.1", "v1.0.0") });
-    // All zeros: a new branch or a force push; the other: history it cannot fetch.
-    for (const before of ["0".repeat(40), "1234567890abcdef1234567890abcdef12345678"]) {
+    // Empty: no successful run to read; all zeros: a new branch; the last: history it cannot fetch.
+    for (const before of ["", "0".repeat(40), "1234567890abcdef1234567890abcdef12345678"]) {
       const result = gate(before, after);
       assert.equal(result.status, 0, result.stderr);
       assert.equal(result.stdout, "publish=true\n", `${before}: ${result.stderr}`);
@@ -727,12 +727,11 @@ test("publish-gate publishes an image asset change that rides along an unchanged
 test("docker-publish fires on go.mod and publishes only through publish-gate", () => {
   const src = readFileSync(join(root, ".github/workflows/docker-publish.yml"), "utf8");
   assert.match(src, /^    paths:\n(?:      [-#] .*\n)*      - 'go\.mod'\n/m, "go.mod must be in the push filter");
-  assert.match(src, /\.github\/scripts\/publish-gate\.sh "\$BEFORE" "\$GITHUB_SHA" >> "\$GITHUB_OUTPUT"/);
-  assert.match(src, /BEFORE: \$\{\{ github\.event\.before \}\}/);
-  assert.match(src, /  publish:\n    needs: gate\n    if: needs\.gate\.outputs\.publish == 'true'\n/);
-  assert.match(src, /    uses: \.\/\.github\/workflows\/docker-publish-reusable\.yml/);
-  // A gate-skipped run must not cancel an earlier publish its diff cannot see:
-  // the group lives on the publish job only.
-  assert.doesNotMatch(src, /^concurrency:/m);
-  assert.match(src, /\n    if: needs\.gate\.outputs\.publish == 'true'\n(?:    #.*\n)*    concurrency:\n      group: docker-publish-\$\{\{ github\.ref \}\}\n      cancel-in-progress: true\n/);
+  // The base is the last successful run, not the push's before: a run cancelled
+  // by the per-run group never published, so the next gate must still see its diff.
+  assert.match(src, /gh run list -R "\$GITHUB_REPOSITORY" --workflow docker-publish\.yml --branch main --status success --limit 1 --json headSha --jq '\.\[0\]\.headSha \/\/ ""'/);
+  assert.match(src, /\.github\/scripts\/publish-gate\.sh "\$base" "\$GITHUB_SHA" >> "\$GITHUB_OUTPUT"/);
+  assert.doesNotMatch(src, /github\.event\.before/);
+  assert.match(src, /^concurrency:\n  group: docker-publish-\$\{\{ github\.ref \}\}\n  cancel-in-progress: true\n/m);
+  assert.match(src, /  publish:\n    needs: gate\n    if: needs\.gate\.outputs\.publish == 'true'\n    uses: \.\/\.github\/workflows\/docker-publish-reusable\.yml/);
 });

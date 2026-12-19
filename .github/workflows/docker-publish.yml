@@ -1,7 +1,7 @@
 # Publishes the toolbox runtime image to GHCR on every main push that touches
 # the image assets or moves GO_VERSION (see `gate`). The build/merge pipeline
-# lives in the reusable workflow `docker-publish-reusable.yml`; this file is just the main-branch trigger + the
-# main-specific cache ref and tag set.
+# lives in the reusable workflow `docker-publish-reusable.yml`; this file is
+# just the main-branch trigger + the main-specific cache ref and tag set.
 
 name: Toolbox Docker Publish
 run-name: Toolbox Docker Publish @ ${{ github.ref_name }}
@@ -27,6 +27,14 @@ on:
   # so a release isn't stuck behind — or clobbered by — an older main
   # build. Both workflows write `latest`; last pusher wins.
 
+# Group by ref so rapid main pushes (or workflow_dispatch landing on top
+# of an in-flight push) collapse to one publisher per `:latest` /
+# `:sha-<short>`. The previous group keyed on `github.run_id`, which is
+# unique per run and made the stanza a no-op.
+concurrency:
+  group: docker-publish-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   packages: write
@@ -37,6 +45,7 @@ jobs:
     timeout-minutes: 2
     permissions:
       contents: read
+      actions: read
     outputs:
       publish: ${{ steps.gate.outputs.publish }}
     steps:
@@ -45,25 +54,18 @@ jobs:
       - name: Decide whether this push changes the image
         id: gate
         env:
-          # Empty on workflow_dispatch, all zeros on a new branch: the gate
-          # cannot read either, and publishes.
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        # Diff from the last run that succeeded, not the push's before: the
+        # group above cancels runs, and a cancelled or failed run's change
+        # must still reach the next gate. No base to read publishes.
         run: |
-          [ -z "$BEFORE" ] || git fetch --no-tags --depth=1 origin "$BEFORE" || echo "before commit not fetchable: the gate publishes"
-          .github/scripts/publish-gate.sh "$BEFORE" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          base=$(gh run list -R "$GITHUB_REPOSITORY" --workflow docker-publish.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // ""') || base=
+          [ -z "$base" ] || git fetch --no-tags --depth=1 origin "$base" || echo "base $base not fetchable: the gate publishes"
+          .github/scripts/publish-gate.sh "$base" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: gate
     if: needs.gate.outputs.publish == 'true'
-    # Group by ref so rapid main pushes (or workflow_dispatch landing on top
-    # of an in-flight push) collapse to one publisher per `:latest` /
-    # `:sha-<short>`. On this job, not the workflow: a run whose gate skips
-    # (a require-only go.mod push) must not cancel an earlier publish whose
-    # change its own diff no longer sees. The previous group keyed on
-    # `github.run_id`, which is unique per run and made the stanza a no-op.
-    concurrency:
-      group: docker-publish-${{ github.ref }}
-      cancel-in-progress: true
     uses: ./.github/workflows/docker-publish-reusable.yml
     with:
       cache_ref: ghcr.io/${{ github.repository }}:buildcache-main
