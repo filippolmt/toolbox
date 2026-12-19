@@ -638,6 +638,24 @@ _guardrails_wiring_check() {
     [ "$rc" -eq 0 ] && echo "wired into PreToolUse"
 }
 
+# init.d/65-atuin.sh against a throwaway home where Claude Code and pi are
+# persistent: its agent-history installs run non-fatal and silent, so a broken
+# one shows only here. $1 is claude or pi.
+_atuin_hooks_check() {
+    local h rc
+    h=$(mktemp -d) || return 1
+    mkdir -p "$h/.claude" "$h/.pi"
+    HOME="$h" CLAUDE_CONFIG_DIR="$h/.claude" ATUIN_CONFIG_DIR="$h/.atuin" bash /usr/local/lib/toolbox/init.d/65-atuin.sh >/dev/null 2>&1
+    case "$1" in
+        claude) jq -e --arg c "/usr/local/bin/atuin hook claude-code" ".hooks as \$h | [\"PreToolUse\", \"PostToolUse\", \"PostToolUseFailure\"] | all(any(\$h[.][]?.hooks[]?.command; . == \$c))" "$h/.claude/settings.json" >/dev/null 2>&1 ;;
+        pi) grep -qF "/usr/local/bin/atuin" "$h/.pi/agent/extensions/atuin.ts" 2>/dev/null ;;
+        *) false ;;
+    esac
+    rc=$?
+    rm -rf "$h"
+    [ "$rc" -eq 0 ] && echo "installed for $1"
+}
+
 # The pi guardrails extension, loaded by node with a stand-in pi: it must block
 # `git commit -a` through the real hook and let `git status` through.
 _pi_guardrails_check() {
@@ -919,6 +937,8 @@ check_optional  "glab flock shim" glab grep -c "flock -w 10 9" /usr/local/bin/gl
 check_optional  "glab real binary" glab test -x /usr/local/libexec/glab
 check_optional  "gws"       gws      gws --version
 check_optional  "atuin"     atuin    atuin --version
+check_optional  "atuin agent history for claude" atuin _atuin_hooks_check claude
+check_optional  "atuin agent history for pi" atuin _atuin_hooks_check pi
 check_optional  "worktrunk" wt       wt --version
 # wt changes directory only through its shell function; this runs the init the
 # zshrc evals, so a bump that breaks `wt config shell init zsh` fails here.
@@ -930,6 +950,8 @@ check_optional  "worktrunk git floor" wt bash -c '"'"'d=$(mktemp -d) && trap "rm
 # the default branch moved on after the squash so the tree no longer matches,
 # and keep an unmerged one, or merged branches pile up with nothing to clear them.
 check_optional  "worktrunk prunes squash merges" wt bash -c '"'"'d=$(mktemp -d) && trap "rm -rf \"$d\"" EXIT && cd "$d" && g() { git -c user.name=smoke -c user.email=smoke@localhost "$@"; } && git init -q -b main && g commit -q --allow-empty -m init && g switch -q -c done && echo a >a && g add a && g commit -q -m a && g switch -q -c open main && echo b >b && g add b && g commit -q -m b && g switch -q main && g merge -q --squash done >/dev/null && g commit -q -m squash && echo c >c && g add c && g commit -q -m later && out=$(wt step prune --dry-run --min-age=0s --format=json) && printf "%s" "$out" | grep -q "\"branch\": *\"done\"" && ! printf "%s" "$out" | grep -q "\"branch\": *\"open\"" && echo "done pruned, open kept"'"'"'
+# Same subcommand words as the agent marker hooks (_wt_marker_cmd, pi extension), which swallow errors.
+check_optional  "worktrunk activity marker" wt bash -c '"'"'d=$(mktemp -d) && trap "rm -rf \"$d\"" EXIT && git init -q -b main "$d" && git -C "$d" -c user.name=smoke -c user.email=smoke@localhost commit -q --allow-empty -m init && m() { /usr/local/bin/wt -C "$d" list --format=json | jq -e ".items[] | select(.branch == \"main\") | .marker $1" >/dev/null; } && /usr/local/bin/wt -C "$d" config state marker set 🤖 >/dev/null 2>&1 && m "== \"🤖\"" && /usr/local/bin/wt -C "$d" config state marker clear >/dev/null 2>&1 && m "== null" && echo "set and cleared on main"'"'"'
 # Global skills baked from the release of each tool; init.d syncs them into every
 # agent. The build already fails on an empty one (`test -s`); this catches a
 # COPY that dropped the tree.

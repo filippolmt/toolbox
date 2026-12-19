@@ -650,3 +650,9 @@ test("ci-failure says so on stderr when a job shows neither a failed step nor an
   assert.equal(result.stdout, "== build (amd64)\n");
   assert.match(result.stderr, /build \(amd64\): no failed BuildKit step or ##\[error\] line/);
 });
+
+test("smoke-one lifts each helper of the real smoke test whole, past a string line that starts with a brace", () => {
+  const result = spawnSync("bash", [".github/scripts/smoke-one.sh", "git"], { cwd: root, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /^OK: git — git version/m);
+});

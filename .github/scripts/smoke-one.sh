@@ -12,7 +12,7 @@ set -euo pipefail
 name=${1:?usage: smoke-one.sh <check name> [smoke-test.sh path]}
 smoke=${2:-internal/build/assets/smoke-test.sh}
 
-helpers=$(sed -n '/^check_[a-z_]*() {/,/^}/p' "$smoke")
+helpers=$(sed -n '/^check_[a-z_]*() {/,/^}$/p' "$smoke")
 [ -n "$helpers" ] || { echo "smoke-one.sh: no check_* helper in $smoke" >&2; exit 1; }
 lines=$(awk -v n="\"$name\"" '/^check_[a-z_]+ / && index($0, n)' "$smoke")
 case $(printf '%s' "$lines" | grep -c '^') in
