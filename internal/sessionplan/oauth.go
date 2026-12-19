@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/docker/go-connections/nat"
 )
 
 // OAuthRecipe describes the documented OAuth callback recipe for one CLI:
@@ -62,6 +64,21 @@ func ExpandOAuth(tools []string) (publish []string, bridge bool, err error) {
 		bridge = bridge || recipe.Bridge
 	}
 	return publish, bridge, nil
+}
+
+// IsOAuthCallbackPort reports whether port, a "<hostPort>/<proto>" key as
+// PortConflict carries it, is a host port some --oauth recipe publishes; a
+// recipe range counts port by port.
+func IsOAuthCallbackPort(port string) bool {
+	for _, recipe := range oauthRecipes {
+		mappings, _ := nat.ParsePortSpec(recipe.Publish) // a malformed recipe fails Plan before it can hold a port
+		for _, m := range mappings {
+			if m.Binding.HostPort+"/"+m.Port.Proto() == port {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // SupportedOAuthTools returns the recipe map keys sorted for stable error

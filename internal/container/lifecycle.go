@@ -328,7 +328,7 @@ func formatPortConflict(conflicts []sessionplan.PortConflict, workspaces map[str
 		if ws := workspaces[holder]; ws != "-" {
 			fmt.Fprintf(&b, " (workspace %s)", ws)
 		}
-		if sessionplan.IsToolboxContainerName(holder) {
+		if sessionplan.IsToolboxContainerName(holder) && slices.ContainsFunc(byHolder[holder], sessionplan.IsOAuthCallbackPort) {
 			b.WriteString("\n    that is another toolbox: run the login inside it — credentials are shared through the ~/.toolbox mounts")
 		}
 	}
