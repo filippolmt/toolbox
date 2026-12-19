@@ -881,9 +881,10 @@ check_required "safe.directory covers an unenumerated foreign-uid repo" sh -c "d
 # The Dockerfile pins http.version, without which most clones and fetches from
 # github fail (docs/internals/image-build.md#system-git-settings). Asserted as a
 # config read and not behaviourally, unlike the check above: the failure needs a
-# real HTTP/2 peer, this smoke test makes no network calls at all — a deliberate
-# property worth more than one behavioural check — and the failure is
-# intermittent enough that a behavioural check would pass on the lucky runs.
+# real HTTP/2 peer, which would add a git host to the one network call this
+# smoke test makes (docs/internals/image-build.md#why-the-assertions-are-needle-shaped-here),
+# and the failure is intermittent enough that a behavioural check would pass
+# on the lucky runs.
 # Reproduce by hand instead, from a shell with every GIT_CONFIG_* cleared:
 #   git -c http.version=HTTP/2 ls-remote https://github.com/git/git
 check_required "git http.version pinned" sh -c "test \"\$(git config --system --get http.version)\" = HTTP/1.1 && echo HTTP/1.1"

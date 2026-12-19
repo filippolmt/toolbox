@@ -15,9 +15,8 @@ const smokePlaywrightCacheMount = `-v "${PW_CACHE_MOUNT}"`
 // Chromium into an empty cache. Mounting one volume in all of them makes the
 // first container pay the download and the rest find its sentinel. A container
 // started with an --entrypoint that bypasses entrypoint.sh skips init.d and
-// needs no mount. This test holds
-// the mounts; smoke-test.sh itself fails unless the first container's sync
-// lands its sentinel in the shared volume.
+// needs no mount. This test holds the mounts; smoke-test.sh itself fails
+// unless the first container's sync lands its sentinel in the shared volume.
 func TestSmokeTestInitContainersMountTheSharedPlaywrightCache(t *testing.T) {
 	b, err := os.ReadFile(smokeTestFile)
 	if err != nil {
