@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
+	dockercontainer "github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 	"github.com/spf13/cobra"
 
@@ -96,7 +98,8 @@ func runOrca(cmd *cobra.Command, args []string) error {
 	if noVersion || noWorkspace {
 		// What the command cannot resolve, a running Orca Shell supplies: it
 		// is joined and reported at its own version and workspace.
-		if env, runErr := runningOrcaShellOf(profile); runErr == nil {
+		if running, runErr := runningOrcaShellOf(profile); runErr == nil {
+			env := running.Config.Env
 			if noVersion {
 				version, err = sessionplan.EnvValue(env, sessionplan.OrcaVersionEnv), nil
 			}
@@ -196,18 +199,24 @@ var orcaShellCmd = &cobra.Command{
 }
 
 // runOrcaShell attaches a terminal to the running Orca Shell. The plan takes
-// the server version and workspace off that container, so a recreate on the
-// way in (refresh, Session Reload) brings the server back; the re-entry form
-// re-runs this command, not `toolbox shell`.
+// the server version, workspace and --share set off that container, so a
+// recreate on the way in (refresh, Session Reload) brings the server back on
+// the same binds; the re-entry form re-runs this command, not `toolbox shell`.
 func runOrcaShell(cmd *cobra.Command, _ []string) error {
 	profile, err := resolveShellProfile(cmd, orcaProfile, orcaShellShare)
 	if err != nil {
 		return err
 	}
-	env, err := runningOrcaShellOf(profile)
+	running, err := runningOrcaShellOf(profile)
 	if err != nil {
 		return err
 	}
+	if profile != nil { // without one, --share was refused above
+		if profile.Share, err = shareToPlan(running, profile.Share, "the Orca Shell", "toolbox orca stop"); err != nil {
+			return err
+		}
+	}
+	env := running.Config.Env
 	return startSession(sessionIntent{
 		Plan: sessionplan.PlanInput{
 			Cfg:         cfg,
@@ -220,25 +229,21 @@ func runOrcaShell(cmd *cobra.Command, _ []string) error {
 	})
 }
 
-// runningOrcaShellOf returns the env of the running Orca Shell of profile.
-func runningOrcaShellOf(profile *mountplan.Profile) ([]string, error) {
+// runningOrcaShellOf returns the running Orca Shell of profile, or an error
+// naming the command that starts one.
+func runningOrcaShellOf(profile *mountplan.Profile) (dockercontainer.InspectResponse, error) {
 	name, err := sessionplan.OrcaContainerName(profile)
 	if err != nil {
-		return nil, err
+		return dockercontainer.InspectResponse{}, err
 	}
-	return runningOrcaShellEnv(name)
+	return runningSingleton(name, sessionplan.OrcaVersionEnv, "no Orca Shell "+name+" is running: start it with toolbox orca")
 }
 
-// runningOrcaShellEnv returns the env of the running Orca Shell called name,
-// or an error naming the command that starts one.
-func runningOrcaShellEnv(name string) ([]string, error) {
-	return runningSingletonEnv(name, sessionplan.OrcaVersionEnv, "no Orca Shell "+name+" is running: start it with toolbox orca")
-}
-
-// runningSingletonEnv returns the env of the running Detached Shell called
-// name, which must carry gate when gate is set; else an error saying missing.
-func runningSingletonEnv(name, gate, missing string) ([]string, error) {
-	var env []string
+// runningSingleton returns the running Detached Shell called name, its Config
+// set, which must carry gate in its env when gate is set; else an error saying
+// missing.
+func runningSingleton(name, gate, missing string) (dockercontainer.InspectResponse, error) {
+	var running dockercontainer.InspectResponse
 	err := withDocker(func(ctx context.Context, cli client.APIClient) error {
 		res, err := cli.ContainerInspect(ctx, name, client.ContainerInspectOptions{})
 		if err != nil && !cerrdefs.IsNotFound(err) {
@@ -249,10 +254,29 @@ func runningSingletonEnv(name, gate, missing string) ([]string, error) {
 			(gate != "" && sessionplan.EnvValue(c.Config.Env, gate) == "") {
 			return errors.New(missing)
 		}
-		env = c.Config.Env
+		running = c
 		return nil
 	})
-	return env, err
+	return running, err
+}
+
+// shareToPlan is the --share set to plan the running singleton Shell with:
+// the one it records, since its binds are fixed at create, and a flag that
+// differs is refused, naming shell and stop. A Shell created before the record
+// keeps the flag's.
+func shareToPlan(running dockercontainer.InspectResponse, flag []string, shell, stop string) ([]string, error) {
+	recorded, ok := runplan.Share(running)
+	if !ok {
+		return flag, nil
+	}
+	if len(flag) > 0 && !mountplan.SameShare(flag, recorded) {
+		was := "without --share"
+		if len(recorded) > 0 {
+			was = "with --share " + strings.Join(recorded, ",")
+		}
+		return nil, fmt.Errorf("%s was started %s: run it without --share, or %s first to start it with another", shell, was, stop)
+	}
+	return recorded, nil
 }
 
 // withDocker runs fn with the Docker client every orca subcommand uses and a
@@ -331,7 +355,7 @@ func init() {
 	orcaCmd.Flags().StringSliceVar(&orcaShare, "share", nil,
 		"under --profile, keep the named tools on the host's ~/.toolbox/ root (see toolbox shell --share)")
 	orcaShellCmd.Flags().StringSliceVar(&orcaShellShare, "share", nil,
-		"under --profile, the --share the Orca Shell was started with")
+		"under --profile, the --share the Orca Shell was started with; one it records needs no flag, and a different set is refused")
 	orcaCmd.AddCommand(orcaStopCmd, orcaPairCmd, orcaShellCmd)
 	rootCmd.AddCommand(orcaCmd)
 }

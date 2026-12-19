@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	cerrdefs "github.com/containerd/errdefs"
+	dockercontainer "github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 	"github.com/spf13/cobra"
 
@@ -68,21 +69,27 @@ var herdrShellCmd = &cobra.Command{
 }
 
 // runHerdrShell attaches a terminal to the running Herdr Core Shell, planned
-// off its workspace, so a recreate on the way in (refresh, Session Reload)
-// keeps it the Herdr Core Shell; the re-entry form re-runs this command.
+// off its workspace and --share set, so a recreate on the way in (refresh,
+// Session Reload) keeps it the Herdr Core Shell on the same binds; the re-entry
+// form re-runs this command.
 func runHerdrShell(cmd *cobra.Command, _ []string) error {
 	profile, err := resolveShellProfile(cmd, herdrProfile, herdrShellShare)
 	if err != nil {
 		return err
 	}
-	env, err := runningHerdrCoreShellOf(profile)
+	running, err := runningHerdrCoreShellOf(profile)
 	if err != nil {
 		return err
+	}
+	if profile != nil { // without one, --share was refused above
+		if profile.Share, err = shareToPlan(running, profile.Share, "the Herdr Core Shell", "toolbox herdr stop"); err != nil {
+			return err
+		}
 	}
 	return startSession(sessionIntent{
 		Plan: sessionplan.PlanInput{
 			Cfg:         cfg,
-			Workspace:   sessionplan.EnvValue(env, sessionplan.HostWorkspaceEnv),
+			Workspace:   sessionplan.EnvValue(running.Config.Env, sessionplan.HostWorkspaceEnv),
 			Profile:     profile,
 			HerdrCore:   true,
 			HerdrAttach: true,
@@ -106,8 +113,8 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 	// Detached Shell Refresh; sessionplan plans on it and keeps the request
 	// for the mismatch report.
 	var running string
-	if env, err := runningHerdrCoreShellOf(profile); err == nil {
-		running = sessionplan.EnvValue(env, sessionplan.HostWorkspaceEnv)
+	if shell, err := runningHerdrCoreShellOf(profile); err == nil {
+		running = sessionplan.EnvValue(shell.Config.Env, sessionplan.HostWorkspaceEnv)
 	}
 	warnIfNewProfile(hostBestEffort(), profile)
 	return startSession(sessionIntent{
@@ -162,14 +169,14 @@ func reportHerdrReplaced(w io.Writer, plan *sessionplan.SessionPlan) {
 	}
 }
 
-// runningHerdrCoreShellOf returns the env of the running Herdr Core Shell of
-// profile, or an error naming the command that starts one.
-func runningHerdrCoreShellOf(profile *mountplan.Profile) ([]string, error) {
+// runningHerdrCoreShellOf returns the running Herdr Core Shell of profile, or
+// an error naming the command that starts one.
+func runningHerdrCoreShellOf(profile *mountplan.Profile) (dockercontainer.InspectResponse, error) {
 	name, err := sessionplan.HerdrCoreContainerName(profile)
 	if err != nil {
-		return nil, err
+		return dockercontainer.InspectResponse{}, err
 	}
-	return runningSingletonEnv(name, "", "no Herdr Core Shell "+name+" is running: start it with toolbox herdr")
+	return runningSingleton(name, "", "no Herdr Core Shell "+name+" is running: start it with toolbox herdr")
 }
 
 // addHerdrMachine registers the Herdr Core Shell called shell with the host's
@@ -278,7 +285,7 @@ func init() {
 	herdrCmd.Flags().BoolVar(&herdrReregister, "reregister", false,
 		"remove the machine from the host's herdr-core and add it again, reinstalling hc in the Shell")
 	herdrShellCmd.Flags().StringSliceVar(&herdrShellShare, "share", nil,
-		"under --profile, the --share the Herdr Core Shell was started with")
+		"under --profile, the --share the Herdr Core Shell was started with; one it records needs no flag, and a different set is refused")
 	herdrCmd.AddCommand(herdrStopCmd, herdrShellCmd)
 	rootCmd.AddCommand(herdrCmd)
 }

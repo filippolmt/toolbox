@@ -1,6 +1,7 @@
 package mountplan
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -220,5 +221,20 @@ func TestShareCovers(t *testing.T) {
 		if got := shareCovers(c.shared, c.name); got != c.want {
 			t.Errorf("shareCovers(%v, %q) = %v, want %v", c.shared, c.name, got, c.want)
 		}
+	}
+}
+
+// CanonicalShare spells a --share set one way, without the tokens that change
+// no bind, so SameShare tells sets apart only by the binds they keep shared.
+func TestCanonicalShareDropsTokensThatChangeNoBind(t *testing.T) {
+	got := CanonicalShare([]string{"gh", "", "bridge", "rtk", "rtk-data", "claude", "gh"})
+	if want := []string{"claude", "gh"}; !slices.Equal(got, want) {
+		t.Errorf("CanonicalShare = %q, want %q", got, want)
+	}
+	if !SameShare([]string{"bridge", "gh"}, []string{"gh", ""}) {
+		t.Error("SameShare tells apart two sets that keep the same binds shared")
+	}
+	if SameShare([]string{"gh"}, []string{"claude"}) {
+		t.Error("SameShare calls two different sets the same")
 	}
 }

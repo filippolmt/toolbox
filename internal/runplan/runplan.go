@@ -10,13 +10,17 @@
 // two never disagree on which containers the daemon removes. Lifecycle
 // dispatches on the typed Op rather than re-deriving the branch inline.
 //
-// It also owns the Detached Shell label, for the same reason: every reader
-// and the one writer share a single spelling.
+// It also owns the Detached Shell label and the share label, for the same
+// reason: every reader and the one writer share a single spelling.
 package runplan
 
 import (
+	"strings"
+
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
+
+	"github.com/filippolmt/toolbox/internal/mountplan"
 )
 
 // Action enumerates the three terminal outcomes Compute can return.
@@ -90,6 +94,34 @@ func IsDetached(inspect container.InspectResponse) bool {
 // DetachedLabels is the label set that marks a container as a Detached Shell.
 func DetachedLabels() map[string]string {
 	return map[string]string{detachedLabel: detachedValue}
+}
+
+// shareLabel records the --share set a Detached Shell was created with, so a
+// command that plans it again keeps its binds. → CONTEXT.md, Detached Shell.
+const shareLabel = "toolbox.share"
+
+// ShareLabels is the label set that records share in its canonical form
+// (mountplan.CanonicalShare), comma-joined, so the same set always reads the
+// same. An empty set is recorded too, as an empty value.
+func ShareLabels(share []string) map[string]string {
+	return map[string]string{shareLabel: strings.Join(mountplan.CanonicalShare(share), ",")}
+}
+
+// Share returns the share set an inspected container records, and whether it
+// records one: a Shell created before the label records none, nil Config
+// included.
+func Share(inspect container.InspectResponse) ([]string, bool) {
+	if inspect.Config == nil {
+		return nil, false
+	}
+	v, ok := inspect.Config.Labels[shareLabel]
+	switch {
+	case !ok:
+		return nil, false
+	case v == "":
+		return []string{}, true
+	}
+	return strings.Split(v, ","), true
 }
 
 // Compute derives the Op from a ContainerInspect result.

@@ -2,6 +2,7 @@ package mountplan
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -59,6 +60,31 @@ func (p *Profile) EffectiveShare() []string {
 		return []string{"bridge"}
 	}
 	return append(append([]string(nil), p.Share...), "bridge")
+}
+
+// CanonicalShare is the one spelling of a --share set: sorted, without
+// repeats, and without the tokens that change no bind (an empty one, the
+// bridge EffectiveShare always adds, a retired RTK name). Two sets with the
+// same canonical form plan the same binds; the converse does not hold, since
+// a token also covers its "<token>-" mounts ("cf" and "cf-auth,cf-config").
+func CanonicalShare(share []string) []string {
+	kept := slices.DeleteFunc(slices.Clone(share), func(t string) bool {
+		return t == "" || t == "bridge" || isLegacyRTKName(t)
+	})
+	return slices.Compact(slices.Sorted(slices.Values(kept)))
+}
+
+// SameShare reports whether two --share sets are the same once canonical.
+func SameShare(a, b []string) bool {
+	return slices.Equal(CanonicalShare(a), CanonicalShare(b))
+}
+
+// ProfileShare returns p.Share, or nil for a nil profile.
+func ProfileShare(p *Profile) []string {
+	if p == nil {
+		return nil
+	}
+	return p.Share
 }
 
 // ProfileName returns p.Name, or "" for a nil profile — safe to call without a

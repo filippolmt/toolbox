@@ -1602,6 +1602,39 @@ func TestShellDetachedCreatesWithoutExec(t *testing.T) {
 	}
 }
 
+// A detached create records the plan's --share set beside the Detached Shell
+// label, so a command that plans the Shell again can keep its binds.
+func TestShellDetachedRecordsItsShareSet(t *testing.T) {
+	_, restore := stubExecShell()
+	defer restore()
+
+	var labels map[string]string
+	mock := &mockClient{
+		inspectFn: func(context.Context, string) (container.InspectResponse, error) {
+			return container.InspectResponse{}, &dockertest.NotFoundError{Msg: "no such container"}
+		},
+		imgInspFn: func(context.Context, string) (client.ImageInspectResult, error) {
+			return client.ImageInspectResult{}, nil
+		},
+		createFn: func(_ context.Context, cfg *container.Config, _ *container.HostConfig, _ string) (container.CreateResponse, error) {
+			labels = cfg.Labels
+			return container.CreateResponse{ID: "new123"}, nil
+		},
+		startFn: func(context.Context, string, client.ContainerStartOptions) error { return nil },
+	}
+
+	plan := testPlan(t, testWorkspace(t), nil)
+	plan.Detached = true
+	plan.Share = []string{"gh", "claude"}
+	if _, err := Shell(context.Background(), mock, plan); err != nil {
+		t.Fatalf("Shell() error: %v", err)
+	}
+	// The literals, not the constants: the labels outlive the binary that wrote them.
+	if labels["toolbox.detached"] != "true" || labels["toolbox.share"] != "claude,gh" {
+		t.Errorf("create labels = %v, want toolbox.detached=true and toolbox.share=claude,gh", labels)
+	}
+}
+
 // A detached plan that finds its name held by an ordinary Shell must not hand
 // that Shell back as detached: the next terminal exit would remove it.
 func TestShellDetachedRefusesAnUnlabelledContainer(t *testing.T) {

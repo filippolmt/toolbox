@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,9 +15,11 @@ import (
 	cerrdefs "github.com/containerd/errdefs"
 	dockercontainer "github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
+	"github.com/spf13/cobra"
 
 	"github.com/filippolmt/toolbox/internal/config"
 	"github.com/filippolmt/toolbox/internal/container"
+	"github.com/filippolmt/toolbox/internal/mountplan"
 	"github.com/filippolmt/toolbox/internal/orca"
 	"github.com/filippolmt/toolbox/internal/reload"
 	"github.com/filippolmt/toolbox/internal/runplan"
@@ -327,7 +330,8 @@ func TestOrcaShellWithoutAnOrcaShellPointsAtToolboxOrca(t *testing.T) {
 type runningOrcaDaemon struct {
 	stubDaemon
 	version, workspace string
-	env                []string // more env on the running container
+	env                []string          // more env on the running container
+	labels             map[string]string // more labels on the running container
 }
 
 func (d runningOrcaDaemon) ContainerInspect(context.Context, string, client.ContainerInspectOptions) (client.ContainerInspectResult, error) {
@@ -336,7 +340,7 @@ func (d runningOrcaDaemon) ContainerInspect(context.Context, string, client.Cont
 		HostConfig: &dockercontainer.HostConfig{AutoRemove: true},
 		State:      &dockercontainer.State{Running: true},
 		Config: &dockercontainer.Config{
-			Labels: runplan.DetachedLabels(),
+			Labels: mergeLabels(runplan.DetachedLabels(), d.labels),
 			Env:    append([]string{sessionplan.OrcaVersionEnv + "=" + d.version, sessionplan.HostWorkspaceEnv + "=" + d.workspace}, d.env...),
 		},
 	}}, nil
@@ -383,6 +387,96 @@ func TestOrcaShellPlansTheRunningOrcaShellAndReentersIt(t *testing.T) {
 	want := []string{"/usr/local/bin/toolbox", "orca", "shell", "--profile", "work"}
 	if !slices.Equal(exec.argv, want) {
 		t.Errorf("reload argv = %q, want %q", exec.argv, want)
+	}
+}
+
+func mergeLabels(base, more map[string]string) map[string]string {
+	maps.Copy(base, more)
+	return base
+}
+
+// shareCase is a `<cmd> shell` against a running singleton Shell: the --share
+// set it records (nil: created before the record), the --share flag, and the
+// share set the terminal must be planned with, or the refusal it must meet.
+type shareCase struct {
+	label    string
+	recorded []string
+	flag     []string
+	want     []string
+	refusal  string
+}
+
+var shareCases = []shareCase{
+	{label: "no flag takes the recorded set", recorded: []string{"gh"}, want: []string{"gh"}},
+	{label: "the same set proceeds", recorded: []string{"gh"}, flag: []string{"gh"}, want: []string{"gh"}},
+	{label: "another set is refused", recorded: []string{"gh"}, flag: []string{"claude"}, refusal: "was started with --share gh"},
+	{label: "a set on a Shell started without one is refused", recorded: []string{}, flag: []string{"gh"}, refusal: "was started without --share"},
+	{label: "an unlabelled Shell takes the flag", flag: []string{"gh"}, want: []string{"gh"}},
+	// bridge is always shared, and an empty token names nothing: neither
+	// changes the binds, so neither is a different set.
+	{label: "the always-shared bridge is no different set", recorded: []string{"gh"}, flag: []string{"bridge", "gh"}, want: []string{"gh"}},
+	{label: "an empty token is no different set", recorded: []string{"gh"}, flag: []string{"gh", ""}, want: []string{"gh"}},
+}
+
+// runShareCase runs a `<cmd> shell` share case: run is the subcommand cmd,
+// under --profile work, with its --share variable share set to the flag,
+// against a running Shell carrying labels.
+func runShareCase(t *testing.T, tc shareCase, cmd *cobra.Command, share *[]string, attached **sessionplan.SessionPlan, stop string, run func(labels map[string]string) error) {
+	t.Helper()
+	origShare := *share
+	t.Cleanup(func() { *share = origShare })
+	*share = tc.flag
+	cmd.InheritedFlags() // merges the persistent --profile, as cobra's parse does
+	if err := cmd.Flags().Set("profile", "work"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cmd.Flags().Lookup("profile").Changed = false })
+	var labels map[string]string
+	if tc.recorded != nil {
+		labels = runplan.ShareLabels(tc.recorded)
+	}
+	err := run(labels)
+	p := *attached
+	if tc.refusal != "" {
+		if err == nil || !strings.Contains(err.Error(), tc.refusal) || !strings.Contains(err.Error(), stop) {
+			t.Fatalf("err = %v, want a refusal saying %q and naming %s", err, tc.refusal, stop)
+		}
+		if p != nil {
+			t.Error("a refused --share reached the attach")
+		}
+		return
+	}
+	if p == nil {
+		t.Fatalf("no attach: %v", err)
+	}
+	if !slices.Equal(p.Share, tc.want) {
+		t.Errorf("planned share = %q, want %q", p.Share, tc.want)
+	}
+	// The binds follow: gh stays on the host's root, not the profile's.
+	i := slices.IndexFunc(p.Binds, func(b mountplan.Bind) bool { return b.Target == "/home/toolbox/.config/gh" })
+	if i < 0 {
+		t.Fatal("no gh bind planned")
+	}
+	if strings.Contains(p.Binds[i].Source, "profiles") {
+		t.Errorf("gh bind = %s, want it on the host's ~/.toolbox root", p.Binds[i])
+	}
+}
+
+// `toolbox orca shell` plans with the --share set the running Orca Shell
+// records, and refuses one that differs; one created before the record keeps
+// the flag's.
+func TestOrcaShellPlansTheRecordedShareSet(t *testing.T) {
+	for _, tc := range shareCases {
+		t.Run(tc.label, func(t *testing.T) {
+			attached, _ := orcaHarness(t, "", "")
+			ws := sessionWorkspace(t, "src")
+			runShareCase(t, tc, orcaShellCmd, &orcaShellShare, attached, "toolbox orca stop", func(labels map[string]string) error {
+				newDockerClient = func() (client.APIClient, error) {
+					return runningOrcaDaemon{version: "v1.4.262", workspace: ws, labels: labels}, nil
+				}
+				return runOrcaShell(orcaShellCmd, nil)
+			})
+		})
 	}
 }
 
