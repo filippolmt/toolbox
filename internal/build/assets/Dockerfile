@@ -338,7 +338,7 @@ RUN set -eux; \
       printf '%s\n' \
         '' \
         '<!-- toolbox-gh-monitoring -->' \
-        '## Watching checks (Toolbox)' \
+        '## Watching checks and PR state (Toolbox)' \
         '' \
         'Use compact output and propagate the run'"'"'s exit status:' \
         '' \
@@ -351,6 +351,15 @@ RUN set -eux; \
         'the agent context. On failure, use `gh run view "$run_id" --repo "$repo" --log-failed`' \
         'and quote only the relevant, redacted failure lines. Verify that the checked' \
         'run'"'"'s `headSha` matches the pushed commit before declaring CI green.' \
+        '' \
+        '`gh pr checks <n> --watch` exits at once with "no checks reported" while the' \
+        'checks of a fresh push are not registered yet. Find the runs with' \
+        '`gh run list --commit "$sha"`, then `gh run watch` each one.' \
+        '' \
+        'Before pushing to a branch that already has a PR, check' \
+        '`gh pr view "$branch" --json state -q .state`. A push to the branch of a' \
+        '`MERGED` PR reaches no PR, and if it was squash-merged, none of its commits are' \
+        'on the default branch (only their squashed copy). Start a new branch from it.' \
         >> /out/usr/local/share/toolbox/skills/gh/SKILL.md; \
       test -s /out/usr/local/share/toolbox/skills/gh/SKILL.md; \
       chmod -R a+rX /out/usr/local/share/toolbox; \
