@@ -124,34 +124,41 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 	return startSession(sessionIntent{
 		Plan: sessionplan.PlanInput{Cfg: cfg, Workspace: ws, Profile: profile, HerdrCore: true, HerdrRunning: running},
 		Around: func(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan) (func() error, error) {
-			res, err := cli.ContainerInspect(ctx, plan.ContainerName, client.ContainerInspectOptions{})
-			joined := err == nil && res.Container.State != nil && res.Container.State.Running && runplan.IsDetached(res.Container)
-			return func() error {
-				// A Shell a Detached Shell Refresh replaced is one this run
-				// created: no join report, and its machine is updated. A
-				// re-read that fails proves neither, so it says nothing and
-				// leaves the binary probe to decide the machine.
-				var replaced, unread bool
-				if joined {
-					replaced, unread = rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID)
-				}
-				w, join := cmd.OutOrStdout(), joined && !replaced && !unread
-				switch {
-				case join: // its Config held the detached label
-					reportHerdrJoin(w, plan, res.Container.Config.Env)
-				case !unread: // replaced, or a Shell gone since the inspect above created from it
-					reportHerdrCreated(w, plan)
-				}
-				if !unread { // what both reports vouch for, the --share set kept too
-					reportKeptShare(w, herdrCoreShellKind, plan, asked)
-				}
-				if join {
-					reportHerdrPredatesHcHost(w, res.Container.Config.Env)
-				}
-				return addHerdrMachine(ctx, cli, plan.ContainerName, !joined || replaced, w)
-			}, nil
+			return awaitHerdr(ctx, cli, plan, cmd, asked)
 		},
 	})
+}
+
+// awaitHerdr reads whether the start joins a running Herdr Core Shell, and
+// returns what runs after it: the report of the Shell it joined or created
+// (asked is a --share the running Shell does not record), then its machine.
+func awaitHerdr(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, cmd *cobra.Command, asked []string) (func() error, error) {
+	res, err := cli.ContainerInspect(ctx, plan.ContainerName, client.ContainerInspectOptions{})
+	joined := err == nil && res.Container.State != nil && res.Container.State.Running && runplan.IsDetached(res.Container)
+	return func() error {
+		// A Shell a Detached Shell Refresh replaced is one this run
+		// created: no join report, and its machine is updated. A
+		// re-read that fails proves neither, so it says nothing and
+		// leaves the binary probe to decide the machine.
+		var replaced, unread bool
+		if joined {
+			replaced, unread = rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID)
+		}
+		w, join := cmd.OutOrStdout(), joined && !replaced && !unread
+		switch {
+		case join: // its Config held the detached label
+			reportHerdrJoin(w, plan, res.Container.Config.Env)
+		case !unread: // replaced, or a Shell gone since runHerdr's inspect created from it
+			reportHerdrCreated(w, plan)
+		}
+		if !unread { // what both reports vouch for, the --share set kept too
+			reportKeptShare(w, herdrCoreShellKind, plan, asked)
+		}
+		if join {
+			reportHerdrPredatesHcHost(w, res.Container.Config.Env)
+		}
+		return addHerdrMachine(ctx, cli, plan.ContainerName, !joined || replaced, w)
+	}, nil
 }
 
 // reportHerdrJoin says the Herdr Core Shell was already running and on which
