@@ -79,10 +79,11 @@ after the server's identity changed. The Orca Shell must be running.`,
 	RunE: runOrcaPair,
 }
 
-// runOrca validates the flags before any container work (only an inspect for
-// a running Orca Shell, whose --share set under a profile and, when the
-// command resolves none, version and workspace it keeps), then opens the Orca Shell through
-// startSession like `shell` does; the session plan makes it the Orca Shell.
+// runOrca validates the flags before any container work (only an inspect of a
+// running Orca Shell: under a profile for its --share set, and for the version
+// and workspace the command does not resolve), then opens the Orca Shell
+// through startSession like `shell` does; the session plan makes it the Orca
+// Shell.
 func runOrca(cmd *cobra.Command, args []string) error {
 	profile, err := resolveShellProfile(cmd, orcaProfile, orcaShare)
 	if err != nil {
