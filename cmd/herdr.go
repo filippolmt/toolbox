@@ -163,7 +163,7 @@ func reportHerdrJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []st
 	served := sessionplan.EnvValue(runningEnv, sessionplan.HostWorkspaceEnv)
 	_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s is already running on %s", plan.ContainerName, served)
 	if want := plan.RequestedWorkspace; want != "" && !sessionplan.SameWorkspace(want, served) {
-		_, _ = fmt.Fprintf(w, "; it keeps %s; to mount %s, toolbox herdr stop first", served, want)
+		_, _ = fmt.Fprintf(w, "; it keeps %s; to mount %s, %s first", served, want, config.HerdrCoreShell.Stop())
 	}
 	_, _ = fmt.Fprintln(w, ".")
 }
@@ -172,7 +172,7 @@ func reportHerdrJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []st
 // Host Terminal Relay's return address needs a recreate for hc-host.
 func reportHerdrPredatesHcHost(w io.Writer, runningEnv []string) {
 	if sessionplan.EnvValue(runningEnv, sessionplan.HerdrMachineEnv) == "" {
-		_, _ = fmt.Fprintf(w, "It predates hc-host (it has no %s): toolbox herdr stop, then toolbox herdr, to reach the host's agents from it.\n", sessionplan.HerdrMachineEnv)
+		_, _ = fmt.Fprintf(w, "It predates hc-host (it has no %s): %s, then %s, to reach the host's agents from it.\n", sessionplan.HerdrMachineEnv, config.HerdrCoreShell.Stop(), config.HerdrCoreShell.Command)
 	}
 }
 
@@ -184,7 +184,7 @@ func reportHerdrPredatesHcHost(w io.Writer, runningEnv []string) {
 func reportHerdrCreated(w io.Writer, plan *sessionplan.SessionPlan) {
 	served := sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv)
 	if want := plan.RequestedWorkspace; want != "" && !sessionplan.SameWorkspace(want, served) {
-		_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s runs on %s; to mount %s, toolbox herdr stop first.\n", plan.ContainerName, served, want)
+		_, _ = fmt.Fprintf(w, "The %s %s runs on %s; to mount %s, %s first.\n", config.HerdrCoreShell.Label, plan.ContainerName, served, want, config.HerdrCoreShell.Stop())
 	}
 }
 

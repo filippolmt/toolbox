@@ -183,7 +183,7 @@ func servePairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 		return errors.Join(err, container.StopByName(ctx, cli, plan.ContainerName))
 	}
 	if err != nil {
-		return fmt.Errorf("%w (the Orca Shell %s keeps running; toolbox orca stop removes it)", err, plan.ContainerName)
+		return fmt.Errorf("%w (the %s %s keeps running; %s removes it)", err, config.OrcaShell.Label, plan.ContainerName, config.OrcaShell.Stop())
 	}
 	report()
 	if warnings, err := orca.Warnings(logPath, offset); err == nil {
@@ -363,11 +363,11 @@ func reportJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []string)
 	running := sessionplan.EnvValue(runningEnv, sessionplan.OrcaVersionEnv)
 	_, _ = fmt.Fprintf(w, "The Orca Shell %s is already running Orca %s", plan.ContainerName, running)
 	if want := sessionplan.EnvValue(plan.Env, sessionplan.OrcaVersionEnv); want != running {
-		_, _ = fmt.Fprintf(w, "; to run %s, toolbox orca stop first", want)
+		_, _ = fmt.Fprintf(w, "; to run %s, %s first", want, config.OrcaShell.Stop())
 	}
 	served := sessionplan.EnvValue(runningEnv, sessionplan.HostWorkspaceEnv)
 	if want := sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv); !sessionplan.SameWorkspace(want, served) {
-		_, _ = fmt.Fprintf(w, "; it keeps serving %s; to serve %s, toolbox orca stop first", served, want)
+		_, _ = fmt.Fprintf(w, "; it keeps serving %s; to serve %s, %s first", served, want, config.OrcaShell.Stop())
 	}
 	_, _ = fmt.Fprintln(w, ".")
 }
