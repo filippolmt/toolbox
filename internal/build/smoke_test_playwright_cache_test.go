@@ -10,12 +10,14 @@ import (
 // Playwright browser volume on the cache 40-playwright-cli.sh syncs into.
 const smokePlaywrightCacheMount = `-v "${PW_CACHE_MOUNT}"`
 
-// TestSmokeTestContainersShareOnePlaywrightCache: every container whose
+// TestSmokeTestInitContainersMountTheSharedPlaywrightCache: every container whose
 // entrypoint runs init.d goes through 40-playwright-cli.sh, which downloads
 // Chromium into an empty cache. Mounting one volume in all of them makes the
 // first container pay the download and the rest find its sentinel. A container
-// started with --entrypoint skips init.d and needs no mount.
-func TestSmokeTestContainersShareOnePlaywrightCache(t *testing.T) {
+// started with --entrypoint skips init.d and needs no mount. This test holds
+// the mounts; that the cache is shared is shown by smoke-test.sh itself, which
+// fails unless its first container syncs Chromium, and by one sync line per run.
+func TestSmokeTestInitContainersMountTheSharedPlaywrightCache(t *testing.T) {
 	b, err := os.ReadFile(smokeTestFile)
 	if err != nil {
 		t.Fatalf("read smoke-test.sh: %v", err)

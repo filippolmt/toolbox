@@ -26,16 +26,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# One Playwright browser cache for the whole run: every container whose
-# entrypoint runs init.d mounts it, so 40-playwright-cli.sh downloads Chromium
-# into the empty volume once and the later containers find its sentinel
-# (TestSmokeTestContainersShareOnePlaywrightCache). A named volume, since a
-# host path would resolve on the host from a toolbox shell; docker names it,
-# so parallel runs never share one. Its mount point does not exist in the
-# image, so it starts root-owned: open it to every UID the checks run as.
+# One Playwright browser cache for the whole run, mounted in every container
+# that runs init.d, on the directory 40-playwright-cli.sh resolves; root opens
+# it to every UID. Why: docs/internals/shell-start.md#playwright-browser-cache-sync
 PW_CACHE=$(docker volume create --label toolbox-smoke=playwright-cache)
-docker run --rm --user 0 --entrypoint chmod -v "${PW_CACHE}:/cache" "${IMAGE}" 0777 /cache
-PW_CACHE_MOUNT="${PW_CACHE}:/home/toolbox/.cache/ms-playwright"
+PW_CACHE_DIR=$(docker run --rm --user 0 --entrypoint sh -v "${PW_CACHE}:/cache" "${IMAGE}" \
+    -c 'chmod 0777 /cache && printf %s "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"')
+PW_CACHE_MOUNT="${PW_CACHE}:${PW_CACHE_DIR}"
 
 echo "=== Toolbox Smoke Test ==="
 echo "Image: ${IMAGE}"
@@ -1019,6 +1016,10 @@ echo "=== Results: ${PASS} passed, ${FAIL} failed, ${SKIP} skipped ==="
 # its exit code.
 grep -q "^=== Results:" "${SMOKE_LOG}" \
   || { echo "FAILED: the check block ended before its own Results line — its single-quoted body was truncated, so an unknown number of checks and the FAIL gate never ran"; exit 1; }
+# The first container meets the shared Playwright cache empty, so its init.d
+# must still go through the Chromium sync a real first shell runs.
+grep -q "playwright: syncing Chromium" "${SMOKE_LOG}" \
+  || { echo "FAILED: the first container did not sync Chromium into the empty shared Playwright cache"; exit 1; }
 
 echo ""
 echo "=== Signal handling check (SIGTERM propagates via tini) ==="
