@@ -142,7 +142,7 @@ func awaitHerdr(ctx context.Context, cli client.APIClient, plan *sessionplan.Ses
 		join, replaced, unread := start.settle(ctx, cli, plan.ContainerName)
 		switch {
 		case join:
-			reportHerdrJoin(w, plan, start.running.Config.Env)
+			reportHerdrJoin(w, plan, start.found.Config.Env)
 		case !unread: // created: replaced, new, or new in place of one gone since runHerdr's inspect
 			reportHerdrCreated(w, plan)
 		}
@@ -150,7 +150,7 @@ func awaitHerdr(ctx context.Context, cli client.APIClient, plan *sessionplan.Ses
 			reportKeptShare(w, herdrCoreShellKind, plan, asked)
 		}
 		if join {
-			reportHerdrPredatesHcHost(w, start.running.Config.Env)
+			reportHerdrPredatesHcHost(w, start.found.Config.Env)
 		}
 		return addHerdrMachine(ctx, cli, plan.ContainerName, !start.joining || replaced, w)
 	}, nil

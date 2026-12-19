@@ -161,7 +161,7 @@ func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 		}
 		report := func() {
 			if join {
-				reportJoin(cmd.OutOrStdout(), plan, start.running.Config.Env)
+				reportJoin(cmd.OutOrStdout(), plan, start.found.Config.Env)
 			}
 			if !unread {
 				reportKeptShare(cmd.OutOrStdout(), orcaShellKind, plan, asked)
@@ -197,10 +197,11 @@ func servePairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 }
 
 // startJoin is what a singleton Shell's start found under the plan's name
-// before it: joining when the Shell runs detached there (running, its
-// inspect), so the start joins it or a Detached Shell Refresh replaces it.
+// before it: found, that inspect (zero when it failed), and joining when it
+// is the Shell running detached, so the start joins it or a Detached Shell
+// Refresh replaces it.
 type startJoin struct {
-	running dockercontainer.InspectResponse
+	found   dockercontainer.InspectResponse
 	joining bool
 }
 
@@ -208,7 +209,7 @@ type startJoin struct {
 func inspectJoin(ctx context.Context, cli client.APIClient, name string) startJoin {
 	res, err := cli.ContainerInspect(ctx, name, client.ContainerInspectOptions{})
 	c := res.Container
-	return startJoin{running: c, joining: err == nil && c.State != nil && c.State.Running && runplan.IsDetached(c)}
+	return startJoin{found: c, joining: err == nil && c.State != nil && c.State.Running && runplan.IsDetached(c)}
 }
 
 // settle reads the Shell a start was joining again after its session:
@@ -222,7 +223,7 @@ func (s startJoin) settle(ctx context.Context, cli client.APIClient, name string
 		return false, false, false
 	}
 	after, err := cli.ContainerInspect(ctx, name, client.ContainerInspectOptions{})
-	replaced, unread = err == nil && after.Container.ID != s.running.ID, err != nil
+	replaced, unread = err == nil && after.Container.ID != s.found.ID, err != nil
 	return !replaced && !unread, replaced, unread
 }
 
