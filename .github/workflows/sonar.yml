@@ -47,8 +47,9 @@ jobs:
             exit 0
           fi
           echo "::add-mask::$SONAR_HOST_URL"
-          # Not a pipe, for actionlint's shellcheck (SC2337): grep -q exiting
-          # early can SIGPIPE curl, and with pipefail that reads UP as down.
+          # A here-string, not a pipe: a lint fix for actionlint's shellcheck
+          # (SC2337), which assumes pipefail. This step runs `bash -e` without
+          # it, so the pipe's SIGPIPE race could not flip the result here.
           if grep -q '"status":"UP"' <<<"$(curl -sSf -m 10 "$SONAR_HOST_URL/api/system/status")"; then
             echo 'up=true' >> "$GITHUB_OUTPUT"
           else
