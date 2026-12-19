@@ -1019,7 +1019,7 @@ grep -q "^=== Results:" "${SMOKE_LOG}" \
 # must go through the Chromium sync a real first shell runs, and land it in the
 # volume: without the sentinel there, every later container would sync again.
 docker run --rm --entrypoint test -v "${PW_CACHE_VOLUME}:/cache" "${IMAGE}" -f /cache/.toolbox-chromium-version \
-  || { echo "FAILED: the first container did not sync Chromium into the shared Playwright cache volume (see its playwright line above), so every later container would download it again"; exit 1; }
+  || { echo "FAILED: no Chromium sentinel in the shared Playwright cache volume after the first container: the volume is mounted on ${PW_CACHE_DIR}, which is not where init.d synced, so every later container would download Chromium again"; exit 1; }
 
 echo ""
 echo "=== Signal handling check (SIGTERM propagates via tini) ==="
