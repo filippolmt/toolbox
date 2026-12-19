@@ -63,7 +63,7 @@ func smokeRunCacheError(run string) string {
 
 func TestSmokeRunCacheError(t *testing.T) {
 	for run, broken := range map[string]bool{
-		`docker run --rm -v "${PW_CACHE_MOUNT}" "${IMAGE}" bash -c '`:                 false,
+		`docker run --rm -v "${PW_CACHE_MOUNT}" "${IMAGE}" bash -c '`:                   false,
 		`cid=$(docker run -d --entrypoint sleep "${IMAGE}" 3600)`:                       false,
 		`docker run --rm --entrypoint test -v "${PW_CACHE_VOLUME}:/c" "${IMAGE}" -f /c`: false,
 		`docker run --rm "${IMAGE}" bash -c '`:                                          true,
