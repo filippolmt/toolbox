@@ -144,32 +144,26 @@ func runOrca(cmd *cobra.Command, args []string) error {
 func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, cmd *cobra.Command, asked []string) (func() error, error) {
 	logPath := plan.OrcaLogPath()
 	var offset int64
-	res, err := cli.ContainerInspect(ctx, plan.ContainerName, client.ContainerInspectOptions{})
-	joining := err == nil && res.Container.State != nil && res.Container.State.Running && runplan.IsDetached(res.Container)
+	start := inspectJoin(ctx, cli, plan.ContainerName)
 	if info, statErr := os.Stat(logPath); statErr == nil {
 		offset = info.Size()
 	}
 	return func() error {
 		// A re-read that fails proves no replacement: the join stands, as
 		// toolbox herdr reads it, but no "already running" line vouches for it.
-		// The kept --share set is reported for a Shell the re-read confirms
-		// joined or replaced, as the join report is for one it confirms joined,
-		// and for one this start created: one gone since runOrca's inspect is
-		// created with the set planned from it. A joined Shell has a Config:
-		// runplan.IsDetached read its labels.
-		join, kept := false, !joining
-		if joining {
-			replaced, unread := rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID)
-			if !replaced {
-				offset = 0
-			}
-			join, kept = !replaced && !unread, !unread
+		// The kept --share set is reported unless the re-read failed: for a
+		// Shell it confirms joined or replaced, and for one this start
+		// created, since one gone since runOrca's inspect is created with the
+		// set planned from it.
+		join, replaced, unread := start.settle(ctx, cli, plan.ContainerName)
+		if start.joining && !replaced {
+			offset = 0
 		}
 		report := func() {
 			if join {
-				reportJoin(cmd.OutOrStdout(), plan, res.Container.Config.Env)
+				reportJoin(cmd.OutOrStdout(), plan, start.running.Config.Env)
 			}
-			if kept {
+			if !unread {
 				reportKeptShare(cmd.OutOrStdout(), orcaShellKind, plan, asked)
 			}
 		}
@@ -202,12 +196,34 @@ func servePairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 	return pairOrcaShell(ctx, cli, plan.ContainerName, serving, false, cmd)
 }
 
-// rereadJoined reads the Detached Shell a run joined again after its session:
+// startJoin is what a singleton Shell's start found under the plan's name
+// before it: joining when the Shell runs detached there (running, its
+// inspect), so the start joins it or a Detached Shell Refresh replaces it.
+type startJoin struct {
+	running dockercontainer.InspectResponse
+	joining bool
+}
+
+// inspectJoin reads the singleton Shell named name before its start.
+func inspectJoin(ctx context.Context, cli client.APIClient, name string) startJoin {
+	res, err := cli.ContainerInspect(ctx, name, client.ContainerInspectOptions{})
+	c := res.Container
+	return startJoin{running: c, joining: err == nil && c.State != nil && c.State.Running && runplan.IsDetached(c)}
+}
+
+// settle reads the Shell a start was joining again after its session:
 // replaced when a Detached Shell Refresh put another container in its place,
-// unread when the re-read failed.
-func rereadJoined(ctx context.Context, cli client.APIClient, name, id string) (replaced, unread bool) {
+// unread when the re-read failed, which proves neither, and join when the
+// re-read confirms the join (the joined Shell's Config is set:
+// runplan.IsDetached read its labels). All false for a start that was not
+// joining.
+func (s startJoin) settle(ctx context.Context, cli client.APIClient, name string) (join, replaced, unread bool) {
+	if !s.joining {
+		return false, false, false
+	}
 	after, err := cli.ContainerInspect(ctx, name, client.ContainerInspectOptions{})
-	return err == nil && after.Container.ID != id, err != nil
+	replaced, unread = err == nil && after.Container.ID != s.running.ID, err != nil
+	return !replaced && !unread, replaced, unread
 }
 
 var orcaShellCmd = &cobra.Command{
