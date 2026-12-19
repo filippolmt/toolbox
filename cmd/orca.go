@@ -98,21 +98,19 @@ func runOrca(cmd *cobra.Command, args []string) error {
 	}
 	noVersion := err != nil
 	noWorkspace := ws == "" && cfg.OrcaWorkspace == ""
-	var asked []string // a --share the running Orca Shell does not record
 	// A running Orca Shell keeps its --share set under a profile, and
 	// supplies what the command cannot resolve: it is joined and reported at
 	// its own version and workspace. Without either need there is no inspect.
+	var running dockercontainer.InspectResponse // zero, no Config, when none runs
 	if profile != nil || noVersion || noWorkspace {
-		if running, runErr := runningOrcaShellOf(profile); runErr == nil {
-			asked = keepRecordedShare(running, profile)
-			env := running.Config.Env
-			if noVersion {
-				version, err = sessionplan.EnvValue(env, sessionplan.OrcaVersionEnv), nil
-			}
-			if noWorkspace {
-				ws = sessionplan.EnvValue(env, sessionplan.HostWorkspaceEnv)
-			}
-		}
+		running, _ = runningOrcaShellOf(profile)
+	}
+	asked := keepRecordedShare(running, profile) // a --share it does not record
+	if c := running.Config; c != nil && noVersion {
+		version, err = sessionplan.EnvValue(c.Env, sessionplan.OrcaVersionEnv), nil
+	}
+	if c := running.Config; c != nil && noWorkspace {
+		ws = sessionplan.EnvValue(c.Env, sessionplan.HostWorkspaceEnv)
 	}
 	if err != nil {
 		return &usageError{err: err}
@@ -244,8 +242,8 @@ func runOrcaShell(cmd *cobra.Command, _ []string) error {
 	})
 }
 
-// runningOrcaShellOf returns the running Orca Shell of profile, or an error
-// naming the command that starts one.
+// runningOrcaShellOf returns the running Orca Shell of profile, or a zero
+// inspect and an error naming the command that starts one.
 func runningOrcaShellOf(profile *mountplan.Profile) (dockercontainer.InspectResponse, error) {
 	name, err := sessionplan.OrcaContainerName(profile)
 	if err != nil {
