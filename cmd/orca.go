@@ -80,9 +80,9 @@ after the server's identity changed. The Orca Shell must be running.`,
 }
 
 // runOrca validates the flags before any container work (only an inspect for
-// a running Orca Shell when no version or no workspace resolves), then opens
-// the Orca Shell through startSession like `shell` does; the session plan
-// makes it the Orca Shell.
+// a running Orca Shell, whose --share set and, when the command resolves none,
+// version and workspace it keeps), then opens the Orca Shell through
+// startSession like `shell` does; the session plan makes it the Orca Shell.
 func runOrca(cmd *cobra.Command, args []string) error {
 	profile, err := resolveShellProfile(cmd, orcaProfile, orcaShare)
 	if err != nil {
@@ -93,19 +93,22 @@ func runOrca(cmd *cobra.Command, args []string) error {
 		ws = args[0]
 	}
 	version, err := orca.ResolveVersion(orcaVersion, orcaDesktop)
-	noVersion := err != nil && orcaVersion == ""
+	if err != nil && orcaVersion != "" {
+		return &usageError{err: err}
+	}
+	noVersion := err != nil
 	noWorkspace := ws == "" && cfg.OrcaWorkspace == ""
-	if noVersion || noWorkspace {
-		// What the command cannot resolve, a running Orca Shell supplies: it
-		// is joined and reported at its own version and workspace.
-		if running, runErr := runningOrcaShellOf(profile); runErr == nil {
-			env := running.Config.Env
-			if noVersion {
-				version, err = sessionplan.EnvValue(env, sessionplan.OrcaVersionEnv), nil
-			}
-			if noWorkspace {
-				ws = sessionplan.EnvValue(env, sessionplan.HostWorkspaceEnv)
-			}
+	if running, runErr := runningOrcaShellOf(profile); runErr == nil {
+		// A running Orca Shell keeps its --share set, and supplies what the
+		// command cannot resolve: it is joined and reported at its own
+		// version and workspace.
+		keepRecordedShare(running, profile)
+		env := running.Config.Env
+		if noVersion {
+			version, err = sessionplan.EnvValue(env, sessionplan.OrcaVersionEnv), nil
+		}
+		if noWorkspace {
+			ws = sessionplan.EnvValue(env, sessionplan.HostWorkspaceEnv)
 		}
 	}
 	if err != nil {
@@ -273,6 +276,22 @@ func shareToPlan(running dockercontainer.InspectResponse, flag []string, shell, 
 		return nil, fmt.Errorf("%s was started %s: run it without --share, or %s first to start it with another", shell, startedWith(recorded), stop)
 	}
 	return recorded, nil
+}
+
+// keepRecordedShare plans profile with the --share set the running singleton
+// Shell records, as a start that joins it or refreshes it keeps its binds, and
+// returns the flag's set when it differs, for the report. A Shell created
+// before the record, or no profile, keeps the flag's.
+func keepRecordedShare(running dockercontainer.InspectResponse, profile *mountplan.Profile) (asked []string) {
+	recorded, ok := runplan.Share(running)
+	if profile == nil || !ok {
+		return nil
+	}
+	asked, profile.Share = profile.Share, recorded
+	if len(asked) == 0 || mountplan.SameShare(asked, recorded) {
+		return nil
+	}
+	return asked
 }
 
 // startedWith names a recorded --share set the way a refusal or a report
