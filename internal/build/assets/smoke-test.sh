@@ -858,12 +858,11 @@ check_required "paplay shim" sh -c "test -x /usr/local/bin/paplay && grep -q bri
 # is the whole surface; anything else is a usage error, which is the one
 # message this shim is allowed to print.
 check_required "paplay usage error" sh -c "/usr/local/bin/paplay one two >/dev/null 2>&1; test \$? -eq 2 && echo exit2"
-# CHROME_PATH names the Playwright Chromium wrapper, and the wrapper still
-# finds playwright: exit 3 (browser not downloaded, the CI build case) or a
-# version (a local run over a filled cache) both prove it; a moved package
-# exits 1, a missing node 127. The exec of a real browser is pinned only where
-# the cache is filled, never in CI.
-check_required "playwright-chromium wrapper" sh -c "test \"\$CHROME_PATH\" = /usr/local/bin/playwright-chromium && { /usr/local/bin/playwright-chromium --version; rc=\$?; test \$rc -eq 0 || test \$rc -eq 3; } && echo present"
+# CHROME_PATH names the Playwright Chromium wrapper, and the wrapper execs the
+# real browser: init.d filled the cache before this block, a sync the script
+# requires after it. A moved package exits 1, a missing node 127, a browser not
+# downloaded 3.
+check_required "playwright-chromium wrapper" sh -c "test \"\$CHROME_PATH\" = /usr/local/bin/playwright-chromium && /usr/local/bin/playwright-chromium --version"
 # entrypoint registers the credential helper in the system gitconfig when the
 # bridge is installed — assert the wiring is present.
 check_required "git credential helper wired" sh -c "grep -q 'credential.helper' /usr/local/bin/entrypoint && grep -q git-credential-toolbox /usr/local/bin/entrypoint && echo present"
@@ -1017,10 +1016,10 @@ echo "=== Results: ${PASS} passed, ${FAIL} failed, ${SKIP} skipped ==="
 grep -q "^=== Results:" "${SMOKE_LOG}" \
   || { echo "FAILED: the check block ended before its own Results line — its single-quoted body was truncated, so an unknown number of checks and the FAIL gate never ran"; exit 1; }
 # The first container meets the shared Playwright cache empty, so its init.d
-# must go through the Chromium sync a real first shell runs, and complete it:
-# without the sentinel it writes, every later container would sync again.
-grep -q "^    Chromium synced" "${SMOKE_LOG}" \
-  || { echo "FAILED: the first container did not sync Chromium into the empty shared Playwright cache (see its playwright line above), so every later container would download it again"; exit 1; }
+# must go through the Chromium sync a real first shell runs, and land it in the
+# volume: without the sentinel there, every later container would sync again.
+docker run --rm --entrypoint test -v "${PW_CACHE_VOLUME}:/cache" "${IMAGE}" -f /cache/.toolbox-chromium-version \
+  || { echo "FAILED: the first container did not sync Chromium into the shared Playwright cache volume (see its playwright line above), so every later container would download it again"; exit 1; }
 
 echo ""
 echo "=== Signal handling check (SIGTERM propagates via tini) ==="

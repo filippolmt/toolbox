@@ -15,15 +15,15 @@ const smokePlaywrightCacheMount = `-v "${PW_CACHE_MOUNT}"`
 // Chromium into an empty cache. Mounting one volume in all of them makes the
 // first container pay the download and the rest find its sentinel. A container
 // started with --entrypoint skips init.d and needs no mount. This test holds
-// the mounts; that the cache is shared is shown by smoke-test.sh itself, which
-// fails unless its first container syncs Chromium, and by one sync line per run.
+// the mounts; smoke-test.sh itself fails unless the first container's sync
+// lands its sentinel in the shared volume.
 func TestSmokeTestInitContainersMountTheSharedPlaywrightCache(t *testing.T) {
 	b, err := os.ReadFile(smokeTestFile)
 	if err != nil {
 		t.Fatalf("read smoke-test.sh: %v", err)
 	}
 	runs := 0
-	for _, cmd := range smokeCommandLines(string(b)) {
+	for _, cmd := range smokeCommands(string(b)) {
 		if !strings.Contains(cmd.text, "docker run ") {
 			continue
 		}
@@ -44,9 +44,9 @@ type smokeCommand struct {
 	text string
 }
 
-// smokeCommandLines joins backslash-continued lines into one command each,
+// smokeCommands joins backslash-continued lines into one command each,
 // keeping the number of its first line; comment lines are dropped.
-func smokeCommandLines(src string) []smokeCommand {
+func smokeCommands(src string) []smokeCommand {
 	var out []smokeCommand
 	var cur *smokeCommand
 	for i, line := range strings.Split(src, "\n") {

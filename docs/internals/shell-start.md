@@ -80,7 +80,7 @@ Both are registered as system init scripts (`systemInitScripts` in `internal/cat
 
 The synced Chromium is what the [Playwright Chromium wrapper](image-build.md#playwright-chromium-wrapper) execs.
 
-`smoke-test.sh` starts its containers without the bind, so each would sync from an empty cache. It creates one Docker named volume per run instead (docker picks the name, so parallel runs never share one), mounts it on the directory `40-playwright-cli.sh` resolves in every container whose entrypoint runs init.d, and removes it on exit: the first container syncs from empty, which the script asserts, and the rest find the sentinel (`TestSmokeTestInitContainersMountTheSharedPlaywrightCache`). A named volume, not a host path, because from a toolbox shell the daemon resolves a host path on the host; its mount point is absent from the image, so the volume starts root-owned and a root container opens it to every UID before the first check.
+`smoke-test.sh` starts its containers without the bind, so each would sync from an empty cache. It creates one Docker named volume per run instead (docker picks the name, so parallel runs never share one), mounts it on the directory `40-playwright-cli.sh` resolves in every container whose entrypoint runs init.d, and removes it on exit: the first container syncs from empty, and the script checks that its sentinel landed in the volume, so the rest find it (`TestSmokeTestInitContainersMountTheSharedPlaywrightCache`). A named volume, not a host path, because from a toolbox shell the daemon resolves a host path on the host; its mount point is absent from the image, so the volume starts root-owned and a root container opens it to every UID before the first check.
 
 ## `cf` Cloudflare CLI skill auto-install
 
