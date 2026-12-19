@@ -152,15 +152,15 @@ func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 		// The kept --share set is reported for a Shell the re-read confirms
 		// joined or replaced, as the join report is for one it confirms joined,
 		// and for one this start created: one gone since runOrca's inspect is
-		// created with the set planned from it.
+		// created with the set planned from it. A joined Shell has a Config:
+		// runplan.IsDetached read its labels.
 		join, kept := false, !joining
 		if joining {
 			replaced, unread := rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID)
 			if !replaced {
 				offset = 0
-				join = !unread && res.Container.Config != nil
 			}
-			kept = !unread
+			join, kept = !replaced && !unread, !unread
 		}
 		report := func() {
 			if join {

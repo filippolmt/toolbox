@@ -137,7 +137,7 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 				switch {
 				case replaced, !joined: // a Shell gone since the inspect above is created from it
 					reportHerdrCreated(w, plan, asked)
-				case !unread && res.Container.Config != nil:
+				case !unread: // joined, so its Config held the detached label
 					reportHerdrJoin(w, plan, res.Container.Config.Env, asked)
 				}
 				return addHerdrMachine(ctx, cli, plan.ContainerName, !joined || replaced, w)
