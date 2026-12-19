@@ -482,31 +482,31 @@ func TestOrcaShellPlansTheRecordedShareSet(t *testing.T) {
 
 // startShareCase is a `toolbox <cmd>` start under --profile work: whether a
 // Shell runs, the --share set it records (nil: created before the record),
-// the --share flag, the share set the start must plan, and whether it reports
-// that the Shell keeps its set.
+// the --share flag, the share set the start must plan, and the report that
+// the Shell keeps its set, when the flag asks for another.
 type startShareCase struct {
 	label    string
 	running  bool
 	recorded []string
 	flag     []string
 	want     []string
-	report   bool
+	report   string
 }
 
 var startShareCases = []startShareCase{
 	{label: "no flag takes the recorded set", running: true, recorded: []string{"gh"}, want: []string{"gh"}},
 	{label: "the same set proceeds", running: true, recorded: []string{"gh"}, flag: []string{"gh"}, want: []string{"gh"}},
-	{label: "another set keeps the recorded one and says so", running: true, recorded: []string{"gh"}, flag: []string{"claude"}, want: []string{"gh"}, report: true},
-	{label: "a set on a Shell started without one keeps none and says so", running: true, recorded: []string{}, flag: []string{"gh"}, want: []string{}, report: true},
+	{label: "another set keeps the recorded one and says so", running: true, recorded: []string{"gh"}, flag: []string{"claude"}, want: []string{"gh"}, report: "keeps its binds, as started with --share gh; for --share claude"},
+	{label: "a set on a Shell started without one keeps none and says so", running: true, recorded: []string{}, flag: []string{"gh"}, want: []string{}, report: "keeps its binds, as started without --share; for --share gh"},
 	{label: "an unlabelled Shell takes the flag", running: true, flag: []string{"gh"}, want: []string{"gh"}},
 	{label: "a new Shell takes the flag", flag: []string{"gh"}, want: []string{"gh"}},
 }
 
 // runStartShareCase runs a start share case: run is the start command cmd,
 // under --profile work, with its --share variable share set to the flag,
-// against labels (nil: unlabelled) on a running Shell when tc.running. It
-// returns what the command printed.
-func runStartShareCase(t *testing.T, tc startShareCase, cmd *cobra.Command, share *[]string, attached **sessionplan.SessionPlan, run func(labels map[string]string) error) string {
+// against labels (nil: unlabelled) on a running Shell when tc.running; a
+// report names stop.
+func runStartShareCase(t *testing.T, tc startShareCase, cmd *cobra.Command, share *[]string, attached **sessionplan.SessionPlan, stop string, run func(labels map[string]string) error) {
 	t.Helper()
 	origShare := *share
 	t.Cleanup(func() { *share = origShare })
@@ -541,7 +541,12 @@ func runStartShareCase(t *testing.T, tc startShareCase, cmd *cobra.Command, shar
 	if host := !strings.Contains(p.Binds[i].Source, "profiles"); host != slices.Contains(tc.want, "gh") {
 		t.Errorf("gh bind = %s, want it on the host's root: %v", p.Binds[i], slices.Contains(tc.want, "gh"))
 	}
-	return out.String()
+	switch {
+	case tc.report != "" && !strings.Contains(out.String(), tc.report+", "+stop+" first"):
+		t.Errorf("output %q lacks %q naming %s", out.String(), tc.report, stop)
+	case tc.report == "" && strings.Contains(out.String(), "for --share"):
+		t.Errorf("output %q reports a --share mismatch", out.String())
+	}
 }
 
 // `toolbox orca` on a running Orca Shell plans the --share set it records,
@@ -553,7 +558,7 @@ func TestOrcaPlansTheRecordedShareSet(t *testing.T) {
 			attached, _ := orcaHarness(t, "v1.4.262", "toolbox: orca v1.4.262: start x\n"+
 				`{"type":"orca_server_ready","pairing":{"available":true,"url":"orca://pair#running"}}`+"\n")
 			ws := sessionWorkspace(t, "src")
-			out := runStartShareCase(t, tc, orcaCmd, &orcaShare, attached, func(labels map[string]string) error {
+			runStartShareCase(t, tc, orcaCmd, &orcaShare, attached, "toolbox orca stop", func(labels map[string]string) error {
 				newDockerClient = func() (client.APIClient, error) {
 					if !tc.running {
 						return orcaDaemon{}, nil
@@ -562,7 +567,6 @@ func TestOrcaPlansTheRecordedShareSet(t *testing.T) {
 				}
 				return runOrca(orcaCmd, []string{ws})
 			})
-			_ = out
 		})
 	}
 }

@@ -98,11 +98,12 @@ func runOrca(cmd *cobra.Command, args []string) error {
 	}
 	noVersion := err != nil
 	noWorkspace := ws == "" && cfg.OrcaWorkspace == ""
+	var asked []string // a --share the running Orca Shell does not record
 	if running, runErr := runningOrcaShellOf(profile); runErr == nil {
 		// A running Orca Shell keeps its --share set, and supplies what the
 		// command cannot resolve: it is joined and reported at its own
 		// version and workspace.
-		keepRecordedShare(running, profile)
+		asked = keepRecordedShare(running, profile)
 		env := running.Config.Env
 		if noVersion {
 			version, err = sessionplan.EnvValue(env, sessionplan.OrcaVersionEnv), nil
@@ -124,7 +125,7 @@ func runOrca(cmd *cobra.Command, args []string) error {
 			OrcaVersion: version,
 		},
 		Around: func(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan) (func() error, error) {
-			return awaitPairing(ctx, cli, plan, cmd)
+			return awaitPairing(ctx, cli, plan, cmd, asked)
 		},
 	})
 }
@@ -134,8 +135,9 @@ func runOrca(cmd *cobra.Command, args []string) error {
 // log as of its latest server start says whether that server still serves,
 // and the report says it was already running. A new one, or one a Detached
 // Shell Refresh put in place of the joined one, appends past what the log
-// holds now, which may end in an earlier container's record.
-func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, cmd *cobra.Command) (func() error, error) {
+// holds now, which may end in an earlier container's record. asked is a
+// --share the running Orca Shell does not record, for the report.
+func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, cmd *cobra.Command, asked []string) (func() error, error) {
 	logPath := plan.OrcaLogPath()
 	var offset int64
 	res, err := cli.ContainerInspect(ctx, plan.ContainerName, client.ContainerInspectOptions{})
@@ -146,21 +148,25 @@ func awaitPairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 	return func() error {
 		// A re-read that fails proves no replacement: the join stands, as
 		// toolbox herdr reads it, but no "already running" line vouches for it.
-		var report func()
+		var join bool
 		if joining {
 			if replaced, unread := rereadJoined(ctx, cli, plan.ContainerName, res.Container.ID); !replaced {
 				offset = 0
-				if !unread && res.Container.Config != nil {
-					report = func() { reportJoin(cmd.OutOrStdout(), plan, res.Container.Config.Env) }
-				}
+				join = !unread && res.Container.Config != nil
 			}
+		}
+		report := func() {
+			if join {
+				reportJoin(cmd.OutOrStdout(), plan, res.Container.Config.Env)
+			}
+			reportKeptShare(cmd.OutOrStdout(), "Orca Shell", plan, asked, "toolbox orca stop")
 		}
 		return servePairing(ctx, cli, plan, cmd, offset, report)
 	}, nil
 }
 
-// servePairing waits for the readiness record past offset, runs report (a
-// join's, or nil) once the server is up, relays the start's warnings and
+// servePairing waits for the readiness record past offset, runs report (what
+// the start says about a running Orca Shell) once the server is up, relays the start's warnings and
 // pairs the desktop app with the server.
 func servePairing(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, cmd *cobra.Command, offset int64, report func()) error {
 	logPath := plan.OrcaLogPath()
@@ -172,9 +178,7 @@ func servePairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 	if err != nil {
 		return fmt.Errorf("%w (the Orca Shell %s keeps running; toolbox orca stop removes it)", err, plan.ContainerName)
 	}
-	if report != nil {
-		report()
-	}
+	report()
 	if warnings, err := orca.Warnings(logPath, offset); err == nil {
 		for _, w := range warnings {
 			ui.Warning(w)
@@ -292,6 +296,17 @@ func keepRecordedShare(running dockercontainer.InspectResponse, profile *mountpl
 		return nil
 	}
 	return asked
+}
+
+// reportKeptShare says the singleton Shell kept the --share set it was started
+// with, which the plan carries, when the command asked for another (asked;
+// nil when it did not).
+func reportKeptShare(w io.Writer, shell string, plan *sessionplan.SessionPlan, asked []string, stop string) {
+	if asked == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "The %s %s keeps its binds, as started %s; for --share %s, %s first.\n",
+		shell, plan.ContainerName, startedWith(plan.Share), strings.Join(asked, ","), stop)
 }
 
 // startedWith names a recorded --share set the way a refusal or a report
