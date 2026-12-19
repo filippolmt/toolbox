@@ -816,3 +816,45 @@ func TestOrcaRefreshAcceptedWaitsForTheNewServerWithoutAJoinReport(t *testing.T)
 		t.Errorf("desktop calls %q, want %q (the new server's record)", calls, want)
 	}
 }
+
+// An accepted refresh recreates the Orca Shell with the --share set it
+// records, which the create records again, and says so when the flag asked
+// for another.
+func TestOrcaRefreshAcceptedKeepsTheRecordedShareSet(t *testing.T) {
+	attached, _ := orcaHarness(t, "v1.4.262", "toolbox: orca v1.4.262: start y\n"+
+		`{"type":"orca_server_ready","pairing":{"available":true,"url":"orca://pair#new"}}`+"\n")
+	ws := sessionWorkspace(t, "src")
+	replaced := false
+	newDockerClient = func() (client.APIClient, error) {
+		return replacingDaemon{runningOrcaDaemon: runningOrcaDaemon{version: "v1.4.262", workspace: ws, labels: runplan.ShareLabels([]string{"gh"})}, replaced: &replaced}, nil
+	}
+	harnessShell := shellFn
+	shellFn = func(ctx context.Context, cli client.APIClient, p *sessionplan.SessionPlan) (*reload.From, error) {
+		replaced = true
+		return harnessShell(ctx, cli, p)
+	}
+	origShare := orcaShare
+	t.Cleanup(func() { orcaShare = origShare })
+	orcaShare = []string{"claude"}
+	orcaCmd.InheritedFlags()
+	if err := orcaCmd.Flags().Set("profile", "work"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { orcaCmd.Flags().Lookup("profile").Changed = false })
+	var out bytes.Buffer
+	orcaCmd.SetOut(&out)
+	t.Cleanup(func() { orcaCmd.SetOut(nil) })
+
+	if err := runOrca(orcaCmd, []string{ws}); err != nil {
+		t.Fatalf("runOrca: %v", err)
+	}
+	if !slices.Equal((*attached).Share, []string{"gh"}) {
+		t.Errorf("replacement planned with share %q, want the recorded [gh]", (*attached).Share)
+	}
+	if strings.Contains(out.String(), "already running") {
+		t.Errorf("output %q reports a join of the Shell it replaced", out.String())
+	}
+	if want := "keeps its binds, as started with --share gh; for --share claude, toolbox orca stop first"; !strings.Contains(out.String(), want) {
+		t.Errorf("output %q lacks %q", out.String(), want)
+	}
+}
