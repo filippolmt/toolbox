@@ -656,3 +656,78 @@ test("smoke-one lifts each helper of the real smoke test whole, past a string li
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /^OK: git — git version/m);
 });
+
+// A main push fires docker-publish.yml on go.mod, and publish-gate.sh decides:
+// a moved GO_VERSION republishes :latest, a require-only bump does not.
+function publishGateFixture(run) {
+  const repo = mkdtempSync(join(tmpdir(), "publish-gate-"));
+  const git = (...args) => {
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const commit = (files) => {
+    for (const [path, body] of Object.entries(files)) {
+      mkdirSync(join(repo, path, ".."), { recursive: true });
+      writeFileSync(join(repo, path), body);
+    }
+    git("add", "-A");
+    git("commit", "-q", "--allow-empty", "-m", "c");
+    return git("rev-parse", "HEAD");
+  };
+  const gate = (before, after) => spawnSync(join(root, ".github/scripts/publish-gate.sh"), [before, after], { cwd: repo, encoding: "utf8" });
+  try {
+    git("init", "-q", "-b", "main");
+    run({ commit, gate });
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+}
+
+const gomodAt = (toolchain, dep) => `module x\n\ngo 1.26.0\n\ntoolchain go${toolchain}\n\nrequire example.com/dep ${dep}\n`;
+
+test("publish-gate republishes on a toolchain bump and skips a require-only bump", () => {
+  publishGateFixture(({ commit, gate }) => {
+    const base = commit({ "go.mod": gomodAt("1.26.1", "v1.0.0"), "go.sum": "a\n" });
+    const requireOnly = commit({ "go.mod": gomodAt("1.26.1", "v1.1.0"), "go.sum": "b\n" });
+    const toolchain = commit({ "go.mod": gomodAt("1.26.2", "v1.1.0") });
+    const skip = gate(base, requireOnly);
+    assert.equal(skip.status, 0, skip.stderr);
+    assert.equal(skip.stdout, "publish=false\n", skip.stderr);
+    const publish = gate(requireOnly, toolchain);
+    assert.equal(publish.status, 0, publish.stderr);
+    assert.equal(publish.stdout, "publish=true\n", publish.stderr);
+  });
+});
+
+test("publish-gate publishes when the before commit is unusable", () => {
+  publishGateFixture(({ commit, gate }) => {
+    const after = commit({ "go.mod": gomodAt("1.26.1", "v1.0.0") });
+    // All zeros: a new branch or a force push; the other: history it cannot fetch.
+    for (const before of ["0".repeat(40), "1234567890abcdef1234567890abcdef12345678"]) {
+      const result = gate(before, after);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout, "publish=true\n", `${before}: ${result.stderr}`);
+    }
+  });
+});
+
+test("publish-gate publishes an image asset change that rides along an unchanged GO_VERSION", () => {
+  publishGateFixture(({ commit, gate }) => {
+    const base = commit({ "go.mod": gomodAt("1.26.1", "v1.0.0"), "internal/build/assets/Dockerfile": "FROM a\n" });
+    for (const [path, body] of [["internal/build/assets/Dockerfile", "FROM b\n"], [".github/workflows/docker-publish-reusable.yml", "x\n"]]) {
+      const after = commit({ "go.mod": gomodAt("1.26.1", `v1.${body.length}.${path.length}`), [path]: body });
+      const result = gate(base, after);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout, "publish=true\n", `${path}: ${result.stderr}`);
+    }
+  });
+});
+
+test("docker-publish fires on go.mod and publishes only through publish-gate", () => {
+  const src = readFileSync(join(root, ".github/workflows/docker-publish.yml"), "utf8");
+  assert.match(src, /^    paths:\n(?:      [-#] .*\n)*      - 'go\.mod'\n/m, "go.mod must be in the push filter");
+  assert.match(src, /\.github\/scripts\/publish-gate\.sh "\$BEFORE" "\$GITHUB_SHA" >> "\$GITHUB_OUTPUT"/);
+  assert.match(src, /BEFORE: \$\{\{ github\.event\.before \}\}/);
+  assert.match(src, /  publish:\n    needs: gate\n    if: needs\.gate\.outputs\.publish == 'true'\n    uses: \.\/\.github\/workflows\/docker-publish-reusable\.yml/);
+});

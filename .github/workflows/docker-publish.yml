@@ -1,5 +1,5 @@
 # Publishes the toolbox runtime image to GHCR on every main push that touches
-# the image assets. The build/merge pipeline lives in the reusable workflow
+# the image assets, or moves GO_VERSION (go.mod's toolchain line, see `gate`). The build/merge pipeline lives in the reusable workflow
 # `docker-publish-reusable.yml`; this file is just the main-branch trigger + the
 # main-specific cache ref and tag set.
 
@@ -14,6 +14,10 @@ on:
       - '.github/workflows/docker-publish.yml'
       - '.github/workflows/docker-publish-reusable.yml'
       - '.github/scripts/go-version.sh'
+      # GO_VERSION's source. publish-gate.sh reads this list and lets a push
+      # that only touched go.mod publish when GO_VERSION moved, not on a
+      # require-only bump (an identical image under a new digest).
+      - 'go.mod'
   workflow_dispatch:
   # NOTE: tag-driven semver publish lives in `docker-release.yml`. Two
   # workflow files because GitHub Actions ANDs `paths:` with every push
@@ -38,7 +42,29 @@ permissions:
   packages: write
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Decide whether this push changes the image
+        id: gate
+        env:
+          # Empty on workflow_dispatch, all zeros on a new branch: the gate
+          # cannot read either, and publishes.
+          BEFORE: ${{ github.event.before }}
+        run: |
+          [ -z "$BEFORE" ] || git fetch --no-tags --depth=1 origin "$BEFORE" || echo "before commit not fetchable: the gate publishes"
+          .github/scripts/publish-gate.sh "$BEFORE" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
   publish:
+    needs: gate
+    if: needs.gate.outputs.publish == 'true'
     uses: ./.github/workflows/docker-publish-reusable.yml
     with:
       cache_ref: ghcr.io/${{ github.repository }}:buildcache-main
