@@ -389,7 +389,7 @@ func TestHerdrRefreshAcceptedReportsTheWorkspaceItKept(t *testing.T) {
 	if got := sessionplan.EnvValue(attached.Env, sessionplan.HostWorkspaceEnv); got != running {
 		t.Errorf("replacement planned on %q, want the running Shell's %q", got, running)
 	}
-	if want := "replaced on its workspace " + running + "; to mount " + other; !strings.Contains(out.String(), want) {
+	if want := "runs on " + running + "; to mount " + other; !strings.Contains(out.String(), want) {
 		t.Errorf("output %q lacks %q", out.String(), want)
 	}
 }
@@ -418,6 +418,34 @@ func TestHerdrRefreshAcceptedKeepsTheRecordedShareSet(t *testing.T) {
 		t.Fatalf("runHerdr: %v", err)
 	}
 	assertKeptGh(t, attached, out.String(), "toolbox herdr stop")
+}
+
+// A Herdr Core Shell gone by the start is created on the workspace the start
+// planned, the one it found running, so a dir argument asking for another is
+// reported as for a refresh.
+func TestHerdrOnAVanishedShellReportsTheWorkspaceItPlanned(t *testing.T) {
+	attached, _ := herdrHarness(t, fakeHerdrCore{})
+	running, other := sessionWorkspace(t, "src"), sessionWorkspace(t, "other")
+	reads := 0 // runHerdr's own inspect finds the Shell; every later one, none
+	newDockerClient = func() (client.APIClient, error) {
+		if reads++; reads == 1 {
+			return runningOrcaDaemon{workspace: running}, nil
+		}
+		return orcaDaemon{}, nil
+	}
+	var out bytes.Buffer
+	herdrCmd.SetOut(&out)
+	t.Cleanup(func() { herdrCmd.SetOut(nil) })
+
+	if err := runHerdr(herdrCmd, []string{other}); err != nil {
+		t.Fatalf("runHerdr: %v", err)
+	}
+	if got := sessionplan.EnvValue((*attached).Env, sessionplan.HostWorkspaceEnv); got != running {
+		t.Fatalf("new Shell planned on %q, want the one found running, %q", got, running)
+	}
+	if want := "runs on " + running + "; to mount " + other + ", toolbox herdr stop first"; !strings.Contains(out.String(), want) {
+		t.Errorf("output %q lacks %q", out.String(), want)
+	}
 }
 
 // unreadableAfterDaemon is a running Herdr Core Shell whose re-read after the

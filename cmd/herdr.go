@@ -135,12 +135,10 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 				}
 				w := cmd.OutOrStdout()
 				switch {
-				case replaced:
-					reportHerdrReplaced(w, plan, asked)
-				case joined && !unread && res.Container.Config != nil:
+				case replaced, !joined: // a Shell gone since the inspect above is created from it
+					reportHerdrCreated(w, plan, asked)
+				case !unread && res.Container.Config != nil:
 					reportHerdrJoin(w, plan, res.Container.Config.Env, asked)
-				case !joined: // planned on a Shell gone since the inspect above
-					reportKeptShare(w, herdrCoreShellKind, plan, asked)
 				}
 				return addHerdrMachine(ctx, cli, plan.ContainerName, !joined || replaced, w)
 			}, nil
@@ -165,12 +163,14 @@ func reportHerdrJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []st
 	}
 }
 
-// reportHerdrReplaced says a Detached Shell Refresh kept the workspace or the
-// --share set when the command asked for another one (asked, for the set).
-func reportHerdrReplaced(w io.Writer, plan *sessionplan.SessionPlan, asked []string) {
+// reportHerdrCreated says a Herdr Core Shell this run created, by a Detached
+// Shell Refresh or in place of one gone since runHerdr's inspect, runs the
+// workspace or the --share set of the Shell it found when the command asked
+// for another one (asked, for the set).
+func reportHerdrCreated(w io.Writer, plan *sessionplan.SessionPlan, asked []string) {
 	served := sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv)
 	if want := plan.RequestedWorkspace; want != "" && !sessionplan.SameWorkspace(want, served) {
-		_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s was replaced on its workspace %s; to mount %s, toolbox herdr stop first.\n", plan.ContainerName, served, want)
+		_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s runs on %s; to mount %s, toolbox herdr stop first.\n", plan.ContainerName, served, want)
 	}
 	reportKeptShare(w, herdrCoreShellKind, plan, asked)
 }
