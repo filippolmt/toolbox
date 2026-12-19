@@ -47,7 +47,9 @@ jobs:
             exit 0
           fi
           echo "::add-mask::$SONAR_HOST_URL"
-          if curl -sSf -m 10 "$SONAR_HOST_URL/api/system/status" | grep -q '"status":"UP"'; then
+          # Not a pipe (SC2337): grep -q exiting early can SIGPIPE curl, which
+          # with pipefail on (`shell: bash`) would read an UP server as down.
+          if grep -q '"status":"UP"' <<<"$(curl -sSf -m 10 "$SONAR_HOST_URL/api/system/status")"; then
             echo 'up=true' >> "$GITHUB_OUTPUT"
           else
             echo 'SonarQube is not reachable or not UP — skipping analysis.'
