@@ -28,10 +28,8 @@ func TestSmokeTestInitContainersMountTheSharedPlaywrightCache(t *testing.T) {
 			continue
 		}
 		runs++
-		// The flags sit before the image; a -c body after it may say anything.
-		flags, _, _ := strings.Cut(cmd.text, `"${IMAGE}"`)
-		if !strings.Contains(flags, "--entrypoint") && !strings.Contains(flags, smokePlaywrightCacheMount) {
-			t.Errorf("smoke-test.sh:%d: a container that runs init.d without %s downloads Chromium again: %s", cmd.line, smokePlaywrightCacheMount, cmd.text)
+		if why := smokeRunCacheError(cmd.text); why != "" {
+			t.Errorf("smoke-test.sh:%d: %s: %s", cmd.line, why, cmd.text)
 		}
 	}
 	if runs == 0 {
@@ -39,29 +37,13 @@ func TestSmokeTestInitContainersMountTheSharedPlaywrightCache(t *testing.T) {
 	}
 }
 
-type smokeCommand struct {
-	line int
-	text string
-}
-
-// smokeCommands joins backslash-continued lines into one command each,
-// keeping the number of its first line; comment lines are dropped.
-func smokeCommands(src string) []smokeCommand {
-	var out []smokeCommand
-	var cur *smokeCommand
-	for i, line := range strings.Split(src, "\n") {
-		if cur == nil {
-			if strings.HasPrefix(strings.TrimSpace(line), "#") {
-				continue
-			}
-			out = append(out, smokeCommand{line: i + 1})
-			cur = &out[len(out)-1]
-		}
-		trimmed := strings.TrimSuffix(line, `\`)
-		cur.text += trimmed
-		if trimmed == line {
-			cur = nil
-		}
+// smokeRunCacheError reports why one `docker run` would download Chromium
+// again, or "" when it mounts the shared cache or skips init.d.
+func smokeRunCacheError(run string) string {
+	// The flags sit before the image; a -c body after it may say anything.
+	flags, _, _ := strings.Cut(run, `"${IMAGE}"`)
+	if !strings.Contains(flags, "--entrypoint") && !strings.Contains(flags, smokePlaywrightCacheMount) {
+		return "a container that runs init.d without " + smokePlaywrightCacheMount + " downloads Chromium again"
 	}
-	return out
+	return ""
 }
