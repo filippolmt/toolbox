@@ -216,7 +216,7 @@ The next launch records the directory it started from. Note that this clears a s
 
 **Symptom:** `toolbox orca` fails with `orca: no server started: <reason>; read <log>`, and the Orca Shell is gone from `toolbox list`.
 
-**Cause:** the installer in the Orca Shell gave up before any server ran and wrote a `toolbox: orca: fatal: <reason>` line to `serve.log`. The usual reasons: the download failed while nothing was cached (offline, or GitHub unreachable), or the archive did not match the release's checksum. toolbox removes the Orca Shell so no container runs without a server.
+**Cause:** the Orca Shell's start ended before any server reported ready and wrote a `toolbox: orca: fatal: <reason>` line to `serve.log`. The usual reasons: the download failed while nothing was cached (offline, or GitHub unreachable), or the archive did not match the release's checksum. Any other failure before the server is ready (an archive that does not extract, a full disk, a server that exits at start-up) gives `the start stopped with status <n> before any server was ready`: the lines above it in the log name what failed. toolbox removes the Orca Shell so no container runs without a server.
 
 **Fix:** read the `fatal:` line in the log the error names (`~/.toolbox/toolbox/state/orca/serve.log` without a profile). Offline with an empty cache: connect and run `toolbox orca` again. A checksum mismatch: retry once; if it persists, the release asset is not the one its checksum file describes, so pin another version with `--version`. See [Orca: offline](orca.md#offline) and [port and log](orca.md#port-and-log).
 

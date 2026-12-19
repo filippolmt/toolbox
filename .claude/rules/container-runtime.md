@@ -61,8 +61,11 @@ them.
 
 - **Workspace paths:** validate colon-free absolute host paths but keep symlinks
   unresolved, so mount source and container identity remain the path the user
-  chose. Pinned by `TestValidateRejectsColon`, `TestResolveKeepsASymlinkedCWD`
-  and `TestResolveExplicit`.
+  chose. A singleton Shell resolves them only to refuse a workspace that is
+  or contains the home and to compare a join's workspace with the running
+  one; its plan keeps the path unresolved. Pinned by
+  `TestValidateRejectsColon`, `TestResolveKeepsASymlinkedCWD`,
+  `TestResolveExplicit` and `TestPlanSingletonKeepsASymlinkedWorkspace`.
 
 - **Container-create state is immutable:** changed binds, env, ports, hostname,
   tmpfs or peer namespace require recreation. Create-time port conflicts fail
@@ -124,7 +127,9 @@ them.
   name or workspace check: the `dir` argument and `orca_workspace` pass the
   one check in `sessionplan`. Its init script stays gated on
   `TOOLBOX_ORCA_VERSION`, never blocks the entrypoint, and ends an attempt
-  that starts no server with a `fatal:` log line the host acts on. Behind
+  that has no server ready with a `fatal:` log line the host acts on; an
+  install attempt first removes the `.install-*` directories a killed one
+  left behind. Behind
   the gate its `--foreground` child links `~/_workspace` to
   `TOOLBOX_HOST_WORKSPACE`, re-pointing only a link, naming anything else
   there in a `warning:` line, and never failing the start on it
@@ -157,8 +162,12 @@ them.
   `TestOrcaInitWithoutTheGateDoesNothing`,
   `TestOrcaInitRefusesAChecksumMismatch`,
   `TestOrcaInitFailsOfflineWithAnEmptyCache`,
-  `TestOrcaInitKeepsNewerVersionsOnADowngrade` and
-  `TestOrcaStopsTheOrcaShellWhenNoServerStarts`. Pairing reaches the desktop
+  `TestOrcaInitKeepsNewerVersionsOnADowngrade`,
+  `TestOrcaInitFailsWhenTheInstallStopsUnexpectedly`,
+  `TestOrcaInitFailsWhenTheServerStopsBeforeReady`,
+  `TestOrcaInitRemovesAStaleInstallDirectory`,
+  `TestOrcaKeepsTheOrcaShellWhenItsServerStopped` and
+  `TestOrcaStopsTheOrcaShellWhenNoServerIsReady`. Pairing reaches the desktop
   app only through the `orca.Desktop` seam, which refuses a link that is not
   `orca://` and a Spotlight result that is not an absolute `.app`; an
   environment already there is left alone unless it points at the endpoint

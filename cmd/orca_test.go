@@ -275,23 +275,50 @@ func (d stoppingDaemon) ContainerRemove(_ context.Context, name string, _ client
 	return client.ContainerRemoveResult{}, nil
 }
 
-// An installer that starts no server (offline, nothing cached) fails the
-// command with its reason and removes the Orca Shell: none is left running
-// empty.
-func TestOrcaStopsTheOrcaShellWhenNoServerStarts(t *testing.T) {
+// An installer that starts no server (offline, nothing cached, or an exit no
+// explicit check names) fails the command with its reason and removes the
+// Orca Shell: none is left running empty.
+func TestOrcaStopsTheOrcaShellWhenNoServerIsReady(t *testing.T) {
+	for _, tc := range []struct{ name, log, reason string }{
+		{"offline", "toolbox: orca: fatal: could not download Orca server v1.4.262 and no server is cached\n", "no server is cached"},
+		{"unexpected exit", "toolbox: orca: fatal: the start stopped with status 2 before any server was ready; see the lines above\n" +
+			"toolbox: orca: server stopped with status 2\n", "status 2 before any server was ready"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			orcaHarness(t, "1.4.262", "toolbox: orca v1.4.262: start x\n"+tc.log)
+			var stopped []string
+			newDockerClient = func() (client.APIClient, error) {
+				return stoppingDaemon{APIClient: orcaDaemon{}, stopped: &stopped}, nil
+			}
+
+			err := runOrca(orcaCmd, []string{sessionWorkspace(t, "src")})
+			if !errors.Is(err, orca.ErrNotStarted) || !strings.Contains(err.Error(), tc.reason) {
+				t.Fatalf("runOrca = %v, want ErrNotStarted with the reason", err)
+			}
+			if got := strings.Join(stopped, ", "); got != "stop toolbox-orca, remove toolbox-orca" {
+				t.Errorf("daemon calls %q, want toolbox-orca stopped and removed", got)
+			}
+		})
+	}
+}
+
+// A server that reported ready and then stopped fails the command but leaves the
+// Orca Shell up: its log says why, and toolbox orca stop removes it.
+func TestOrcaKeepsTheOrcaShellWhenItsServerStopped(t *testing.T) {
 	orcaHarness(t, "1.4.262", "toolbox: orca v1.4.262: start x\n"+
-		"toolbox: orca: fatal: could not download Orca server v1.4.262 and no server is cached\n")
+		`{"type":"orca_server_ready","pairing":{"available":true,"url":"orca://pair#x"}}`+"\n"+
+		"toolbox: orca: server stopped with status 1\n")
 	var stopped []string
 	newDockerClient = func() (client.APIClient, error) {
 		return stoppingDaemon{APIClient: orcaDaemon{}, stopped: &stopped}, nil
 	}
 
 	err := runOrca(orcaCmd, []string{sessionWorkspace(t, "src")})
-	if !errors.Is(err, orca.ErrNotStarted) || !strings.Contains(err.Error(), "no server is cached") {
-		t.Fatalf("runOrca = %v, want ErrNotStarted with the reason", err)
+	if err == nil || errors.Is(err, orca.ErrNotStarted) || !strings.Contains(err.Error(), "keeps running") {
+		t.Fatalf("runOrca = %v, want a stopped-server error that keeps the Orca Shell", err)
 	}
-	if got := strings.Join(stopped, ", "); got != "stop toolbox-orca, remove toolbox-orca" {
-		t.Errorf("daemon calls %q, want toolbox-orca stopped and removed", got)
+	if len(stopped) != 0 {
+		t.Errorf("daemon calls %q, want the Orca Shell left up", stopped)
 	}
 }
 
@@ -611,9 +638,10 @@ func TestOrcaJoinWithoutADirReportsTheRunningOrcaShell(t *testing.T) {
 func TestOrcaJoinReportsAWorkspaceMismatch(t *testing.T) {
 	for _, tc := range []struct {
 		name, arg, key string
-		mismatch       bool
+		link, mismatch bool
 	}{
 		{name: "same dir argument", arg: "src"},
+		{name: "dir argument linking to it", arg: "src", link: true},
 		{name: "other dir argument", arg: "other", mismatch: true},
 		{name: "other orca_workspace", key: "other", mismatch: true},
 	} {
@@ -623,6 +651,9 @@ func TestOrcaJoinReportsAWorkspaceMismatch(t *testing.T) {
 			var args []string
 			if tc.arg != "" {
 				args = []string{sessionWorkspace(t, tc.arg)}
+			}
+			if tc.link {
+				args[0] = linkTo(t, running, "src-link")
 			}
 			if tc.key != "" {
 				cfg.OrcaWorkspace = sessionWorkspace(t, tc.key)
@@ -649,8 +680,11 @@ func TestOrcaJoinReportsAWorkspaceMismatch(t *testing.T) {
 				t.Fatalf("runOrca: %v", err)
 			}
 			note := "it keeps serving " + running + "; to serve " + other + ", toolbox orca stop first"
-			if got := strings.Contains(out.String(), note); got != tc.mismatch {
+			if got := strings.Contains(out.String(), "; to serve "); got != tc.mismatch {
 				t.Errorf("output %q: workspace-mismatch note = %v, want %v", out.String(), got, tc.mismatch)
+			}
+			if tc.mismatch && !strings.Contains(out.String(), note) {
+				t.Errorf("output %q lacks %q", out.String(), note)
 			}
 			if strings.Contains(out.String(), "to run ") {
 				t.Errorf("output %q carries a version-mismatch note", out.String())

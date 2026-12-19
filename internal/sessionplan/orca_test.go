@@ -215,6 +215,7 @@ func TestPlanOrcaWorkspaceRefusals(t *testing.T) {
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	homeLink := symlink(t, planHost.Home, planHost.Join("home-link"))
 	// Each case names the reason per route: the dir argument is taken as
 	// given, orca_workspace is tilde-expanded first, so "~" is relative on the
 	// one and the home on the other.
@@ -223,7 +224,7 @@ func TestPlanOrcaWorkspaceRefusals(t *testing.T) {
 		relative = "is not absolute"
 		missing  = "no such file or directory"
 		notDir   = "is not a directory"
-		home     = "is the home directory"
+		home     = "is or contains the home directory"
 	)
 	for _, tc := range []struct{ label, value, dirReason, keyReason string }{
 		{"colon", planHost.Join("a:b"), colon, colon},
@@ -234,6 +235,9 @@ func TestPlanOrcaWorkspaceRefusals(t *testing.T) {
 		{"tilde slash", "~/", relative, home},
 		{"home", planHost.Home, home, home},
 		{"home with trailing slash", planHost.Home + "/", home, home},
+		{"symlink to the home", homeLink, home, home},
+		{"ancestor of the home", filepath.Dir(planHost.Home), home, home},
+		{"root", "/", home, home},
 	} {
 		routes := map[string]struct {
 			in     sessionplan.PlanInput
@@ -248,6 +252,26 @@ func TestPlanOrcaWorkspaceRefusals(t *testing.T) {
 					t.Errorf("Plan(%q) = %v, want a refusal containing %q", tc.value, err, r.reason)
 				}
 			})
+		}
+	}
+}
+
+// TestPlanSingletonKeepsASymlinkedWorkspace: a workspace link that resolves
+// beside the home, not into or above it, plans as the path the user chose,
+// for both singleton Shells.
+func TestPlanSingletonKeepsASymlinkedWorkspace(t *testing.T) {
+	planHost, ws := planWorkspace(t)
+	link := symlink(t, ws, planHost.Join("ws-link"))
+	for shell, in := range map[string]sessionplan.PlanInput{
+		"orca":  {Host: planHost, Cfg: testConfig(), Workspace: link, OrcaVersion: "v1.0.0"},
+		"herdr": {Host: planHost, Cfg: testConfig(), Workspace: link, HerdrCore: true},
+	} {
+		plan, err := sessionplan.Plan(in)
+		if err != nil {
+			t.Fatalf("%s: Plan: %v", shell, err)
+		}
+		if got := indexEnv(plan.Env)["TOOLBOX_HOST_WORKSPACE"]; got != link {
+			t.Errorf("%s: workspace = %q, want the link %q", shell, got, link)
 		}
 	}
 }
