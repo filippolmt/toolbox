@@ -17,7 +17,7 @@ The directory is the workspace the app's spaces can reach. To skip it on every s
 herdr_workspace: ~/src
 ```
 
-A `dir` argument overrides `herdr_workspace` when it starts a Herdr Core Shell. With neither, the command joins a running Herdr Core Shell on its own workspace ([run it again](#run-it-again)); with none running, it fails and names both. Either way the directory must exist and must not be your home itself (`~`, `~/`, or its absolute path): the Shell would otherwise mount the whole home.
+A `dir` argument overrides `herdr_workspace` when it starts a Herdr Core Shell. With neither, the command joins a running Herdr Core Shell on its own workspace ([run it again](#run-it-again)); with none running, it fails and names both. Either way the directory must exist and, symlinks resolved, must neither be your home (`~`, `~/`, its absolute path or a link to it) nor contain it (`/Users`, `/`): the Shell would otherwise mount the whole home.
 
 The command starts the Herdr Core Shell (`toolbox-herdr`) and adds it to the host's herdr-core as the machine `toolbox`:
 
@@ -47,7 +47,7 @@ It attaches a terminal to the running Herdr Core Shell, on its workspace; `exit`
 
 ## Run it again
 
-A second `toolbox herdr` on a running Herdr Core Shell says the Shell is already running and on which workspace. The Shell keeps that workspace: a `dir` argument or `herdr_workspace` that differs from it is not applied, and the report says so; `toolbox herdr stop` first to mount another.
+A second `toolbox herdr` on a running Herdr Core Shell says the Shell is already running and on which workspace. The Shell keeps that workspace: a `dir` argument or `herdr_workspace` that differs from it (a symlink resolving to it does not) is not applied, and the report says so; `toolbox herdr stop` first to mount another.
 
 ### Image updates
 

@@ -136,6 +136,7 @@ them.
   `TestOrcaInitInstallsTheSkillBundleOverAManualInstall`).
   Pinned by `TestPlanOrcaShell`, `TestPlanOrdinaryShellCarriesNoOrca`,
   `TestPlanOrcaWorkspace`, `TestPlanOrcaWorkspaceRefusals`,
+  `TestPlanSingletonKeepsASymlinkedWorkspace`,
   `TestPlanOrcaRefusesHashShapedProfile`,
   `TestOrcaRefusesAMalformedVersionBeforePlanning`,
   `TestPlanOrcaDataInitNameIsNoOrcaShellName`,

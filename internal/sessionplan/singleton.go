@@ -54,9 +54,10 @@ func singletonNames(shell config.SingletonShell, profile *mountplan.Profile) (si
 
 // singletonWorkspace is the dir argument when given, else the configured key
 // expanded against the declared host's home. Both routes pass the one check:
-// a colon-free absolute path to an existing directory that is not the home
-// itself (the Shell would mount the whole host home). configured is the
-// value of shell's workspace key.
+// a colon-free absolute path to an existing directory that, symlinks
+// resolved, neither is nor contains the home (the Shell would mount the whole
+// host home). The path returned keeps its symlinks. configured is the value
+// of shell's workspace key.
 func singletonWorkspace(in PlanInput, shell config.SingletonShell, configured string) (string, error) {
 	command := shell.Command
 	raw := in.Workspace
@@ -70,10 +71,26 @@ func singletonWorkspace(in PlanInput, shell config.SingletonShell, configured st
 	if err != nil {
 		return "", fmt.Errorf("%s workspace: %w", command, err)
 	}
-	if ws == filepath.Clean(in.Host.Home) {
-		return "", fmt.Errorf("%s workspace %s is the home directory: it would mount the whole host home into %s; name the directory that holds your repositories", command, ws, "the "+shell.Label)
+	if rel, err := filepath.Rel(resolvedPath(ws), resolvedPath(in.Host.Home)); err == nil && filepath.IsLocal(rel) {
+		return "", fmt.Errorf("%s workspace %s is or contains the home directory: it would mount the whole host home into %s; name the directory that holds your repositories", command, ws, "the "+shell.Label)
 	}
 	return ws, nil
+}
+
+// SameWorkspace reports whether two host workspaces are one directory once
+// symlinks are resolved: a join through a link to the running Shell's
+// workspace is no mismatch.
+func SameWorkspace(a, b string) bool {
+	return resolvedPath(a) == resolvedPath(b)
+}
+
+// resolvedPath is p with its symlinks resolved, else p cleaned. Only the
+// home refusal and the join comparison use it: the plan keeps p.
+func resolvedPath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	return filepath.Clean(p)
 }
 
 // DataVolume is a singleton Shell's data volume: a Docker volume that outlives

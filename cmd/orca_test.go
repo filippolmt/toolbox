@@ -517,9 +517,10 @@ func TestOrcaJoinWithoutADirReportsTheRunningOrcaShell(t *testing.T) {
 func TestOrcaJoinReportsAWorkspaceMismatch(t *testing.T) {
 	for _, tc := range []struct {
 		name, arg, key string
-		mismatch       bool
+		link, mismatch bool
 	}{
 		{name: "same dir argument", arg: "src"},
+		{name: "dir argument linking to it", arg: "src", link: true},
 		{name: "other dir argument", arg: "other", mismatch: true},
 		{name: "other orca_workspace", key: "other", mismatch: true},
 	} {
@@ -529,6 +530,12 @@ func TestOrcaJoinReportsAWorkspaceMismatch(t *testing.T) {
 			var args []string
 			if tc.arg != "" {
 				args = []string{sessionWorkspace(t, tc.arg)}
+			}
+			if tc.link {
+				args[0] = filepath.Join(filepath.Dir(running), "src-link")
+				if err := os.Symlink(running, args[0]); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if tc.key != "" {
 				cfg.OrcaWorkspace = sessionWorkspace(t, tc.key)
@@ -555,8 +562,8 @@ func TestOrcaJoinReportsAWorkspaceMismatch(t *testing.T) {
 				t.Fatalf("runOrca: %v", err)
 			}
 			note := "it keeps serving " + running + "; to serve " + other + ", toolbox orca stop first"
-			if got := strings.Contains(out.String(), note); got != tc.mismatch {
-				t.Errorf("output %q: workspace-mismatch note = %v, want %v", out.String(), got, tc.mismatch)
+			if got := strings.Contains(out.String(), "; to serve "); got != tc.mismatch || tc.mismatch && !strings.Contains(out.String(), note) {
+				t.Errorf("output %q: workspace-mismatch note = %v, want %v (%q)", out.String(), got, tc.mismatch, note)
 			}
 			if strings.Contains(out.String(), "to run ") {
 				t.Errorf("output %q carries a version-mismatch note", out.String())

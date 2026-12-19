@@ -144,7 +144,7 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 func reportHerdrJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []string) {
 	served := sessionplan.EnvValue(runningEnv, sessionplan.HostWorkspaceEnv)
 	_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s is already running on %s", plan.ContainerName, served)
-	if want := plan.RequestedWorkspace; want != "" && want != served {
+	if want := plan.RequestedWorkspace; want != "" && !sessionplan.SameWorkspace(want, served) {
 		_, _ = fmt.Fprintf(w, "; it keeps %s; to mount %s, toolbox herdr stop first", served, want)
 	}
 	_, _ = fmt.Fprintln(w, ".")
@@ -157,7 +157,7 @@ func reportHerdrJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []st
 // command asked for another one.
 func reportHerdrReplaced(w io.Writer, plan *sessionplan.SessionPlan) {
 	served := sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv)
-	if want := plan.RequestedWorkspace; want != "" && want != served {
+	if want := plan.RequestedWorkspace; want != "" && !sessionplan.SameWorkspace(want, served) {
 		_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s was replaced on its workspace %s; to mount %s, toolbox herdr stop first.\n", plan.ContainerName, served, want)
 	}
 }
