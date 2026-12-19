@@ -5,10 +5,11 @@
 # leaves the image as it is and a rebuild would only move :latest's digest.
 # Any doubt publishes: a missed publish is silent, an extra one only costs.
 # Usage: publish-gate.sh <before> <base> <after>, commits of the current repo:
-# the push's before and head, and the head of the workflow's last successful
-# run (a publish, or a push this gate found image-neutral). A push that touches
-# any other push path publishes as it always did; base decides only a push
-# that touched go.mod alone, so a cancelled or failed run's change still counts.
+# the push's before, the head of the workflow's last successful run (a publish,
+# or a push this gate found image-neutral), and the push's head. A push that
+# touches any other push path publishes unconditionally: an asset rebuild also
+# refreshes the base image and apt layers. base decides only a push that
+# touched go.mod alone, so a cancelled or failed run's change still counts.
 set -euo pipefail
 
 before=$1 base=$2 after=$3

@@ -56,7 +56,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.before }}
-        # A push touching any other push path publishes as before. A go.mod-
+        # A push touching any other push path always publishes. A go.mod-
         # only push is compared with the last successful run's head, not its
         # before: the group above cancels runs, and a cancelled or failed
         # run's change must still reach the next gate. A commit it cannot
