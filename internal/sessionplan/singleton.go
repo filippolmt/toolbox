@@ -84,8 +84,8 @@ func SameWorkspace(a, b string) bool {
 	return resolvedPath(a) == resolvedPath(b)
 }
 
-// resolvedPath is p with its symlinks resolved, else p cleaned. Only the
-// home refusal and the join comparison use it: the plan keeps p.
+// resolvedPath is p with its symlinks resolved, else p cleaned. The plan
+// keeps p: the mount source stays the path the user chose.
 func resolvedPath(p string) string {
 	if r, err := filepath.EvalSymlinks(p); err == nil {
 		return r

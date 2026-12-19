@@ -17,7 +17,7 @@ The directory is the workspace the app's spaces can reach. To skip it on every s
 herdr_workspace: ~/src
 ```
 
-A `dir` argument overrides `herdr_workspace` when it starts a Herdr Core Shell. With neither, the command joins a running Herdr Core Shell on its own workspace ([run it again](#run-it-again)); with none running, it fails and names both. Either way the directory must exist and, symlinks resolved, must neither be your home (`~`, `~/`, its absolute path or a link to it) nor contain it (`/Users`, `/`): the Shell would otherwise mount the whole home.
+A `dir` argument overrides `herdr_workspace` when it starts a Herdr Core Shell. With neither, the command joins a running Herdr Core Shell on its own workspace ([run it again](#run-it-again)); with none running, it fails and names both. Either way the directory must exist and, symlinks resolved, must neither be your home (`~`, `~/`, its absolute path or a link to it) nor contain it (its parent directory, or `/`): the Shell would otherwise mount the whole home.
 
 The command starts the Herdr Core Shell (`toolbox-herdr`) and adds it to the host's herdr-core as the machine `toolbox`:
 

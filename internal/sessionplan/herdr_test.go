@@ -206,10 +206,7 @@ func TestPlanHerdrCoreWorkspaceRefusals(t *testing.T) {
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	homeLink := planHost.Join("home-link")
-	if err := os.Symlink(planHost.Home, homeLink); err != nil {
-		t.Fatal(err)
-	}
+	homeLink := symlink(t, planHost.Home, planHost.Join("home-link"))
 	const (
 		colon    = "contains ':'"
 		relative = "is not absolute"

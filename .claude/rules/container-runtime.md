@@ -61,8 +61,11 @@ them.
 
 - **Workspace paths:** validate colon-free absolute host paths but keep symlinks
   unresolved, so mount source and container identity remain the path the user
-  chose. Pinned by `TestValidateRejectsColon`, `TestResolveKeepsASymlinkedCWD`
-  and `TestResolveExplicit`.
+  chose. A singleton Shell resolves them only to refuse a workspace that is
+  or contains the home and to compare a join's workspace with the running
+  one; its plan keeps the path unresolved. Pinned by
+  `TestValidateRejectsColon`, `TestResolveKeepsASymlinkedCWD`,
+  `TestResolveExplicit` and `TestPlanSingletonKeepsASymlinkedWorkspace`.
 
 - **Container-create state is immutable:** changed binds, env, ports, hostname,
   tmpfs or peer namespace require recreation. Create-time port conflicts fail
@@ -136,7 +139,6 @@ them.
   `TestOrcaInitInstallsTheSkillBundleOverAManualInstall`).
   Pinned by `TestPlanOrcaShell`, `TestPlanOrdinaryShellCarriesNoOrca`,
   `TestPlanOrcaWorkspace`, `TestPlanOrcaWorkspaceRefusals`,
-  `TestPlanSingletonKeepsASymlinkedWorkspace`,
   `TestPlanOrcaRefusesHashShapedProfile`,
   `TestOrcaRefusesAMalformedVersionBeforePlanning`,
   `TestPlanOrcaDataInitNameIsNoOrcaShellName`,

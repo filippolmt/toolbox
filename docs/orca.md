@@ -19,7 +19,7 @@ toolbox orca
 
 The first start downloads `orca-server-linux-<arch>.tar.gz` from the [server version](#server-version)'s release, checks it against the release's `orca-server-sha256sums.txt`, and installs it. The command returns once the server is ready and the desktop app lists it (see [pairing](#pairing)). The runtime keeps running with no terminal open until you stop it.
 
-`toolbox orca <abs-dir>` serves another directory, overriding `orca_workspace`, when it starts an Orca Shell; a running one keeps its own ([run it again](#run-it-again)). With neither, the command joins a running Orca Shell on its workspace ([run it again](#run-it-again)); with none running, it fails and names both. Either way the directory must exist and, symlinks resolved, must neither be your home (`~`, `~/`, its absolute path or a link to it) nor contain it (`/Users`, `/`): the Orca Shell would otherwise mount the whole home.
+`toolbox orca <abs-dir>` serves another directory, overriding `orca_workspace`, when it starts an Orca Shell; a running one keeps its own ([run it again](#run-it-again)). With neither, the command joins a running Orca Shell on its workspace ([run it again](#run-it-again)); with none running, it fails and names both. Either way the directory must exist and, symlinks resolved, must neither be your home (`~`, `~/`, its absolute path or a link to it) nor contain it (its parent directory, or `/`): the Orca Shell would otherwise mount the whole home.
 
 ### Server version
 

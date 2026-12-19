@@ -559,10 +559,7 @@ func TestOrcaJoinReportsAWorkspaceMismatch(t *testing.T) {
 				args = []string{sessionWorkspace(t, tc.arg)}
 			}
 			if tc.link {
-				args[0] = filepath.Join(filepath.Dir(running), "src-link")
-				if err := os.Symlink(running, args[0]); err != nil {
-					t.Fatal(err)
-				}
+				args[0] = linkTo(t, running, "src-link")
 			}
 			if tc.key != "" {
 				cfg.OrcaWorkspace = sessionWorkspace(t, tc.key)
@@ -589,8 +586,11 @@ func TestOrcaJoinReportsAWorkspaceMismatch(t *testing.T) {
 				t.Fatalf("runOrca: %v", err)
 			}
 			note := "it keeps serving " + running + "; to serve " + other + ", toolbox orca stop first"
-			if got := strings.Contains(out.String(), "; to serve "); got != tc.mismatch || tc.mismatch && !strings.Contains(out.String(), note) {
-				t.Errorf("output %q: workspace-mismatch note = %v, want %v (%q)", out.String(), got, tc.mismatch, note)
+			if got := strings.Contains(out.String(), "; to serve "); got != tc.mismatch {
+				t.Errorf("output %q: workspace-mismatch note = %v, want %v", out.String(), got, tc.mismatch)
+			}
+			if tc.mismatch && !strings.Contains(out.String(), note) {
+				t.Errorf("output %q lacks %q", out.String(), note)
 			}
 			if strings.Contains(out.String(), "to run ") {
 				t.Errorf("output %q carries a version-mismatch note", out.String())

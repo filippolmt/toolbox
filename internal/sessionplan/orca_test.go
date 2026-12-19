@@ -215,10 +215,7 @@ func TestPlanOrcaWorkspaceRefusals(t *testing.T) {
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	homeLink := planHost.Join("home-link")
-	if err := os.Symlink(planHost.Home, homeLink); err != nil {
-		t.Fatal(err)
-	}
+	homeLink := symlink(t, planHost.Home, planHost.Join("home-link"))
 	// Each case names the reason per route: the dir argument is taken as
 	// given, orca_workspace is tilde-expanded first, so "~" is relative on the
 	// one and the home on the other.
@@ -264,10 +261,7 @@ func TestPlanOrcaWorkspaceRefusals(t *testing.T) {
 // for both singleton Shells.
 func TestPlanSingletonKeepsASymlinkedWorkspace(t *testing.T) {
 	planHost, ws := planWorkspace(t)
-	link := planHost.Join("ws-link")
-	if err := os.Symlink(ws, link); err != nil {
-		t.Fatal(err)
-	}
+	link := symlink(t, ws, planHost.Join("ws-link"))
 	for shell, in := range map[string]sessionplan.PlanInput{
 		"orca":  {Host: planHost, Cfg: testConfig(), Workspace: link, OrcaVersion: "v1.0.0"},
 		"herdr": {Host: planHost, Cfg: testConfig(), Workspace: link, HerdrCore: true},

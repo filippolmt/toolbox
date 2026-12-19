@@ -77,6 +77,16 @@ func sessionWorkspace(t *testing.T, name string) string {
 	return ws
 }
 
+// linkTo makes a symlink called name beside target, pointing at it.
+func linkTo(t *testing.T, target, name string) string {
+	t.Helper()
+	link := filepath.Join(filepath.Dir(target), name)
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	return link
+}
+
 // TestStartSessionPlansWhatTheIntentDescribes is the seam the whole module
 // exists for: the assembly is reachable with a value, so what a `shell`
 // invocation resolves its flags *into* is asserted here rather than only

@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -499,18 +497,18 @@ func TestHerdrJoinReportsAWorkspaceMismatch(t *testing.T) {
 				args = []string{sessionWorkspace(t, tc.arg)}
 			}
 			if tc.link {
-				args[0] = filepath.Join(filepath.Dir(running), "src-link")
-				if err := os.Symlink(running, args[0]); err != nil {
-					t.Fatal(err)
-				}
+				args[0] = linkTo(t, running, "src-link")
 			}
 			if tc.key != "" {
 				cfg.HerdrWorkspace = sessionWorkspace(t, tc.key)
 			}
 			out := joinHerdr(t, running, args)
 			note := "it keeps " + running + "; to mount " + other + ", toolbox herdr stop first"
-			if got := strings.Contains(out, "; to mount "); got != tc.mismatch || tc.mismatch && !strings.Contains(out, note) {
-				t.Errorf("output %q: workspace-mismatch note = %v, want %v (%q)", out, got, tc.mismatch, note)
+			if got := strings.Contains(out, "; to mount "); got != tc.mismatch {
+				t.Errorf("output %q: workspace-mismatch note = %v, want %v", out, got, tc.mismatch)
+			}
+			if tc.mismatch && !strings.Contains(out, note) {
+				t.Errorf("output %q lacks %q", out, note)
 			}
 		})
 	}
