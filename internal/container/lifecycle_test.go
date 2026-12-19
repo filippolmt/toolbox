@@ -1467,6 +1467,14 @@ func TestFormatPortConflictHintsByHolderAndPort(t *testing.T) {
 			want:   head + "\n  6768/tcp held by container \"toolbox-orca-foo-1234abcd\"",
 		},
 		{
+			// A real Orca Shell of profile work-1234abcd: its name cannot be told
+			// from a workspace container's, and a stop hint might stop the wrong one.
+			name:   "Orca Shell of a Profile ending in a workspace hash",
+			port:   "6768/tcp",
+			holder: "toolbox-orca-work-1234abcd",
+			want:   head + "\n  6768/tcp held by container \"toolbox-orca-work-1234abcd\"",
+		},
+		{
 			name:   "holder that is not a toolbox, on an OAuth port",
 			port:   "1455/tcp",
 			holder: "nginx",
