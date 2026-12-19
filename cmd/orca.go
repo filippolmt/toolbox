@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"strings"
 	"time"
@@ -270,7 +269,7 @@ func shareToPlan(running dockercontainer.InspectResponse, flag []string, shell, 
 	if !ok {
 		return flag, nil
 	}
-	if len(flag) > 0 && !maps.Equal(runplan.ShareLabels(flag), runplan.ShareLabels(recorded)) {
+	if len(flag) > 0 && !runplan.SameShare(flag, recorded) {
 		was := "without --share"
 		if len(recorded) > 0 {
 			was = "with --share " + strings.Join(recorded, ",")

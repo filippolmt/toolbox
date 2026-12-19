@@ -2,6 +2,7 @@ package mountplan
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -59,6 +60,12 @@ func (p *Profile) EffectiveShare() []string {
 		return []string{"bridge"}
 	}
 	return append(append([]string(nil), p.Share...), "bridge")
+}
+
+// CanonicalShare is the one spelling of a --share set: sorted, without
+// repeats. Two sets with the same canonical form plan the same binds.
+func CanonicalShare(share []string) []string {
+	return slices.Compact(slices.Sorted(slices.Values(share)))
 }
 
 // ProfileShare returns p.Share, or nil for a nil profile.

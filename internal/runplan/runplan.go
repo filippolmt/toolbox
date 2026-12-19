@@ -20,6 +20,8 @@ import (
 
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
+
+	"github.com/filippolmt/toolbox/internal/mountplan"
 )
 
 // Action enumerates the three terminal outcomes Compute can return.
@@ -99,17 +101,26 @@ func DetachedLabels() map[string]string {
 // command that plans it again keeps its binds. → CONTEXT.md, Detached Shell.
 const shareLabel = "toolbox.share"
 
-// ShareLabels is the label set that records share: sorted, without repeats and
-// comma-joined, so the same set always reads the same. An empty set is
-// recorded too, as an empty value.
+// ShareLabels is the label set that records share in its canonical form
+// (mountplan.CanonicalShare), comma-joined, so the same set always reads the
+// same. An empty set is recorded too, as an empty value.
 func ShareLabels(share []string) map[string]string {
-	return map[string]string{shareLabel: strings.Join(slices.Compact(slices.Sorted(slices.Values(share))), ",")}
+	return map[string]string{shareLabel: strings.Join(mountplan.CanonicalShare(share), ",")}
 }
 
-// ShareInLabels returns the share set a label set records, and whether it
-// records one: a Shell created before the label records none.
-func ShareInLabels(labels map[string]string) ([]string, bool) {
-	v, ok := labels[shareLabel]
+// SameShare reports whether two --share sets are the same once canonical.
+func SameShare(a, b []string) bool {
+	return slices.Equal(mountplan.CanonicalShare(a), mountplan.CanonicalShare(b))
+}
+
+// Share returns the share set an inspected container records, and whether it
+// records one: a Shell created before the label records none, nil Config
+// included.
+func Share(inspect container.InspectResponse) ([]string, bool) {
+	if inspect.Config == nil {
+		return nil, false
+	}
+	v, ok := inspect.Config.Labels[shareLabel]
 	switch {
 	case !ok:
 		return nil, false
@@ -117,15 +128,6 @@ func ShareInLabels(labels map[string]string) ([]string, bool) {
 		return []string{}, true
 	}
 	return strings.Split(v, ","), true
-}
-
-// Share returns the share set an inspected container records, and whether it
-// records one, nil Config included.
-func Share(inspect container.InspectResponse) ([]string, bool) {
-	if inspect.Config == nil {
-		return nil, false
-	}
-	return ShareInLabels(inspect.Config.Labels)
 }
 
 // Compute derives the Op from a ContainerInspect result.
