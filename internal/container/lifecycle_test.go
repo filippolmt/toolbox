@@ -1400,6 +1400,100 @@ func TestFormatPortConflictGroupsByHolder(t *testing.T) {
 	}
 }
 
+// TestFormatPortConflictHintsByHolderAndPort pins which holder line earns a
+// hint: the login hint only on a port of an --oauth recipe, an Orca Shell
+// named with its stop command, nothing else for any other holder.
+func TestFormatPortConflictHintsByHolderAndPort(t *testing.T) {
+	const head = "cannot publish ports already bound on this host (bindings are fixed at container creation):"
+	const login = "\n    that is another toolbox: run the login inside it — credentials are shared through the ~/.toolbox mounts"
+	tests := []struct {
+		name   string
+		port   string
+		holder string
+		want   string
+	}{
+		{
+			name:   "toolbox holder on a port outside every OAuth recipe",
+			port:   "3000/tcp",
+			holder: "toolbox-a-11111111",
+			want:   head + "\n  3000/tcp held by container \"toolbox-a-11111111\"",
+		},
+		{
+			name:   "toolbox holder on a single OAuth port",
+			port:   "1455/tcp",
+			holder: "toolbox-a-11111111",
+			want:   head + "\n  1455/tcp held by container \"toolbox-a-11111111\"" + login,
+		},
+		{
+			name:   "toolbox holder on a port inside an OAuth range",
+			port:   "8880/tcp",
+			holder: "toolbox-a-11111111",
+			want:   head + "\n  8880/tcp held by container \"toolbox-a-11111111\"" + login,
+		},
+		{
+			name:   "Orca Shell holder",
+			port:   "6768/tcp",
+			holder: "toolbox-orca",
+			want: head + "\n  6768/tcp held by container \"toolbox-orca\"" +
+				"\n    that is an Orca Shell: toolbox orca stop removes it",
+		},
+		{
+			name:   "Orca Shell holder of a Profile",
+			port:   "6768/tcp",
+			holder: "toolbox-orca-work",
+			want: head + "\n  6768/tcp held by container \"toolbox-orca-work\"" +
+				"\n    that is the Orca Shell of profile work: toolbox orca stop --profile work removes it",
+		},
+		{
+			// The stop hint wins: an Orca Shell is not where a login is run.
+			name:   "Orca Shell holder on an OAuth port",
+			port:   "1455/tcp",
+			holder: "toolbox-orca",
+			want: head + "\n  1455/tcp held by container \"toolbox-orca\"" +
+				"\n    that is an Orca Shell: toolbox orca stop removes it",
+		},
+		{
+			// toolbox-orca-<8hex> is the workspace container of a directory named orca.
+			name:   "workspace container of a directory named orca",
+			port:   "6768/tcp",
+			holder: "toolbox-orca-1234abcd",
+			want:   head + "\n  6768/tcp held by container \"toolbox-orca-1234abcd\"",
+		},
+		{
+			// toolbox-orca-foo-<8hex> is the workspace container of a directory named orca-foo.
+			name:   "workspace container of a directory named orca-something",
+			port:   "6768/tcp",
+			holder: "toolbox-orca-foo-1234abcd",
+			want:   head + "\n  6768/tcp held by container \"toolbox-orca-foo-1234abcd\"",
+		},
+		{
+			// A real Orca Shell of profile work-1234abcd: its name cannot be told
+			// from a workspace container's, and a stop hint might stop the wrong one.
+			name:   "Orca Shell of a Profile ending in a workspace hash",
+			port:   "6768/tcp",
+			holder: "toolbox-orca-work-1234abcd",
+			want:   head + "\n  6768/tcp held by container \"toolbox-orca-work-1234abcd\"",
+		},
+		{
+			name:   "holder that is not a toolbox, on an OAuth port",
+			port:   "1455/tcp",
+			holder: "nginx",
+			want:   head + "\n  1455/tcp held by container \"nginx\"",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := formatPortConflict(
+				[]sessionplan.PortConflict{{Port: tt.port, Holder: tt.holder}},
+				map[string]string{tt.holder: "-"},
+			)
+			if got != tt.want {
+				t.Errorf("formatPortConflict() =\n%s\nwant\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestShellPublishEmptyYieldsNoBindings verifies the empty-publish path:
 // nil specs yield zero ExposedPorts and zero PortBindings on the
 // container config handed to Docker. The error cases (bogus / not-a-port)

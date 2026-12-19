@@ -31,6 +31,7 @@ import (
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
 
+	"github.com/filippolmt/toolbox/internal/config"
 	"github.com/filippolmt/toolbox/internal/dockeridentity"
 	"github.com/filippolmt/toolbox/internal/imagefreshness"
 	"github.com/filippolmt/toolbox/internal/imagereclaim"
@@ -305,10 +306,13 @@ func preflightPortConflicts(ctx context.Context, cli client.APIClient, plan *ses
 }
 
 // formatPortConflict renders the pre-flight failure, grouped by holder so a
-// published range collapses to one line per container. A toolbox holder earns
-// the extra suggestion: credentials live on shared ~/.toolbox bind mounts, so
-// the login can simply be finished inside that session — deliberately not
-// offering `toolbox stop` there, which would kill someone else's shell.
+// published range collapses to one line per container. An Orca Shell holder is
+// named with `toolbox orca stop`, whatever the port: one is started
+// deliberately, per Profile. Any other toolbox holder of an --oauth recipe
+// port earns the login suggestion: credentials live on shared ~/.toolbox bind
+// mounts, so the login can simply be finished inside that session —
+// deliberately not offering `toolbox stop` there, which would kill someone
+// else's shell.
 // workspaces maps holder name to workspaceOf's output ("-" when unknown).
 func formatPortConflict(conflicts []sessionplan.PortConflict, workspaces map[string]string) string {
 	byHolder := map[string][]string{}
@@ -328,7 +332,14 @@ func formatPortConflict(conflicts []sessionplan.PortConflict, workspaces map[str
 		if ws := workspaces[holder]; ws != "-" {
 			fmt.Fprintf(&b, " (workspace %s)", ws)
 		}
-		if sessionplan.IsToolboxContainerName(holder) {
+		if profile, orca := sessionplan.OrcaShellProfile(holder); orca {
+			orcaShell := config.OrcaShell
+			if profile == "" {
+				fmt.Fprintf(&b, "\n    that is %s %s: %s removes it", orcaShell.Article, orcaShell.Label, orcaShell.Stop())
+			} else {
+				fmt.Fprintf(&b, "\n    that is the %s of profile %s: %s --profile %s removes it", orcaShell.Label, profile, orcaShell.Stop(), profile)
+			}
+		} else if sessionplan.IsToolboxContainerName(holder) && slices.ContainsFunc(byHolder[holder], sessionplan.IsOAuthCallbackPort) {
 			b.WriteString("\n    that is another toolbox: run the login inside it — credentials are shared through the ~/.toolbox mounts")
 		}
 	}

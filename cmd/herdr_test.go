@@ -583,7 +583,7 @@ func TestHerdrShellPlansTheRecordedShareSet(t *testing.T) {
 		t.Run(tc.label, func(t *testing.T) {
 			attached, _ := herdrHarness(t, fakeHerdrCore{})
 			ws := sessionWorkspace(t, "src")
-			runShareCase(t, tc, herdrShellCmd, &herdrShellShare, attached, herdrCoreShellKind, func(labels map[string]string) error {
+			runShareCase(t, tc, herdrShellCmd, &herdrShellShare, attached, config.HerdrCoreShell, func(labels map[string]string) error {
 				newDockerClient = func() (client.APIClient, error) {
 					return runningOrcaDaemon{workspace: ws, labels: labels}, nil
 				}

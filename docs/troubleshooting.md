@@ -28,11 +28,11 @@ Symptoms, causes, and fixes for the failure modes users actually hit. Bridge-spe
 
 ## Port already in use on the host
 
-**Symptom:** `toolbox shell -p <port>` fails at container start with a Docker "address already in use" error.
+**Symptom:** `toolbox shell -p <port>` (or `--oauth`) fails before creating the container with `cannot publish ports already bound on this host`, naming the holding container; or, when a plain host process holds the port, at container start with a Docker "address already in use" error.
 
-**Cause:** another host process (or another toolbox container) already binds that host port.
+**Cause:** another host process (or another container) already binds that host port.
 
-**Fix:** find and stop the listener (`lsof -i :<port>` on macOS/Linux) or publish a different host port (`-p <other>:<port>`). If the conflict is another workspace's toolbox container, `toolbox stop <name|dir>` it first.
+**Fix:** find and stop the listener (`lsof -i :<port>` on macOS/Linux) or publish a different host port (`-p <other>:<port>`). If the holder is another toolbox on an `--oauth` port, run the login inside it: credentials are shared. If it is an Orca Shell, `toolbox orca stop` (with its `--profile`) removes it. If it is another workspace's toolbox container, `toolbox stop <name|dir>` it first.
 
 ## "unknown mount name" at startup
 

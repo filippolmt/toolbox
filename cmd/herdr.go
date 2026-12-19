@@ -12,6 +12,7 @@ import (
 	"github.com/moby/moby/client"
 	"github.com/spf13/cobra"
 
+	"github.com/filippolmt/toolbox/internal/config"
 	"github.com/filippolmt/toolbox/internal/container"
 	"github.com/filippolmt/toolbox/internal/herdrcore"
 	"github.com/filippolmt/toolbox/internal/mountplan"
@@ -81,7 +82,7 @@ func runHerdrShell(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	if profile != nil { // without one, --share was refused above
-		if profile.Share, err = shareToPlan(running, profile.Share, herdrCoreShellKind); err != nil {
+		if profile.Share, err = shareToPlan(running, profile.Share, config.HerdrCoreShell); err != nil {
 			return err
 		}
 	}
@@ -147,7 +148,7 @@ func awaitHerdr(ctx context.Context, cli client.APIClient, plan *sessionplan.Ses
 			reportHerdrCreated(w, plan)
 		}
 		if !unread { // what both reports vouch for, the --share set kept too
-			reportKeptShare(w, herdrCoreShellKind, plan, asked)
+			reportKeptShare(w, config.HerdrCoreShell, plan, asked)
 		}
 		if join {
 			reportHerdrPredatesHcHost(w, start.found.Config.Env)
@@ -162,7 +163,7 @@ func reportHerdrJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []st
 	served := sessionplan.EnvValue(runningEnv, sessionplan.HostWorkspaceEnv)
 	_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s is already running on %s", plan.ContainerName, served)
 	if want := plan.RequestedWorkspace; want != "" && !sessionplan.SameWorkspace(want, served) {
-		_, _ = fmt.Fprintf(w, "; it keeps %s; to mount %s, toolbox herdr stop first", served, want)
+		_, _ = fmt.Fprintf(w, "; it keeps %s; to mount %s, %s first", served, want, config.HerdrCoreShell.Stop())
 	}
 	_, _ = fmt.Fprintln(w, ".")
 }
@@ -171,7 +172,7 @@ func reportHerdrJoin(w io.Writer, plan *sessionplan.SessionPlan, runningEnv []st
 // Host Terminal Relay's return address needs a recreate for hc-host.
 func reportHerdrPredatesHcHost(w io.Writer, runningEnv []string) {
 	if sessionplan.EnvValue(runningEnv, sessionplan.HerdrMachineEnv) == "" {
-		_, _ = fmt.Fprintf(w, "It predates hc-host (it has no %s): toolbox herdr stop, then toolbox herdr, to reach the host's agents from it.\n", sessionplan.HerdrMachineEnv)
+		_, _ = fmt.Fprintf(w, "It predates hc-host (it has no %s): %s, then toolbox herdr, to reach the host's agents from it.\n", sessionplan.HerdrMachineEnv, config.HerdrCoreShell.Stop())
 	}
 }
 
@@ -183,7 +184,7 @@ func reportHerdrPredatesHcHost(w io.Writer, runningEnv []string) {
 func reportHerdrCreated(w io.Writer, plan *sessionplan.SessionPlan) {
 	served := sessionplan.EnvValue(plan.Env, sessionplan.HostWorkspaceEnv)
 	if want := plan.RequestedWorkspace; want != "" && !sessionplan.SameWorkspace(want, served) {
-		_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s runs on %s; to mount %s, toolbox herdr stop first.\n", plan.ContainerName, served, want)
+		_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s runs on %s; to mount %s, %s first.\n", plan.ContainerName, served, want, config.HerdrCoreShell.Stop())
 	}
 }
 
