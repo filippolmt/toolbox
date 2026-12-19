@@ -270,13 +270,18 @@ func shareToPlan(running dockercontainer.InspectResponse, flag []string, shell, 
 		return flag, nil
 	}
 	if len(flag) > 0 && !mountplan.SameShare(flag, recorded) {
-		was := "without --share"
-		if len(recorded) > 0 {
-			was = "with --share " + strings.Join(recorded, ",")
-		}
-		return nil, fmt.Errorf("%s was started %s: run it without --share, or %s first to start it with another", shell, was, stop)
+		return nil, fmt.Errorf("%s was started %s: run it without --share, or %s first to start it with another", shell, startedWith(recorded), stop)
 	}
 	return recorded, nil
+}
+
+// startedWith names a recorded --share set the way a refusal or a report
+// says it: "with --share gh,claude", or "without --share" for an empty one.
+func startedWith(recorded []string) string {
+	if len(recorded) == 0 {
+		return "without --share"
+	}
+	return "with --share " + strings.Join(recorded, ",")
 }
 
 // withDocker runs fn with the Docker client every orca subcommand uses and a
