@@ -489,11 +489,22 @@ them.
   `/etc/hosts` projection: entrypoint completes one bounded best-effort sync
   before the shell, then starts its watcher. Container creation never parses
   the inventory or lists routes. Trust setup stays in `entrypoint.sh`, not a
-  catalog init script. Pinned by
+  catalog init script. Every line reaching `proximo-hosts.log` goes through
+  `proximo-hosts-stamp` without hiding the sync's exit status, and the
+  start-up trim rewrites the shared file in place, never by rename. The
+  stamp ignores HUP, INT, QUIT and TERM, so it cannot die alone of them. The
+  initial sync's whole pipeline runs under `timeout`, so the bound rests on
+  timeout's own child alone. The watcher and its stamp run as those named
+  scripts, with no wrapping shell, and both stay in `reloadBaseline` and
+  `detachedBaseline`. Pinned by
   `TestResolveQueriesEachProximoPathOnceForEveryReader`,
   `TestPlanNeverRederivesTheProximoGate`,
   `TestStartSessionResolvesTheProximoGate`,
-  `TestEntrypointSyncsProximoHostsBeforeTheWatcherAndShell` and the
-  `TestProximoHosts*` runtime tests. →
+  `TestEntrypointSyncsProximoHostsBeforeTheWatcherAndShell`, the
+  `TestProximoHosts*` runtime tests (`TestProximoHostsLog*` for the log,
+  `TestProximoHostsLogWatcherRunsWithoutAWrappingShell` for the shape,
+  `TestProximoHostsLogWatcherOutlivesASignalledStamp` for the coupling,
+  `TestProximoHostsLogSyncStaysBoundedWhenAChildIgnoresTerm` for the bound),
+  `TestFilterCasualties` and `TestDetachedCasualtiesOfAnIdleShellAreNone`. →
   [Proximo Route Projection](../../CONTEXT.md#proximo-route-projection),
   [proximo](../../docs/proximo.md)

@@ -286,6 +286,7 @@ func TestFilterCasualties(t *testing.T) {
 				row("/bin/zsh"),
 				row("/bin/sh /usr/local/bin/proximo-hosts --watch"),
 				row("/usr/local/bin/proximo-hosts --watch"),
+				row("/bin/bash /usr/local/bin/proximo-hosts-stamp"),
 				row("docker events --filter type=container"),
 				row("socat TCP-LISTEN:8976,fork TCP:127.0.0.1:8976"),
 			},

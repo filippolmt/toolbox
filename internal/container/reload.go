@@ -164,8 +164,9 @@ func reloadCasualties(ctx context.Context, cli client.APIClient, name string, se
 
 // reloadBaseline is the small known set of processes a healthy idle container
 // always carries: tini as PID 1, one socat per published port under -B, the
-// proximo hosts watcher and the `docker events` child it reconnects, and the
-// `sleep infinity` a bare image CMD would leave.
+// proximo hosts watcher, the `docker events` child it reconnects and the stamp
+// its log lines go through, and the `sleep infinity` a bare image CMD would
+// leave.
 //
 // Keyed by baselineKey, which is why the watcher's child can sit in the same
 // map as everything else despite needing two words to name.
@@ -176,11 +177,12 @@ func reloadCasualties(ctx context.Context, cli client.APIClient, name string, se
 // Detached Shell Refresh's detachedBaseline steers a default answer, with a
 // person still answering.
 var reloadBaseline = map[string]bool{
-	"tini":          true,
-	"socat":         true,
-	"proximo-hosts": true,
-	"sleep":         true,
-	"docker events": true,
+	"tini":                true,
+	"socat":               true,
+	"proximo-hosts":       true,
+	"proximo-hosts-stamp": true,
+	"sleep":               true,
+	"docker events":       true,
 }
 
 // scriptInterpreters are the shells a `#!` line puts in front of a script, so

@@ -830,7 +830,7 @@ check_required "hc-host shim" sh -c "test -x /usr/local/bin/hc-host && grep -q b
 check_required "proximo-hosts" sh -c "test -x /usr/local/bin/proximo-hosts && grep -q routes.json /usr/local/bin/proximo-hosts && grep -q proximo.hosts /usr/local/bin/proximo-hosts && echo present"
 # entrypoint performs the bounded startup sync before launching the watcher,
 # gated on the projection marker or legacy CA signal — assert both halves.
-check_required "proximo-hosts startup and watcher wired" sh -c "grep -q timeout /usr/local/bin/entrypoint && grep -q proximo-hosts.--watch /usr/local/bin/entrypoint && echo present"
+check_required "proximo-hosts startup and watcher wired" sh -c "grep -q timeout /usr/local/bin/entrypoint && grep -q proximo-hosts.--watch /usr/local/bin/entrypoint && test -x /usr/local/bin/proximo-hosts-stamp && echo present"
 # entrypoint carries the generic CA-trust block (gated on /etc/toolbox/certs,
 # beside the proximo block) — assert the wiring is present. No init.d bijection
 # or completion count edit: it ties to no catalog tool.

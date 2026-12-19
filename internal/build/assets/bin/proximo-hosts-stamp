@@ -1,0 +1,17 @@
+#!/bin/bash
+# Prefix each stdin line with an ISO-8601 UTC timestamp and this container's
+# hostname, writing it as it arrives: entrypoint pipes proximo-hosts through
+# this into ~/.toolbox-state/proximo-hosts.log, which every container of the
+# profile shares (docs/proximo.md). A named script rather than a shell
+# function so the process table shows a name the reload and Detached Shell
+# Refresh baselines know; printf's own clock keeps it fork-free.
+# The watcher writes into this script's pipe, so this dying alone would kill
+# the watcher on its next write (SIGPIPE) and stop the /etc/hosts projection.
+# Ignore the stop signals a terminal, a shell or `docker stop` sends (HUP, INT,
+# QUIT, TERM): it ends on EOF, when the watcher does, and a failed write to
+# the log returns an error, not an exit.
+trap '' HUP INT QUIT TERM
+export TZ=UTC0
+while IFS= read -r line || [ -n "$line" ]; do
+    printf '%(%Y-%m-%dT%H:%M:%SZ)T %s %s\n' -1 "$HOSTNAME" "$line"
+done
