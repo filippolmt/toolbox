@@ -335,7 +335,8 @@ func TestOrcaRelaysTheOfflineFallbackWarning(t *testing.T) {
 	if err := runOrca(orcaCmd, []string{sessionWorkspace(t, "src")}); err != nil {
 		t.Fatalf("runOrca: %v", err)
 	}
-	// On the command's own stderr, like every other line runOrca writes.
+	// On the command's ErrOrStderr: runOrca writes through the command's
+	// writers, not os.Stderr.
 	if stderr := errOut.String(); !strings.Contains(stderr, "v1.4.262") || !strings.Contains(stderr, "v1.4.200") {
 		t.Errorf("stderr %q lacks the warning naming both versions", stderr)
 	}

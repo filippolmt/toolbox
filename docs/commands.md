@@ -8,7 +8,7 @@ Every command accepts `--config <file>` to bypass the normal config discovery an
 
 ## Output
 
-Status lines (`OK:`, `WARN:`, progress) go to stderr, so stdout stays the command's own output. They are coloured on a terminal and plain text when stderr is a file or a pipe; `NO_COLOR` turns the colour off on a terminal, `CLICOLOR_FORCE=1` keeps it off one.
+Status lines (`OK:`, `WARN:`, progress) go to stderr, so stdout stays the command's own output. They are coloured on a terminal and plain text when stderr is a file or a pipe; `NO_COLOR` turns the colour off on a terminal, and `CLICOLOR_FORCE=1` keeps it when stderr is not a terminal.
 
 ## toolbox shell
 
