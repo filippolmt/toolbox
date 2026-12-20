@@ -212,7 +212,9 @@ func TestStderrProfileIsDetectedOnce(t *testing.T) {
 		Success("three")
 	})
 	got, _ := os.ReadFile(calls)
-	if n := strings.Count(string(got), "x"); n > 1 {
-		t.Errorf("tmux ran %d times for three status lines, want at most once", n)
+	// Exactly once: zero would mean the stub was never reached, and the test
+	// would no longer prove anything about the cache.
+	if n := strings.Count(string(got), "x"); n != 1 {
+		t.Errorf("tmux ran %d times for three status lines, want once", n)
 	}
 }
