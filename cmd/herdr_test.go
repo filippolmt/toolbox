@@ -292,8 +292,8 @@ func TestHerdrReregisterReplacesASameNameMachineOnAnotherConnection(t *testing.T
 	}
 }
 
-// Without hc the Shell stays up and the command to register it once herdr-core
-// is installed is printed, built from the planned names.
+// Without hc the Shell stays up and a warning on stderr carries the command to
+// register it once herdr-core is installed, built from the planned names.
 func TestHerdrWithoutHCKeepsTheShellAndPrintsTheAddCommand(t *testing.T) {
 	attached, calls := herdrHarness(t, fakeHerdrCore{noHC: true})
 	var stopped []string
@@ -301,9 +301,10 @@ func TestHerdrWithoutHCKeepsTheShellAndPrintsTheAddCommand(t *testing.T) {
 		return stoppingDaemon{APIClient: orcaDaemon{}, stopped: &stopped}, nil
 	}
 	herdrProfile = "work"
-	var out bytes.Buffer
+	var out, errOut bytes.Buffer
 	herdrCmd.SetOut(&out)
-	t.Cleanup(func() { herdrCmd.SetOut(nil) })
+	herdrCmd.SetErr(&errOut)
+	t.Cleanup(func() { herdrCmd.SetOut(nil); herdrCmd.SetErr(nil) })
 
 	if err := runHerdr(herdrCmd, []string{sessionWorkspace(t, "src")}); err != nil {
 		t.Fatalf("runHerdr: %v", err)
@@ -315,8 +316,16 @@ func TestHerdrWithoutHCKeepsTheShellAndPrintsTheAddCommand(t *testing.T) {
 	if want := []string{"ls"}; !slices.Equal(*calls, want) {
 		t.Errorf("herdr-core calls %q, want only the listing that found no hc: no add, update or rm", *calls)
 	}
-	if want := "hc machine add --name toolbox-work --install --via 'docker exec -i toolbox-herdr-work sh -c'"; !strings.Contains(out.String(), want) {
-		t.Errorf("output %q, want it to carry %q", out.String(), want)
+	// A warning on stderr, apart from the start report: an exit 0 with no
+	// machine is otherwise easy to read as a herdr.app that sees the Shell.
+	if want := "WARN: herdr.app cannot see the Herdr Core Shell toolbox-herdr-work yet"; !strings.Contains(errOut.String(), want) {
+		t.Errorf("stderr %q, want the warning %q", errOut.String(), want)
+	}
+	if want := "hc machine add --name toolbox-work --install --via 'docker exec -i toolbox-herdr-work sh -c'"; !strings.Contains(errOut.String(), want) {
+		t.Errorf("stderr %q, want it to carry %q", errOut.String(), want)
+	}
+	if strings.Contains(out.String(), "hc machine add") {
+		t.Errorf("stdout %q carries the add command: it belongs to the warning on stderr", out.String())
 	}
 }
 

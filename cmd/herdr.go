@@ -124,7 +124,7 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 	return startSession(sessionIntent{
 		Plan: sessionplan.PlanInput{Cfg: cfg, Workspace: ws, Profile: profile, HerdrCore: true, HerdrRunning: running},
 		Around: func(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan) (func() error, error) {
-			return awaitHerdr(ctx, cli, plan, cmd.OutOrStdout(), asked)
+			return awaitHerdr(ctx, cli, plan, cmd.OutOrStdout(), cmd.ErrOrStderr(), asked)
 		},
 	})
 }
@@ -132,8 +132,8 @@ func runHerdr(cmd *cobra.Command, args []string) error {
 // awaitHerdr reads whether the start joins a running Herdr Core Shell, and
 // returns what runs after it: the report on w of the Shell it joined or
 // created (asked is a --share the running Shell does not record), then its
-// machine.
-func awaitHerdr(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, w io.Writer, asked []string) (func() error, error) {
+// machine, with a warning on errW when it could not be registered.
+func awaitHerdr(ctx context.Context, cli client.APIClient, plan *sessionplan.SessionPlan, w, errW io.Writer, asked []string) (func() error, error) {
 	start := inspectJoin(ctx, cli, plan.ContainerName)
 	return func() error {
 		// A Shell a Detached Shell Refresh replaced is one this run
@@ -153,7 +153,7 @@ func awaitHerdr(ctx context.Context, cli client.APIClient, plan *sessionplan.Ses
 		if join {
 			reportHerdrPredatesHcHost(w, start.found.Config.Env)
 		}
-		return addHerdrMachine(ctx, cli, plan.ContainerName, !start.joining || replaced, w)
+		return addHerdrMachine(ctx, cli, plan.ContainerName, !start.joining || replaced, w, errW)
 	}, nil
 }
 
@@ -199,11 +199,11 @@ func runningHerdrCoreShellOf(profile *mountplan.Profile) (dockercontainer.Inspec
 }
 
 // addHerdrMachine registers the Herdr Core Shell called shell with the host's
-// herdr-core, or prints how to once the host has hc. A Shell this run created
+// herdr-core, or warns on errW how to once the host has hc. A Shell this run created
 // and could not register (herdr-core failed, or the name is taken on another
 // connection) is removed: left running, it would be a detached container
 // nothing uses.
-func addHerdrMachine(ctx context.Context, cli client.APIClient, shell string, created bool, w io.Writer) error {
+func addHerdrMachine(ctx context.Context, cli client.APIClient, shell string, created bool, w, errW io.Writer) error {
 	machine := sessionplan.HerdrMachineName(shell)
 	via, err := herdrcore.Via(shell)
 	if err == nil {
@@ -219,8 +219,10 @@ func addHerdrMachine(ctx context.Context, cli client.APIClient, shell string, cr
 		err = registerHerdrMachine(machine, via, lacksHerdrCore)
 	}
 	if errors.Is(err, herdrcore.ErrNoHC) {
-		// via is a plain container name and fixed words: single quotes suffice.
-		_, _ = fmt.Fprintf(w, "The Herdr Core Shell %s is up, but this host has no hc (herdr-core) on its PATH. Once herdr-core is installed, register it with:\n  hc machine add --name %s --install --via '%s'\n", shell, machine, via)
+		// A warning, apart from the start report: exit 0 with no machine reads
+		// as a Shell herdr.app sees. via is a plain container name and fixed
+		// words: single quotes suffice.
+		_, _ = fmt.Fprintf(errW, "WARN: herdr.app cannot see the Herdr Core Shell %s yet: this host has no hc (herdr-core) on its PATH. Once herdr-core is installed, run toolbox herdr again, or register it with:\n  hc machine add --name %s --install --via '%s'\n", shell, machine, via)
 		return nil
 	}
 	if err != nil {
