@@ -316,9 +316,8 @@ func TestHerdrWithoutHCKeepsTheShellAndPrintsTheAddCommand(t *testing.T) {
 	if want := []string{"ls"}; !slices.Equal(*calls, want) {
 		t.Errorf("herdr-core calls %q, want only the listing that found no hc: no add, update or rm", *calls)
 	}
-	// A warning on stderr, apart from the start report: an exit 0 with no
-	// machine is otherwise easy to read as a herdr.app that sees the Shell.
-	if want := "WARN: herdr.app cannot see the Herdr Core Shell toolbox-herdr-work yet"; !strings.Contains(errOut.String(), want) {
+	// The house WARN (ui.WarningTo), indent included; why: addHerdrMachine.
+	if want := "  WARN: herdr.app cannot see the Herdr Core Shell toolbox-herdr-work yet"; !strings.Contains(errOut.String(), want) {
 		t.Errorf("stderr %q, want the warning %q", errOut.String(), want)
 	}
 	if want := "hc machine add --name toolbox-work --install --via 'docker exec -i toolbox-herdr-work sh -c'"; !strings.Contains(errOut.String(), want) {

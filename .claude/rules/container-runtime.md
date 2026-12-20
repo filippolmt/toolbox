@@ -233,8 +233,8 @@ them.
   `--reregister`) and left untouched unless `--reregister`. Without `hc` the
   Shell stays and a warning on stderr gives the add command. A Shell the run
   created that herdr-core cannot register, or whose machine is refused, is
-  removed. Pinned
-  by `TestPlanHerdrCoreShell`, `TestPlanOrdinaryShellCarriesNoHerdrCore`,
+  removed. Pinned by `TestPlanHerdrCoreShell`,
+  `TestPlanOrdinaryShellCarriesNoHerdrCore`,
   `TestPlanHerdrCoreRefusesHashShapedProfile`,
   `TestPlanHerdrCoreWorkspace`, `TestPlanHerdrCoreWorkspaceRefusals`,
   `TestShellHerdrCoreShellMountsAPrivateRuntimeDir`,
