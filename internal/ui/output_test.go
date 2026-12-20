@@ -48,6 +48,19 @@ func TestWarningWritesToStderr(t *testing.T) {
 	}
 }
 
+// WarningTo is Warning on a writer the caller holds, such as a cobra command's
+// ErrOrStderr, which a test captures where os.Stderr cannot be swapped.
+func TestWarningToWritesTheWarningToItsWriter(t *testing.T) {
+	var buf strings.Builder
+	out := captureStderr(t, func() { WarningTo(&buf, "careful") })
+	if !strings.Contains(buf.String(), "  WARN: careful") {
+		t.Errorf("writer = %q, want to contain %q", buf.String(), "  WARN: careful")
+	}
+	if out != "" {
+		t.Errorf("stderr = %q, want nothing: the warning belongs to the writer", out)
+	}
+}
+
 func TestInfoWritesToStderr(t *testing.T) {
 	out := captureStderr(t, func() { Info("pulling image") })
 	if !strings.Contains(out, "pulling image") {

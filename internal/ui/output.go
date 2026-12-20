@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"io"
 	"os"
 
 	"charm.land/lipgloss/v2"
@@ -24,8 +25,12 @@ func Success(msg string) {
 }
 
 // Warning prints a warning message with a "WARN: " prefix.
-func Warning(msg string) {
-	fmt.Fprintln(os.Stderr, warningStyle.Render("  WARN: "+msg))
+func Warning(msg string) { WarningTo(os.Stderr, msg) }
+
+// WarningTo is Warning on w: a cobra command's ErrOrStderr, which its tests
+// capture where os.Stderr cannot be swapped.
+func WarningTo(w io.Writer, msg string) {
+	_, _ = fmt.Fprintln(w, warningStyle.Render("  WARN: "+msg))
 }
 
 // Info prints an informational message with no prefix.
