@@ -6,6 +6,10 @@ Reference for every `toolbox` command and subcommand. Source of truth: the cobra
 
 Every command accepts `--config <file>` to bypass the normal config discovery and load exactly one file (highest precedence in the [loading order](configuration.md#loading-order)).
 
+## Output
+
+Status lines (`OK:`, `WARN:`, progress) go to stderr, so stdout stays the command's own output. They are coloured on a terminal and plain text when stderr is a file or a pipe; `NO_COLOR` turns the colour off on a terminal, `CLICOLOR_FORCE=1` keeps it off one.
+
 ## toolbox shell
 
 Start an interactive shell session in the toolbox container. With no argument it targets the current working directory; `toolbox shell <name>` opens a [named shell](shells.md), `toolbox shell <abs-dir>` opens a one-shot session on that directory.

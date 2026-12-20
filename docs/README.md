@@ -25,6 +25,7 @@ sections.** Every `##` of a linked guide needs an entry
 ## commands.md
 
 - [Global flag: `--config`](commands.md#global-flag---config)
+- [Output](commands.md#output)
 - [toolbox shell](commands.md#toolbox-shell) — [Profiles](commands.md#profiles) · [Publishing ports](commands.md#publishing-ports) · [Loopback bridge](commands.md#loopback-bridge) · [`--oauth` presets](commands.md#--oauth-presets)
 - [toolbox list](commands.md#toolbox-list)
 - [toolbox orca](commands.md#toolbox-orca)
