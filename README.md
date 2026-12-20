@@ -45,7 +45,7 @@ toolbox version
 
 ## Prerequisites
 
-- A running Docker daemon: [Docker Desktop](https://www.docker.com/products/docker-desktop/) on macOS, Docker Desktop or [Docker Engine](https://docs.docker.com/engine/install/) on Linux; `toolbox shell` expects the daemon at `/var/run/docker.sock` ([macOS setting](docs/troubleshooting.md#failed-to-connect-to-the-docker-api-at-unixvarrundockersock))
+- A running Docker daemon: [Docker Desktop](https://www.docker.com/products/docker-desktop/) on macOS, [Docker Engine](https://docs.docker.com/engine/install/) on Linux; `toolbox shell` expects the daemon at `/var/run/docker.sock` ([macOS setting](docs/troubleshooting.md#failed-to-connect-to-the-docker-api-at-unixvarrundockersock))
 - A [Nerd Font](https://www.nerdfonts.com/) in your **host** terminal (Ghostty, iTerm2, etc.). The bundled [starship](https://starship.rs/) prompt emits Nerd Font glyphs (git branch, kubernetes, gcloud, cmd duration); without one you'll see `?`/`▢` placeholders. Install on the host — fonts are rendered by the host terminal, not the container. Example: `brew install --cask font-jetbrains-mono-nerd-font`.
 
 ## Quick start
