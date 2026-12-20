@@ -188,7 +188,7 @@ func servePairing(ctx context.Context, cli client.APIClient, plan *sessionplan.S
 	report()
 	if warnings, err := orca.Warnings(logPath, offset); err == nil {
 		for _, w := range warnings {
-			ui.Warning(w)
+			ui.WarningTo(cmd.ErrOrStderr(), w)
 		}
 	}
 	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Orca is serving on 127.0.0.1:%s.\n", sessionplan.OrcaPort)

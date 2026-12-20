@@ -2,9 +2,12 @@ package ui
 
 import (
 	"fmt"
+	"io"
 	"os"
+	"sync"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 )
 
 // Colored output styles (D-10), consistent with entrypoint.sh Phase 1.
@@ -16,21 +19,46 @@ var (
 
 // Diagnostic output is written to stderr so that stdout stays reserved for
 // program output (pipeable). Logs on stdout corrupt the data stream for the
-// next command in a pipeline.
+// next command in a pipeline. The styling is dropped when the writer is not a
+// terminal (a log file, a pipe), unless CLICOLOR_FORCE.
+
+// stderrProfile is os.Stderr's colour profile, detected once: detection can
+// run `tmux info`, too costly for every status line.
+var stderrProfile = sync.OnceValue(detectStderrProfile)
+
+func detectStderrProfile() colorprofile.Profile {
+	return colorprofile.Detect(os.Stderr, os.Environ())
+}
+
+// writeStyled writes s to w downsampled to w's colour profile: os.Stderr's cached
+// one, or one detected for any other writer.
+func writeStyled(w io.Writer, s string) {
+	out := &colorprofile.Writer{Forward: w}
+	if w == os.Stderr {
+		out.Profile = stderrProfile()
+	} else {
+		out.Profile = colorprofile.Detect(w, os.Environ())
+	}
+	_, _ = io.WriteString(out, s)
+}
 
 // Success prints a success message with an "OK: " prefix.
 func Success(msg string) {
-	fmt.Fprintln(os.Stderr, successStyle.Render("  OK: "+msg))
+	writeStyled(os.Stderr, successStyle.Render("  OK: "+msg)+"\n")
 }
 
 // Warning prints a warning message with a "WARN: " prefix.
-func Warning(msg string) {
-	fmt.Fprintln(os.Stderr, warningStyle.Render("  WARN: "+msg))
+func Warning(msg string) { WarningTo(os.Stderr, msg) }
+
+// WarningTo is Warning on w: a cobra command's ErrOrStderr, which its tests
+// capture where os.Stderr cannot be swapped.
+func WarningTo(w io.Writer, msg string) {
+	writeStyled(w, warningStyle.Render("  WARN: "+msg)+"\n")
 }
 
 // Info prints an informational message with no prefix.
 func Info(msg string) {
-	fmt.Fprintln(os.Stderr, infoLine(msg))
+	writeStyled(os.Stderr, infoLine(msg)+"\n")
 }
 
 // infoLine renders one info line. Extracted so Info and InfoAsyncf cannot
@@ -65,7 +93,7 @@ func Infof(format string, a ...any) { Info(fmt.Sprintf(format, a...)) }
 // would be a worse trade than naming the one case that needs it.
 func InfoAsyncf(format string, a ...any) {
 	// Written whole rather than through Info: the terminator has to be the
-	// last thing on the wire, and Info's Fprintln would put the style's reset
-	// sequence between the carriage return and the newline.
-	fmt.Fprint(os.Stderr, infoLine(fmt.Sprintf(format, a...))+"\r\n")
+	// last thing on the wire, and Info, styling a message ending in the
+	// carriage return, would put the style's reset before the newline.
+	writeStyled(os.Stderr, infoLine(fmt.Sprintf(format, a...))+"\r\n")
 }

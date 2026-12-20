@@ -2417,9 +2417,9 @@ Session Reload recreated; `--reregister` removes and adds it. A machine of
 that name on another connection may be the developer's own: it is refused,
 untouched, unless `--reregister`. A Shell this run created that herdr-core
 cannot register, or whose machine is refused, is removed; without `hc` on the
-host the Shell stays and the `hc machine add` command is printed. No init
-script and no env gate: nothing runs herdr-core in the container until the
-host connects. Decision and alternatives: [ADR
+host the Shell stays and a warning on stderr gives the `hc machine add`
+command. No init script and no env gate: nothing runs herdr-core in the
+container until the host connects. Decision and alternatives: [ADR
 0024](docs/adr/0024-herdr-core-runs-in-a-detached-shell-reached-by-docker-exec.md).
 
 Why the term exists: herdr.app talks only to herdr-core, never to the TUI,

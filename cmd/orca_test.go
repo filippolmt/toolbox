@@ -327,15 +327,17 @@ func TestOrcaRelaysTheOfflineFallbackWarning(t *testing.T) {
 	orcaHarness(t, "1.4.262", "toolbox: orca v1.4.262: start x\n"+
 		"toolbox: orca: warning: could not download Orca server v1.4.262; starting the cached v1.4.200 instead\n"+
 		`{"type":"orca_server_ready","pairing":{"available":true,"url":"orca://pair#fresh"}}`+"\n")
+	var errOut bytes.Buffer
 	orcaCmd.SetOut(&bytes.Buffer{})
-	t.Cleanup(func() { orcaCmd.SetOut(nil) })
+	orcaCmd.SetErr(&errOut)
+	t.Cleanup(func() { orcaCmd.SetOut(nil); orcaCmd.SetErr(nil) })
 
-	var err error
-	stderr := captureCmdStderr(t, func() { err = runOrca(orcaCmd, []string{sessionWorkspace(t, "src")}) })
-	if err != nil {
+	if err := runOrca(orcaCmd, []string{sessionWorkspace(t, "src")}); err != nil {
 		t.Fatalf("runOrca: %v", err)
 	}
-	if !strings.Contains(stderr, "v1.4.262") || !strings.Contains(stderr, "v1.4.200") {
+	// On the command's ErrOrStderr: runOrca writes through the command's
+	// writers, not os.Stderr.
+	if stderr := errOut.String(); !strings.Contains(stderr, "v1.4.262") || !strings.Contains(stderr, "v1.4.200") {
 		t.Errorf("stderr %q lacks the warning naming both versions", stderr)
 	}
 }
