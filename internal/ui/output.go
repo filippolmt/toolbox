@@ -24,13 +24,15 @@ var (
 
 // stderrProfile is os.Stderr's colour profile, detected once: detection can
 // run `tmux info`, too costly for every status line.
-var stderrProfile = sync.OnceValue(func() colorprofile.Profile {
-	return colorprofile.Detect(os.Stderr, os.Environ())
-})
+var stderrProfile = sync.OnceValue(detectStderrProfile)
 
-// styled writes s to w downsampled to w's colour profile: os.Stderr's cached
+func detectStderrProfile() colorprofile.Profile {
+	return colorprofile.Detect(os.Stderr, os.Environ())
+}
+
+// writeStyled writes s to w downsampled to w's colour profile: os.Stderr's cached
 // one, or one detected for any other writer.
-func styled(w io.Writer, s string) {
+func writeStyled(w io.Writer, s string) {
 	out := &colorprofile.Writer{Forward: w}
 	if w == os.Stderr {
 		out.Profile = stderrProfile()
@@ -42,7 +44,7 @@ func styled(w io.Writer, s string) {
 
 // Success prints a success message with an "OK: " prefix.
 func Success(msg string) {
-	styled(os.Stderr, successStyle.Render("  OK: "+msg)+"\n")
+	writeStyled(os.Stderr, successStyle.Render("  OK: "+msg)+"\n")
 }
 
 // Warning prints a warning message with a "WARN: " prefix.
@@ -51,12 +53,12 @@ func Warning(msg string) { WarningTo(os.Stderr, msg) }
 // WarningTo is Warning on w: a cobra command's ErrOrStderr, which its tests
 // capture where os.Stderr cannot be swapped.
 func WarningTo(w io.Writer, msg string) {
-	styled(w, warningStyle.Render("  WARN: "+msg)+"\n")
+	writeStyled(w, warningStyle.Render("  WARN: "+msg)+"\n")
 }
 
 // Info prints an informational message with no prefix.
 func Info(msg string) {
-	styled(os.Stderr, infoLine(msg)+"\n")
+	writeStyled(os.Stderr, infoLine(msg)+"\n")
 }
 
 // infoLine renders one info line. Extracted so Info and InfoAsyncf cannot
@@ -93,5 +95,5 @@ func InfoAsyncf(format string, a ...any) {
 	// Written whole rather than through Info: the terminator has to be the
 	// last thing on the wire, and Info, styling a message ending in the
 	// carriage return, would put the style's reset before the newline.
-	styled(os.Stderr, infoLine(fmt.Sprintf(format, a...))+"\r\n")
+	writeStyled(os.Stderr, infoLine(fmt.Sprintf(format, a...))+"\r\n")
 }

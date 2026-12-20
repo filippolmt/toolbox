@@ -7,8 +7,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/charmbracelet/colorprofile"
 )
 
 // captureStderr swaps os.Stderr for a pipe, runs fn, restores os.Stderr, and
@@ -24,7 +22,7 @@ func captureStderr(t *testing.T, fn func()) string {
 	os.Stderr = w
 	// A fresh process's detection, against the pipe and this test's env.
 	oldProfile := stderrProfile
-	stderrProfile = sync.OnceValue(func() colorprofile.Profile { return colorprofile.Detect(os.Stderr, os.Environ()) })
+	stderrProfile = sync.OnceValue(detectStderrProfile)
 	defer func() { stderrProfile = oldProfile }()
 
 	var got strings.Builder
