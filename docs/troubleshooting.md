@@ -40,7 +40,7 @@ Symptoms, causes, and fixes for the failure modes users actually hit. Bridge-spe
 
 **Cause:** toolbox reaches the daemon through `DOCKER_HOST`, or `/var/run/docker.sock` when it is unset; it does not follow the active `docker context`. Docker Desktop on macOS serves its own socket under `~/.docker/run/` and creates the `/var/run/docker.sock` symlink only while *Allow the default Docker socket to be used* is enabled. The `docker-sock` mount needs that same host path.
 
-**Fix:** in Docker Desktop, enable *Settings → Advanced → Allow the default Docker socket to be used* and apply (it asks for an administrator password). Setting `DOCKER_HOST` to the `~/.docker/run/` socket gets the shell started, but the `docker-sock` mount stays skipped, so `docker` inside the container has no daemon.
+**Fix:** in Docker Desktop, enable *Settings → Advanced → Allow the default Docker socket to be used* and apply (it asks for an administrator password). Setting `DOCKER_HOST` to the `~/.docker/run/` socket gets the shell started, but the `docker-sock` mount stays skipped, so the container gets no Docker socket.
 
 ## "unknown mount name" at startup
 
