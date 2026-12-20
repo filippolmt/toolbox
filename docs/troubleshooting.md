@@ -34,6 +34,14 @@ Symptoms, causes, and fixes for the failure modes users actually hit. Bridge-spe
 
 **Fix:** find and stop the listener (`lsof -i :<port>` on macOS/Linux) or publish a different host port (`-p <other>:<port>`). If the holder is another toolbox on an `--oauth` port, run the login inside it: credentials are shared. If it is an Orca Shell, `toolbox orca stop` (with its `--profile`) removes it. If it is another workspace's toolbox container, `toolbox stop <name|dir>` it first.
 
+## "failed to connect to the docker API at unix:///var/run/docker.sock"
+
+**Symptom:** `toolbox shell` warns `mount skipped: host path /var/run/docker.sock does not exist`, then fails with `failed to connect to the docker API at unix:///var/run/docker.sock`, while `docker` on the host still works.
+
+**Cause:** toolbox reaches the daemon through `DOCKER_HOST`, or `/var/run/docker.sock` when it is unset; it does not follow the active `docker context`. Docker Desktop on macOS serves its own socket under `~/.docker/run/` and creates the `/var/run/docker.sock` symlink only while *Allow the default Docker socket to be used* is enabled. The `docker-sock` mount needs that same host path.
+
+**Fix:** in Docker Desktop, enable *Settings → Advanced → Allow the default Docker socket to be used* and apply (it asks for an administrator password). Setting `DOCKER_HOST` to the `~/.docker/run/` socket gets the shell started, but the `docker-sock` mount stays skipped, so the container gets no Docker socket.
+
 ## "unknown mount name" at startup
 
 **Symptom:** `toolbox shell` fails immediately with an error about a `mounts:` entry referencing an unknown name.

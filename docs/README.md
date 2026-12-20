@@ -176,6 +176,7 @@ sections.** Every `##` of a linked guide needs an entry
 - [A shell stays in `toolbox list` after every terminal closed](troubleshooting.md#a-shell-stays-in-toolbox-list-after-every-terminal-closed)
 - ["exists and is not detached: run toolbox stop … first"](troubleshooting.md#exists-and-is-not-detached-run-toolbox-stop--first)
 - [Port already in use on the host](troubleshooting.md#port-already-in-use-on-the-host)
+- ["failed to connect to the docker API at unix:///var/run/docker.sock"](troubleshooting.md#failed-to-connect-to-the-docker-api-at-unixvarrundockersock)
 - ["unknown mount name" at startup](troubleshooting.md#unknown-mount-name-at-startup)
 - [npx reports `ECOMPROMISED` or `Lock compromised`](troubleshooting.md#npx-reports-ecompromised-or-lock-compromised)
 - [Nerd Font placeholders in the prompt](troubleshooting.md#nerd-font-placeholders-in-the-prompt)
