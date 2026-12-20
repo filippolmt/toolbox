@@ -17,11 +17,12 @@ var (
 
 // Diagnostic output is written to stderr so that stdout stays reserved for
 // program output (pipeable). Logs on stdout corrupt the data stream for the
-// next command in a pipeline.
+// next command in a pipeline. lipgloss's writers drop the styling when the
+// writer is not a terminal (a log file, a pipe), unless CLICOLOR_FORCE.
 
 // Success prints a success message with an "OK: " prefix.
 func Success(msg string) {
-	fmt.Fprintln(os.Stderr, successStyle.Render("  OK: "+msg))
+	_, _ = lipgloss.Fprintln(os.Stderr, successStyle.Render("  OK: "+msg))
 }
 
 // Warning prints a warning message with a "WARN: " prefix.
@@ -30,12 +31,12 @@ func Warning(msg string) { WarningTo(os.Stderr, msg) }
 // WarningTo is Warning on w: a cobra command's ErrOrStderr, which its tests
 // capture where os.Stderr cannot be swapped.
 func WarningTo(w io.Writer, msg string) {
-	_, _ = fmt.Fprintln(w, warningStyle.Render("  WARN: "+msg))
+	_, _ = lipgloss.Fprintln(w, warningStyle.Render("  WARN: "+msg))
 }
 
 // Info prints an informational message with no prefix.
 func Info(msg string) {
-	fmt.Fprintln(os.Stderr, infoLine(msg))
+	_, _ = lipgloss.Fprintln(os.Stderr, infoLine(msg))
 }
 
 // infoLine renders one info line. Extracted so Info and InfoAsyncf cannot
@@ -72,5 +73,5 @@ func InfoAsyncf(format string, a ...any) {
 	// Written whole rather than through Info: the terminator has to be the
 	// last thing on the wire, and Info's Fprintln would put the style's reset
 	// sequence between the carriage return and the newline.
-	fmt.Fprint(os.Stderr, infoLine(fmt.Sprintf(format, a...))+"\r\n")
+	_, _ = lipgloss.Fprint(os.Stderr, infoLine(fmt.Sprintf(format, a...))+"\r\n")
 }

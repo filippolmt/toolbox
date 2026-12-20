@@ -142,3 +142,44 @@ func TestInfoAsyncfReturnsTheCarriage(t *testing.T) {
 		t.Errorf("stderr = %q, want the newline preceded by a carriage return", out)
 	}
 }
+
+// Stderr redirected to a file or a pipe gets the text without ANSI styling,
+// even under a colour TERM: a log or a grep must not carry escape sequences.
+// CLICOLOR_FORCE keeps the styling there, so the plain text is the writer's
+// choice and not a style that renders nothing.
+func TestOutputIsPlainOffATerminal(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("TTY_FORCE", "")
+	for _, tc := range []struct {
+		name string
+		fn   func()
+	}{
+		{"Success", func() { Success("ready") }},
+		{"Warning", func() { Warning("careful") }},
+		{"Info", func() { Info("pulling image") }},
+		{"InfoAsyncf", func() { InfoAsyncf("routing %d host(s)", 3) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("CLICOLOR_FORCE", "")
+			if out := captureStderr(t, tc.fn); strings.Contains(out, "\x1b[") {
+				t.Errorf("stderr to a pipe = %q, want no ANSI sequence", out)
+			}
+			t.Setenv("CLICOLOR_FORCE", "1")
+			if out := captureStderr(t, tc.fn); !strings.Contains(out, "\x1b[") {
+				t.Errorf("stderr under CLICOLOR_FORCE = %q, want the styling kept", out)
+			}
+		})
+	}
+}
+
+// WarningTo decides on the writer it is handed, a captured buffer included.
+func TestWarningToIsPlainOnABuffer(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("TTY_FORCE", "")
+	t.Setenv("CLICOLOR_FORCE", "")
+	var buf strings.Builder
+	WarningTo(&buf, "careful")
+	if got, want := buf.String(), "  WARN: careful\n"; got != want {
+		t.Errorf("writer = %q, want %q", got, want)
+	}
+}
