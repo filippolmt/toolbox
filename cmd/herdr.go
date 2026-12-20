@@ -17,6 +17,7 @@ import (
 	"github.com/filippolmt/toolbox/internal/herdrcore"
 	"github.com/filippolmt/toolbox/internal/mountplan"
 	"github.com/filippolmt/toolbox/internal/sessionplan"
+	"github.com/filippolmt/toolbox/internal/ui"
 )
 
 var herdrProfile string // persistent on herdr: every subcommand acts on this profile's Herdr Core Shell
@@ -40,8 +41,8 @@ container until 'toolbox herdr stop'. A re-run leaves a known machine alone,
 or updates it when the container has no hc (one the run created, or one a
 Session Reload recreated); --reregister removes and adds it again. A machine
 of that name on another connection is refused unless --reregister. Without hc
-on the host, the Shell starts and the hc machine add command to run later is
-printed.
+on the host, the Shell starts, herdr.app cannot see it yet, and a warning on
+stderr gives the hc machine add command to run later.
 
 The workspace is the absolute dir argument, or the herdr_workspace config key,
 or else the running Herdr Core Shell's. One Herdr Core Shell per host and
@@ -199,10 +200,10 @@ func runningHerdrCoreShellOf(profile *mountplan.Profile) (dockercontainer.Inspec
 }
 
 // addHerdrMachine registers the Herdr Core Shell called shell with the host's
-// herdr-core, or warns on errW how to once the host has hc. A Shell this run created
-// and could not register (herdr-core failed, or the name is taken on another
-// connection) is removed: left running, it would be a detached container
-// nothing uses.
+// herdr-core, or warns on errW how to once the host has hc. A Shell this run
+// created and could not register (herdr-core failed, or the name is taken on
+// another connection) is removed: left running, it would be a detached
+// container nothing uses.
 func addHerdrMachine(ctx context.Context, cli client.APIClient, shell string, created bool, w, errW io.Writer) error {
 	machine := sessionplan.HerdrMachineName(shell)
 	via, err := herdrcore.Via(shell)
@@ -222,7 +223,8 @@ func addHerdrMachine(ctx context.Context, cli client.APIClient, shell string, cr
 		// A warning, apart from the start report: exit 0 with no machine reads
 		// as a Shell herdr.app sees. via is a plain container name and fixed
 		// words: single quotes suffice.
-		_, _ = fmt.Fprintf(errW, "WARN: herdr.app cannot see the Herdr Core Shell %s yet: this host has no hc (herdr-core) on its PATH. Once herdr-core is installed, run toolbox herdr again, or register it with:\n  hc machine add --name %s --install --via '%s'\n", shell, machine, via)
+		ui.WarningTo(errW, fmt.Sprintf("herdr.app cannot see the Herdr Core Shell %s yet: this host has no hc (herdr-core) on its PATH. Once herdr-core is installed, run toolbox herdr again, or register it with:", shell))
+		_, _ = fmt.Fprintf(errW, "  hc machine add --name %s --install --via '%s'\n", machine, via)
 		return nil
 	}
 	if err != nil {

@@ -33,7 +33,7 @@ To repair a machine entry, force a fresh registration: `toolbox herdr --reregist
 
 ### Without hc on the host
 
-Without `hc` on your `PATH`, `toolbox herdr` still starts the Shell and exits 0, but herdr.app cannot see it yet: a warning on stderr says so and gives the exact `hc machine add` command for it, with the machine name and `--via` line of the Shell it planned. Run it once herdr-core is installed, or run `toolbox herdr` again. Installing herdr-core after the first `toolbox herdr` (herdr.app installs it on its first launch) is the usual way to land here.
+Without `hc` on your `PATH`, `toolbox herdr` still starts the Shell and exits 0, but herdr.app cannot see it yet: a warning on stderr says so and gives the exact `hc machine add` command for it, with the machine name and `--via` line of the Shell it planned. Run it once herdr-core is installed, or run `toolbox herdr` again. Installing herdr-core only after the first `toolbox herdr` is the usual way to land here.
 
 The Herdr TUI (`herdr` in a toolbox shell) is unaffected: the two runtimes coexist and do not see each other's terminals.
 

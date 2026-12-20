@@ -231,8 +231,9 @@ them.
   writable layer), removed and added under `--reregister`. A machine of that
   name on another connection is refused (named with its target and
   `--reregister`) and left untouched unless `--reregister`. Without `hc` the
-  Shell stays and the add command is printed. A Shell the run created that
-  herdr-core cannot register, or whose machine is refused, is removed. Pinned
+  Shell stays and a warning on stderr gives the add command. A Shell the run
+  created that herdr-core cannot register, or whose machine is refused, is
+  removed. Pinned
   by `TestPlanHerdrCoreShell`, `TestPlanOrdinaryShellCarriesNoHerdrCore`,
   `TestPlanHerdrCoreRefusesHashShapedProfile`,
   `TestPlanHerdrCoreWorkspace`, `TestPlanHerdrCoreWorkspaceRefusals`,
