@@ -69,7 +69,7 @@ The runtime image ships a curated Claude Code statusline and applies it to every
 Every segment is conditional — the line shows only what applies right now, and an empty one takes no room:
 
 ```
- main*  feat-xyz │  Opus 5 high FAST │ @reviewer │ vim:NORMAL │ ▰▱▱▱▱ 22% 1M │ ❄ │ 5h 24% 2h30m · 7d 41% 2d · $ 137% 10d
+ main*  feat-xyz │  Opus 5 high FAST │ @reviewer │ vim:NORMAL │ █░░░░ 22% 1M │ ❄ │ 5h 24% 2h30m · 7d 41% 2d · $ 137% 10d
 ```
 
 Left to right: the branch with dirty/ahead/behind markers and the linked-worktree name, model with reasoning effort and fast mode, custom agent, vim mode, output style, behavioural-mode badge, context-window bar (named when the window is not the ordinary one), a snowflake while the prompt cache is cold, and usage per rate-limit window — five-hour, weekly, and spend where your plan has one — with the time left before each resets. The spend window is the only one that reports past 100%: its colour stops at the top of the scale, its number does not.
