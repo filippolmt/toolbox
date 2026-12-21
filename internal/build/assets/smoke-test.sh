@@ -1271,8 +1271,9 @@ printf -v clock_icon "\xef\x80\x97"   # nf-fa-clock_o U+F017, the retired durati
 printf -v bar_full   "\xe2\x96\x88"   # U+2588, a used fifth of the context bar
 printf -v bar_empty  "\xe2\x96\x91"   # U+2591, a free one
 # The icons are asserted one by one rather than as a set: the failure this
-# guards emptied every assignment at once, but the non-PUA bar characters survived it,
-# so a pattern that covers only some of them is how the next one ships.
+# guards emptied every assignment at once, but the bar, being non-PUA,
+# survived it, so a pattern that covers only some of them is how the next
+# one ships.
 for _g in "$reset_icon" "$cold_icon" "$git_icon" "$model_icon" "$eff_icon" \
           "$wt_icon" "$clock_icon" "$bar_full" "$bar_empty"; do
   [ -n "$_g" ] || { echo "FAILED: a glyph in this test is empty; the assertions below would prove nothing"; exit 1; }
