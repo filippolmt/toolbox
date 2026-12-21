@@ -3,7 +3,7 @@
 
 # shellcheck source=bin/agent-topology-lib.sh source-path=SCRIPTDIR
 . /usr/local/lib/toolbox/agent-topology-lib.sh
-# ┊ branch[*↑↓] ⑂wt ┊ model ⚡effort [FAST] ┊ agent ┊ vim ┊ style ┊ mode ┊ ctx ▰▰▱▱▱ [1M] ┊ ❄ ┊ 5h/7d/$ NN% ↻eta
+# ┊ branch[*↑↓] ⑂wt ┊ model ⚡effort [FAST] ┊ agent ┊ vim ┊ style ┊ mode ┊ ctx ██░░░ [1M] ┊ ❄ ┊ 5h/7d/$ NN% ↻eta
 # Perf: single jq pass, git cached 5s per session_id (script runs on every tick)
 # Nothing here repeats what another surface shows at the same moment: pr.*,
 # permission_mode, workspace.repo.name and cwd are all in the stdin JSON and all
@@ -211,7 +211,7 @@ done < <(jq -r --arg cwd "$cwd" '
 # naming beside the bar, because the same percentage is then worth more tokens.
 CTX_DEFAULT_WINDOW=200000
 
-# ── Context: bar ▰▰▰▱▱ + % (green→yellow→red) ────────────────────────────
+# ── Context: bar ███░░ + % (green→yellow→red) ────────────────────────────
 # The percentage alone says nothing about how much room that is: the same 37%
 # is worth five times the tokens on an extended-context model. Name the window
 # whenever it is not the ordinary one, and stay quiet when it is.
@@ -224,7 +224,7 @@ if [ -n "$used" ]; then
     fill=$(( (pct + 10) / 20 )); (( fill > 5 )) && fill=5
     bar=""
     for ((i=0; i<5; i++)); do
-      if (( i < fill )); then bar+="▰"; else bar+="▱"; fi
+      if (( i < fill )); then bar+="█"; else bar+="░"; fi
     done
     win=""
     if [[ "$ctx_size" =~ ^[0-9]+$ ]] && (( ctx_size != CTX_DEFAULT_WINDOW )); then

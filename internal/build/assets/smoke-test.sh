@@ -1268,8 +1268,8 @@ printf -v model_icon "\xef\x84\xb5"   # nf-fa-rocket U+F135, precedes the model 
 printf -v eff_icon   "\xef\x83\xa7"   # nf-fa-bolt U+F0E7, precedes the effort level
 printf -v wt_icon    "\xef\x84\xa6"   # nf-fa-code_fork U+F126, marks a linked worktree
 printf -v clock_icon "\xef\x80\x97"   # nf-fa-clock_o U+F017, the retired duration segment
-printf -v bar_full   "\xe2\x96\xb0"   # U+25B0, a used fifth of the context bar
-printf -v bar_empty  "\xe2\x96\xb1"   # U+25B1, a free one
+printf -v bar_full   "\xe2\x96\x88"   # U+2588, a used fifth of the context bar
+printf -v bar_empty  "\xe2\x96\x91"   # U+2591, a free one
 # The icons are asserted one by one rather than as a set: the failure this
 # guards emptied every assignment at once, but the bar characters survived it,
 # so a pattern that covers only some of them is how the next one ships.
