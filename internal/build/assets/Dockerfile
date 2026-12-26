@@ -1692,6 +1692,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked,id=apt-cache \
       libpython3.13-stdlib \
       make \
       ncurses-bin \
+      netcat-openbsd \
       openssh-client \
       procps \
       python-is-python3 \
