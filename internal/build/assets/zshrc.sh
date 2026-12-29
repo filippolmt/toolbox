@@ -125,7 +125,7 @@ plugins=(
 # state volume shares it: a shell reading it at that moment prints "no such file".
 # One shell at a time; on a 5s timeout go on unlocked. `.lock` is OMZ's own.
 if [ -n "${ZSH_COMPDUMP:-}" ] && zmodload zsh/system 2>/dev/null \
-    && : 2>/dev/null >> "${ZSH_COMPDUMP}.flock"; then
+    && { : >> "${ZSH_COMPDUMP}.flock"; } 2>/dev/null; then
     zsystem flock -t 5 -i 0.02 -f _toolbox_dump_fd "${ZSH_COMPDUMP}.flock" 2>/dev/null
 fi
 source "$ZSH/oh-my-zsh.sh"

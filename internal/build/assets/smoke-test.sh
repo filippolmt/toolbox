@@ -301,14 +301,15 @@ check_zsh() {
     # p2. a stale compdump is rebuilt under the lock. While another process
     # holds it, a starting shell must leave the dump alone (OMZ deletes it, and
     # a shell reading it at that moment prints an error); once released, it
-    # rebuilds. SIGKILL: an interactive zsh ignores SIGTERM.
+    # rebuilds. SIGKILL: an interactive zsh ignores SIGTERM. 4s: long enough to
+    # reach OMZ, short of the 5s after which zshrc.sh goes on unlocked.
     _zsh_compdump_lock_check() {
         mkdir -p /home/toolbox/.toolbox-state || return 1
         dump=$(zsh -i -c "print -r -- \$ZSH_COMPDUMP" 2>/dev/null)
         [ -n "$dump" ] || { echo "    ZSH_COMPDUMP is empty"; return 1; }
         echo "# stale" > "$dump"
         zsh -f -c "zmodload zsh/system; : >> \$1.flock; zsystem flock \$1.flock || exit 1
-            timeout -s KILL 2 zsh -i -c : </dev/null >/dev/null 2>&1; true" zsh "$dump" || return 1
+            timeout -s KILL 4 zsh -i -c : </dev/null >/dev/null 2>&1; true" zsh "$dump" || return 1
         grep -qx "# stale" "$dump" || { echo "    dump touched while the lock was held"; return 1; }
         zsh -i -c : </dev/null >/dev/null 2>&1
         grep -q "^#omz revision:" "$dump" || { echo "    dump not rebuilt after release"; return 1; }
