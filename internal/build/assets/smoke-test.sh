@@ -298,6 +298,23 @@ check_zsh() {
         [ "$result" = "h: function" ]
     }
 
+    # p2. a stale compdump is rebuilt under the lock. While another process
+    # holds it, a starting shell must leave the dump alone (OMZ deletes it, and
+    # a shell reading it at that moment prints an error); once released, it
+    # rebuilds. SIGKILL: an interactive zsh ignores SIGTERM. 4s: long enough to
+    # reach OMZ, short of the 5s after which zshrc.sh goes on unlocked.
+    _zsh_compdump_lock_check() {
+        mkdir -p /home/toolbox/.toolbox-state || return 1
+        dump=$(zsh -i -c "print -r -- \$ZSH_COMPDUMP" 2>/dev/null)
+        [ -n "$dump" ] || { echo "    ZSH_COMPDUMP is empty"; return 1; }
+        echo "# stale" > "$dump"
+        zsh -f -c "zmodload zsh/system; : >> \$1.flock; zsystem flock \$1.flock || exit 1
+            timeout -s KILL 4 zsh -i -c : </dev/null >/dev/null 2>&1; true" zsh "$dump" || return 1
+        grep -qx "# stale" "$dump" || { echo "    dump touched while the lock was held"; return 1; }
+        zsh -i -c : </dev/null >/dev/null 2>&1
+        grep -q "^#omz revision:" "$dump" || { echo "    dump not rebuilt after release"; return 1; }
+    }
+
     # q. update banner (session-reload). zshrc.sh is the only renderer of
     # the host-written update-check cache, and it has no Go coverage at all —
     # its behaviour is provable only here. Drive the precmd hook directly:
@@ -602,6 +619,7 @@ cli_latest=
     _zsh_assert "SHELL=/bin/zsh image env"     _zsh_shell_env_check
     _zsh_assert "herdr.app terminal env"       _zsh_herdr_terminal_env_check
     _zsh_assert "zshrc.d user config loader"   _zsh_user_rc_check
+    _zsh_assert "compdump rebuild lock"        _zsh_compdump_lock_check
     _zsh_assert "update banner silent"         _zsh_banner_none_check
     _zsh_assert "update banner ready"          _zsh_banner_ready_check
     _zsh_assert "update banner ready, old CLI" _zsh_banner_ready_old_cli_check
