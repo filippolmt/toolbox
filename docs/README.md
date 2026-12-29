@@ -248,6 +248,7 @@ host-CLI primitives, the static-analysis and coverage gates.
 - [SHELL in the image env](internals/shell-start.md#shell-in-the-image-env)
 - [herdr.app terminal env](internals/shell-start.md#herdrapp-terminal-env)
 - [User config in zshrc.d](internals/shell-start.md#user-config-in-zshrcd)
+- [Compdump lock](internals/shell-start.md#compdump-lock)
 - [Managed statusline](internals/shell-start.md#managed-statusline)
 - [MCP plugin auto-build](internals/shell-start.md#mcp-plugin-auto-build)
 - [Playwright browser cache sync](internals/shell-start.md#playwright-browser-cache-sync)
