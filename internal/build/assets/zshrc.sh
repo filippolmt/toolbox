@@ -121,7 +121,18 @@ plugins=(
     zsh-autosuggestions
 )
 
+# OMZ deletes and rebuilds a dump written by another image, and every shell on the
+# state volume shares it: a shell reading it at that moment prints "no such file".
+# One shell at a time; on a 5s timeout go on unlocked. `.lock` is OMZ's own.
+if [ -n "${ZSH_COMPDUMP:-}" ] && zmodload zsh/system 2>/dev/null \
+    && : 2>/dev/null >> "${ZSH_COMPDUMP}.flock"; then
+    zsystem flock -t 5 -i 0.02 -f _toolbox_dump_fd "${ZSH_COMPDUMP}.flock" 2>/dev/null
+fi
 source "$ZSH/oh-my-zsh.sh"
+if [ -n "${_toolbox_dump_fd:-}" ]; then
+    zsystem flock -u "$_toolbox_dump_fd"
+    unset _toolbox_dump_fd
+fi
 
 # -- Alias (ZSH-05) — AFTER `source $ZSH/oh-my-zsh.sh` so our overrides win ---
 # OMZ's terraform plugin sets `alias tf=terraform` unconditionally. We do NOT
