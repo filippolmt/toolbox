@@ -21,7 +21,9 @@ def reported_checks(workflow):
     shortcut: reads this repo's two-space block style and no reusable-workflow
     job names, upgrade to a YAML parser when a required check needs either."""
     head, _, jobs = workflow.partition("\njobs:\n")
-    trigger = re.search(r"^  pull_request:.*\n(?:(?:   .*)?\n)*", head + "\n", re.M)
+    # Comments and blank lines may sit at any indent inside the block.
+    head = re.sub(r"^ *(#.*)?\n", "", head + "\n", flags=re.M)
+    trigger = re.search(r"^  pull_request:.*\n(?:   .*\n)*", head, re.M)
     if not trigger or re.search(r"^    paths(-ignore)?:", trigger[0], re.M):
         return []
     names = []

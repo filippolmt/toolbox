@@ -318,7 +318,7 @@ test("required-checks fails on a required check no pull_request job reports", ()
     const workflow = (name, on, jobs) => writeFileSync(join(repo, ".github/workflows", name), `on:\n  ${on}:\n\njobs:\n${jobs}`);
     workflow("ci.yml", "pull_request", "  test:\n    runs-on: x\n  # a comment\n  b:\n    name: build (${{ matrix.arch }})\n    steps:\n      - name: step\n");
     workflow("release.yml", "push", "  publish:\n    runs-on: x\n");
-    workflow("docs.yml", "push:\n    paths: ['**.md']\n  pull_request:\n    paths:\n      - '**.md'\n  workflow_dispatch", "  check-links:\n    runs-on: x\n");
+    workflow("docs.yml", "push:\n    paths: ['**.md']\n  pull_request:\n  # a comment\n    paths:\n      - '**.md'\n  workflow_dispatch", "  check-links:\n    runs-on: x\n");
     const run = (contexts) => spawnSync("python3", [join(root, ".github/scripts/required-checks.py"), "--repo", repo, "--contexts", "-"], { input: contexts.join("\n"), encoding: "utf8" });
     const good = run(["test", "build (amd64)"]);
     assert.equal(good.status, 0, good.stdout + good.stderr);
