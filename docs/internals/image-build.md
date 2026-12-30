@@ -76,6 +76,7 @@ The instructions above ask; the guardrails enforce. `/usr/local/lib/toolbox/agen
 - **a `git stash` with no pathspec, or one covering the whole tree** (`--staged` aside), which sweeps up the same.
 - **`git stash pop` / `apply` with no stash reference**, which takes `stash@{0}`: it can be another session's, and after an agent's stash that saved nothing (a clean tree), that work lands on the agent's tree.
 - **a discard of every uncommitted change in the tree**, which git keeps no copy of: `git reset --hard` (`--keep` refuses to lose changes), `git checkout` or `git restore` on the worktree of a pathspec covering the whole tree or the working directory or a parent of it (`.`, `..`, `*`, `:/`, `:(top)` among other magic, an absolute path, in any spelling `path.Clean` folds, against the directory `git -C` gives) (`restore --staged` alone only unstages), `git clean` forced with no pathspec (`-n` reviews), and `git checkout -f` with no files after `--` / `git switch -f` / `--discard-changes`. Options are read as git reads them: after other words, in clusters, and abbreviated. A pathspec list read from a file (`--pathspec-from-file`) is not opened, and a `clean.requireForce=false` setting is not seen, so `git clean` without `-f` passes. A discard of files the agent names passes: that is the agent choosing what to throw away.
+- **a `git push` that would recreate a merged branch**: the push updates the current branch's configured upstream (same remote, same ref) and the remote answers that the ref is gone. A forge deletes the branch when it merges the request, and git then creates it again and reports success. See [the push lookup](#the-push-lookup).
 
 What it sees through: command wrappers (`sudo`, `env` including `env -S`, `timeout`, `nice`, `nohup`, …), a command named by its path, git's and docker's global options, `docker-compose`, redirections, line continuations, here-document bodies (text, not commands), control-flow keywords (`if … then`, `do`, `{`, `!`), variables set earlier in the line (`D=…;`, `export D=…`; one set empty drops out of the command, as in the shell), `cd` before a relative bind source, the contents of `$(…)` and backticks, and the script of `bash -c`, `sh -c` or `eval`. What it does not: volumes declared in a Compose file (reading them would take a YAML parser, or running `docker compose config` from the hook — before the developer approves the command, with options the agent chose), a script file the shell runs, a function defined outside the command line (the hook sees only the line's text; one defined in it, `f() { … }` or `function f { … }`, has its body checked), and other syntax its word splitter does not model (the `shortcut:` note in `shell.go`). Input it cannot read is let through: it catches mistakes, it is not a sandbox.
 
@@ -88,6 +89,23 @@ Claude Code and Codex share a protocol — stdin JSON with `tool_input.command` 
 - **pi**: `guardrails/agent-guardrails.ts`, an extension the `bin/pi` wrapper loads with `-e`, hands each `bash` call to the same binary and blocks on exit 2. It sits beside the Go source it calls rather than beside `pi-agent-instructions.ts`: one directory per feature.
 
 There is no opt-out key; a false positive is run by the developer with `!`.
+
+### The push lookup
+
+The push rule is the one check that uses the network: `git ls-remote --exit-code` on the upstream's ref, since local state cannot tell (until a pruning fetch, git still reports the upstream as present). It runs before the developer approves the command, and git may run the programs its configuration names (`core.sshCommand`, credential helpers), so it is kept within limits:
+
+- It queries only the configured upstream remote, by name. Nothing from the agent's command line reaches it: no `-c` option, environment assignment, URL or `--receive-pack`. Only the directory does, through `cd` and `git -C`.
+- It never prompts: git's prompts and askpass programs are off, and it runs in a session with no terminal for SSH to ask on.
+- The whole hook call has one budget (`lookupBudget` in `push.go`), below the timeout pi's extension puts on the hook. Past it the lookup and its transport are killed.
+- It runs last, only for a push the local checks have not let through.
+
+Anything but that answer lets the push through: a remote that fails or is silent, no upstream, a detached `HEAD`, `--delete`, `--dry-run`, tags only. So does a destination the hook cannot determine:
+
+- an unexpanded word (`$(git branch --show-current)`), `--repo` with no remote operand, configured push refspecs (`remote.<name>.push`);
+- a repository or push setting given on the line (`--git-dir`, `GIT_DIR=`, `-c remote.…`);
+- a push after `git switch` or `git checkout` on the same line, whatever they did, or after `cd -` or `popd`: the hook runs before the whole line, so it cannot see the branch that will be pushed. This keeps the way out usable in one line: `git switch -c new origin/main && git cherry-pick <sha> && git push -u origin HEAD`.
+
+Known misses: a branch published without `-u` (it has no upstream to look up), a branch merged but not deleted on the remote, `git push --all` and `--mirror`. The rule asks no forge API, so it cannot tell a merged branch from one deleted for another reason. Other commands that change the branch or its upstream (`gh pr checkout`, `git branch --unset-upstream`) are not followed: run them on a line of their own before the push. A `cd` inside `( … )` is read as if it outlived the parentheses.
 
 ## Passwordless sudo
 

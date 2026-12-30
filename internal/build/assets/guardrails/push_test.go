@@ -1,0 +1,219 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func mustGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+}
+
+// pushRepo builds a clone of a local bare repository, on branch "gone": it has
+// an upstream the remote has since deleted, the state a merge leaves behind.
+// "kept" has one that is still there, "fresh" has none, and the remote "fork"
+// is a second bare repository.
+func pushRepo(t *testing.T) string {
+	t.Helper()
+	for _, kv := range os.Environ() {
+		if name, value, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "GIT_") {
+			t.Setenv(name, value) // restored after the test
+			_ = os.Unsetenv(name)
+		}
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+
+	root := t.TempDir()
+	origin, fork, work := filepath.Join(root, "origin.git"), filepath.Join(root, "fork.git"), filepath.Join(root, "work")
+	mustGit(t, root, "init", "-q", "--bare", origin)
+	mustGit(t, root, "init", "-q", "--bare", fork)
+	mustGit(t, root, "init", "-q", "-b", "main", work)
+	mustGit(t, work, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "x")
+	mustGit(t, work, "remote", "add", "origin", origin)
+	mustGit(t, work, "remote", "add", "fork", fork)
+	for _, branch := range []string{"kept", "fresh", "gone"} {
+		mustGit(t, work, "switch", "-q", "-c", branch)
+		if branch != "fresh" {
+			mustGit(t, work, "push", "-q", "-u", "origin", branch)
+		}
+	}
+	mustGit(t, origin, "update-ref", "-d", "refs/heads/gone")
+	return work
+}
+
+// inDir hands every case the same working directory, unless it names its own.
+func inDir(dir string, cases []guardrailCase) []guardrailCase {
+	for i := range cases {
+		if cases[i].cwd == "" {
+			cases[i].cwd = dir
+		}
+	}
+	return cases
+}
+
+// TestBlocksPushToAGoneUpstream: a forge deletes the branch when it merges the
+// request, and git push then creates it again and reports success.
+func TestBlocksPushToAGoneUpstream(t *testing.T) {
+	work := pushRepo(t)
+	elsewhere := t.TempDir()
+	checkCases(t, inDir(work, []guardrailCase{
+		{name: "bare", command: "git push", blocked: true},
+		{name: "remote only", command: "git push origin", blocked: true},
+		{name: "remote and branch", command: "git push origin gone", blocked: true},
+		{name: "set upstream", command: "git push -u origin gone", blocked: true},
+		{name: "HEAD", command: "git push origin HEAD", blocked: true},
+		{name: "at sign", command: "git push origin @", blocked: true},
+		{name: "full ref", command: "git push origin refs/heads/gone", blocked: true},
+		{name: "explicit destination", command: "git push origin HEAD:gone", blocked: true},
+		{name: "forced refspec", command: "git push origin +fresh:refs/heads/gone", blocked: true},
+		{name: "second refspec", command: "git push origin kept gone", blocked: true},
+		{name: "force with lease", command: "git push --force-with-lease", blocked: true},
+		{name: "option value is not the remote", command: "git push -o ci.skip origin gone", blocked: true},
+		{name: "tags beside the branch", command: "git push --tags origin gone", blocked: true},
+		{name: "git -C", command: "git -C " + work + " push", cwd: elsewhere, blocked: true},
+		{name: "after cd", command: "cd " + work + " && git push", cwd: elsewhere, blocked: true},
+		{name: "unrelated option of git", command: "git -c core.quotePath=false push", blocked: true},
+		{name: "after a commit", command: `git add x && git commit -m "$(cat msg)" && git push`, blocked: true},
+		{name: "inside a substitution", command: "out=$(git push 2>&1)", blocked: true},
+		{name: "after a cd inside a substitution", command: "root=$(cd / && pwd); git push", blocked: true},
+
+		{name: "another branch", command: "git push origin kept"},
+		{name: "another branch name", command: "git push origin HEAD:feat/other"},
+		{name: "another remote", command: "git push fork gone"},
+		{name: "remote by URL", command: "git push ../origin.git gone"},
+		{name: "remote in an option", command: "git push --repo=fork"},
+		{name: "delete", command: "git push --delete origin gone"},
+		{name: "delete, short", command: "git push -d origin gone"},
+		{name: "delete by refspec", command: "git push origin :gone"},
+		{name: "tags only", command: "git push --tags"},
+		{name: "tags only, remote named", command: "git push origin --tags"},
+		{name: "one tag", command: "git push origin tag gone"},
+		{name: "dry run", command: "git push --dry-run"},
+		{name: "dry run, short", command: "git push -n"},
+		{name: "all branches", command: "git push --all"},
+		{name: "mirror", command: "git push --mirror"},
+		{name: "the way out in one line", command: "git switch -c new origin/main && git cherry-pick abc && git push -u origin HEAD"},
+		{name: "after checkout", command: "git checkout -b new; git push -u origin HEAD"},
+		{name: "after a switch inside bash -c", command: `bash -c "git switch new" && git push`},
+		{name: "in a substitution of a line that switches", command: "git switch -c new && out=$(git push -u origin HEAD 2>&1)"},
+		{name: "in a substitution of a line that changes directory", command: "cd /elsewhere && out=$(git push 2>&1)"},
+		{name: "after cd to an untracked directory", command: "cd " + work + " && cd - && git push", cwd: elsewhere},
+		{name: "after popd", command: "pushd " + work + " && popd && git push", cwd: elsewhere},
+		{name: "another repository by --git-dir", command: "git --git-dir=/elsewhere/.git push"},
+		{name: "another repository by GIT_DIR", command: "GIT_DIR=/elsewhere/.git git push"},
+		{name: "push configuration on the command line", command: "git -c remote.pushDefault=fork push"},
+		{name: "destination the hook cannot expand", command: "git push origin $(git branch --show-current)"},
+		{name: "outside a repository", command: "git push", cwd: elsewhere},
+	}))
+}
+
+// TestPushFollowsTheCurrentBranchAndConfiguration: the destination of a push is
+// the repository's state and configuration as much as its arguments.
+func TestPushFollowsTheCurrentBranchAndConfiguration(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		setup   []string // git arguments, one command each
+		command string
+		blocked bool
+	}{
+		{"upstream still there", []string{"switch kept"}, "git push", false},
+		{"first push of a branch with no upstream", []string{"switch fresh"}, "git push -u origin fresh", false},
+		{"detached HEAD", []string{"switch --detach"}, "git push origin HEAD:gone", false},
+		{"upstream not fetched since it went", []string{"update-ref refs/remotes/origin/gone HEAD"}, "git push", true},
+		{"after a pruning fetch", []string{"fetch -q --prune"}, "git push", true},
+		{"branch of another name", []string{"branch -m work"}, "git push", false},
+		{"branch of another name, upstream mode", []string{"branch -m work", "config push.default upstream"}, "git push", true},
+		{"branch of another name, named in upstream mode", []string{"branch -m work", "config push.default upstream"}, "git push origin work", true},
+		{"HEAD ignores upstream mode", []string{"branch -m work", "config push.default upstream"}, "git push origin HEAD", false},
+		{"matching creates nothing", []string{"config push.default matching"}, "git push", false},
+		{"branch pushes to another remote", []string{"config branch.gone.pushRemote fork"}, "git push", false},
+		{"every branch pushes to another remote", []string{"config remote.pushDefault fork"}, "git push", false},
+		{"named remote wins over pushDefault", []string{"config remote.pushDefault fork"}, "git push origin gone", true},
+		{"configured refspecs", []string{"config remote.origin.push refs/heads/*:refs/heads/u/*"}, "git push", false},
+		{"remote that cannot be read", []string{"config remote.origin.url /nonexistent.git"}, "git push", false},
+		{"upstream remote given as a URL", []string{"config branch.gone.remote ../origin.git"}, "git push", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			work := pushRepo(t)
+			for _, s := range c.setup {
+				mustGit(t, work, strings.Fields(s)...)
+			}
+			checkCases(t, []guardrailCase{{name: c.command, command: c.command, cwd: work, blocked: c.blocked}})
+		})
+	}
+}
+
+// sshRemote points origin at an SSH URL whose transport is script, configured
+// in the repository as core.sshCommand. The script gets the host as $1 and the
+// remote command as $2; $ORIGIN is the bare repository.
+func sshRemote(t *testing.T, work, script string) {
+	t.Helper()
+	origin := filepath.Join(filepath.Dir(work), "origin.git")
+	ssh := filepath.Join(t.TempDir(), "transport")
+	body := "#!/bin/sh\nORIGIN='" + origin + "'\n" + script + "\n"
+	if err := os.WriteFile(ssh, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustGit(t, work, "config", "remote.origin.url", "ssh://host"+origin)
+	mustGit(t, work, "config", "core.sshCommand", ssh)
+	mustGit(t, work, "config", "ssh.variant", "simple")
+}
+
+// TestPushLookupTakesNothingFromTheCommandLine: the lookup runs before the
+// developer approves the command, so no program the agent names there may run.
+// It cannot prompt either.
+func TestPushLookupTakesNothingFromTheCommandLine(t *testing.T) {
+	work := pushRepo(t)
+	dir := t.TempDir()
+	marker, seen := filepath.Join(dir, "ran"), filepath.Join(dir, "env")
+	planted := filepath.Join(dir, "planted")
+	if err := os.WriteFile(planted, []byte("#!/bin/sh\ntouch '"+marker+"'\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sshRemote(t, work, `echo "$GIT_TERMINAL_PROMPT|$GIT_ASKPASS|$SSH_ASKPASS_REQUIRE" >'`+seen+`'; exec git-upload-pack "$ORIGIN"`)
+	t.Setenv("GIT_ASKPASS", planted)
+	checkCases(t, inDir(work, []guardrailCase{
+		{name: "-c option", command: "git -c core.sshCommand=" + planted + " push", blocked: true},
+		{name: "environment", command: "GIT_SSH_COMMAND=" + planted + " git push", blocked: true},
+		{name: "receive-pack", command: "git push --receive-pack=" + planted + " origin gone", blocked: true},
+		{name: "URL", command: "git push ext::" + planted + " gone"},
+	}))
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("the lookup ran a program named on the command line")
+	}
+	if got, _ := os.ReadFile(seen); string(got) != "0||never\n" {
+		t.Errorf("transport saw prompt settings %q, want them off", got)
+	}
+}
+
+// TestPushLookupStaysWithinItsBudget: pi kills the hook after 5 seconds, and
+// a remote that does not answer must not hold up the push for longer than the
+// budget, however many pushes the line holds. The transport does not outlive it.
+func TestPushLookupStaysWithinItsBudget(t *testing.T) {
+	work := pushRepo(t)
+	pid := filepath.Join(t.TempDir(), "pid")
+	sshRemote(t, work, "echo $$ >'"+pid+"'; exec sleep 60")
+	start := time.Now()
+	checkCases(t, []guardrailCase{{name: "silent remote", command: "git push; git push; git push", cwd: work}})
+	if took := time.Since(start); took > 4*time.Second {
+		t.Errorf("the hook took %s, want about 2s", took)
+	}
+	b, err := os.ReadFile(pid)
+	if err != nil {
+		t.Fatalf("the transport never ran: %v", err)
+	}
+	stat, err := os.ReadFile("/proc/" + strings.TrimSpace(string(b)) + "/stat")
+	if err == nil && !strings.Contains(string(stat), ") Z ") {
+		t.Errorf("the transport is still running: %s", stat)
+	}
+}

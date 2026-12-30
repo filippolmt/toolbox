@@ -20,6 +20,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 const (
@@ -83,7 +84,7 @@ func run(env map[string]string, stdin io.Reader, stderr io.Writer) int {
 	if event.Cwd != "" {
 		vars["PWD"] = event.Cwd
 	}
-	c := checker{vars: vars, docker: dockerReachable(env)}
+	c := checker{vars: vars, docker: dockerReachable(env), moved: new(bool), deadline: time.Now().Add(lookupBudget)}
 	if reason := c.line(event.ToolInput.Command, 0); reason != "" {
 		_, _ = fmt.Fprintln(stderr, reason)
 		return 2
@@ -92,10 +93,14 @@ func run(env map[string]string, stdin io.Reader, stderr io.Writer) int {
 }
 
 // checker carries what the checks share across one command line: the shell
-// variables it has set so far and whether Docker is reachable.
+// variables it has set so far, whether Docker is reachable, and what a push
+// check needs to know about the commands before it.
 type checker struct {
-	vars   map[string]string
-	docker bool
+	vars     map[string]string
+	docker   bool
+	moved    *bool // an earlier command left the branch or directory unknown
+	inMoving bool  // in a substitution of a line that switches or changes directory
+	deadline time.Time
 }
 
 // maxNesting bounds how deep bash -c / eval scripts are followed.
@@ -109,9 +114,14 @@ func (c checker) line(cmdline string, depth int) string {
 	if err != nil {
 		return ""
 	}
-	if depth < maxNesting {
+	if depth < maxNesting && len(subs) > 0 {
+		// Substitutions are read before the commands around them, and as a
+		// subshell: what they set stays inside.
+		inner := c
+		inner.inMoving = c.inMoving || slices.ContainsFunc(commands, c.moves)
 		for _, sub := range subs {
-			if reason := c.line(sub, depth+1); reason != "" {
+			inner.vars = maps.Clone(c.vars)
+			if reason := inner.line(sub, depth+1); reason != "" {
 				return reason
 			}
 		}
@@ -123,6 +133,20 @@ func (c checker) line(cmdline string, depth int) string {
 	}
 	return ""
 }
+
+// moves reports whether a simple command switches branch or changes directory.
+func (c checker) moves(words []word) bool {
+	argv := stripWrappers(expandCommand(words, maps.Clone(c.vars)))
+	if len(argv) > 0 && directoryBuiltins[argv[0]] {
+		return true
+	}
+	sub, _ := gitSubcommand(argv)
+	return switchesBranch[sub]
+}
+
+// switchesBranch holds the git subcommands after which the current branch is
+// no longer the one the hook sees.
+var switchesBranch = set("switch", "checkout")
 
 // simple checks one simple command, or the script it hands to a shell.
 func (c checker) simple(words []word, depth int) string {
@@ -139,18 +163,23 @@ func (c checker) simple(words []word, depth int) string {
 	return c.command(argv)
 }
 
+// directoryBuiltins change the shell's working directory.
+var directoryBuiltins = set("cd", "pushd", "popd")
+
 // changeDirectory follows cd and pushd into vars["PWD"], which relative bind
 // sources resolve against, and reports whether argv was one of them.
 func (c checker) changeDirectory(argv []string) bool {
-	if len(argv) == 0 || argv[0] != "cd" && argv[0] != "pushd" {
+	if len(argv) == 0 || !directoryBuiltins[argv[0]] {
 		return false
+	}
+	if argv[0] == "popd" || slices.Contains(argv[1:], "-") {
+		*c.moved = true // earlier directories are not tracked; keep the current one
+		return true
 	}
 	args := argv[1+skipOptions(argv[1:], func(string) bool { return false }):]
 	switch {
 	case len(args) == 0:
 		c.vars["PWD"] = c.vars["HOME"]
-	case args[0] == "-":
-		// The previous directory is not tracked; keep the current one.
 	case path.IsAbs(args[0]):
 		c.vars["PWD"] = path.Clean(args[0])
 	default:
@@ -162,7 +191,16 @@ func (c checker) changeDirectory(argv []string) bool {
 func (c checker) command(argv []string) string {
 	if sub, args := gitSubcommand(argv); sub != "" {
 		if check, ok := gitChecks[sub]; ok {
-			return check(gitCall{args: args, cwd: gitWorkDir(argv, c.vars["PWD"])})
+			call := gitCall{
+				args:    args,
+				cwd:     gitWorkDir(argv, c.vars["PWD"]),
+				globals: argv[1 : len(argv)-len(args)-1],
+				// GIT_DIR set on the line names a repository the lookup would not read.
+				unsettled: *c.moved || c.inMoving || c.vars["GIT_DIR"] != os.Getenv("GIT_DIR"),
+				deadline:  c.deadline,
+			}
+			*c.moved = *c.moved || switchesBranch[sub]
+			return check(call)
 		}
 		return ""
 	}
@@ -174,13 +212,17 @@ func (c checker) command(argv []string) string {
 
 // gitCall is one git invocation as its check sees it.
 type gitCall struct {
-	args []string // the subcommand's arguments
-	cwd  string   // the directory git runs in
+	args      []string  // the subcommand's arguments
+	cwd       string    // the directory git runs in
+	globals   []string  // git's own options, before the subcommand
+	unsettled bool      // the branch or directory it will run on is not known yet
+	deadline  time.Time // when the hook call's lookups must be done
 }
 
 // gitChecks holds the rule for each git subcommand the hook checks.
 var gitChecks = map[string]func(gitCall) string{
 	"commit":   checkCommit,
+	"push":     checkPush,
 	"stash":    checkStash,
 	"reset":    checkReset,
 	"checkout": checkCheckout,
