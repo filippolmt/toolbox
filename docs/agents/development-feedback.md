@@ -93,7 +93,7 @@ starting SHA as `BASE` when reviewing a focused session rather than a whole PR.
 The complexity check enables the existing linter's `gocognit` rule with the
 threshold in `.golangci.yml`. Git's Go function context selects entire changed
 functions, including their declarations, so a body-only edit is checked without
-flagging untouched sibling functions. Test files follow SonarQube's exception.
+flagging untouched sibling functions. Test files are exempt.
 The generated selection patch is input to the linter, not a patch to apply.
 
 The coverage estimate reuses `GO_COVERAGE_FILE` and `COVERAGE_MIN` from the
@@ -102,10 +102,8 @@ changes relative to the merge-base, excludes test files, and intersects added
 lines with the profile's executable blocks. Missing profile records are reported
 as incomplete coverage, not silently treated as covered code.
 
-Delta coverage is advisory: block-based Go line estimates and gocognit's
-complexity calculation are not identical to SonarQube's new-code and analysis
-rules. The server's Quality Gate remains authoritative. CI runs the same
-complexity check and coverage report alongside the existing gates.
+Delta coverage is advisory: it is a block-based Go line estimate. CI runs the
+same complexity check and coverage report alongside the existing gates.
 
 ## Scratch and checks
 
