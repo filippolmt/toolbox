@@ -87,6 +87,13 @@ func TestBlocksPushToAGoneUpstream(t *testing.T) {
 		{name: "inside a substitution", command: "out=$(git push 2>&1)", blocked: true},
 		{name: "after a cd inside a substitution", command: "root=$(cd / && pwd); git push", blocked: true},
 
+		{name: "all branches", command: "git push --all", blocked: true},
+		{name: "all branches, by alias and remote", command: "git push --branches origin", blocked: true},
+		{name: "mirror", command: "git push --mirror origin", blocked: true},
+		{name: "after a command that only names checkout", command: "grep -rn checkout . ; git push", blocked: true},
+		{name: "behind env", command: "env GIT_EDITOR=true git push", blocked: true},
+		{name: "in a case inside a subshell", command: "(cd " + work + "; case a in b|c) ls;; a) git push;; esac)", cwd: elsewhere, blocked: true},
+		{name: "in a case with whole patterns", command: "(cd " + work + "; case a in (a) git push;; esac)", cwd: elsewhere, blocked: true},
 		{name: "after listing branches", command: "git branch -vv && git push", blocked: true},
 		{name: "after a cd in a subshell", command: "(cd / && ls) && git push", blocked: true},
 		{name: "after a cd in a child shell", command: "bash -c 'cd / && ls'; git push", blocked: true},
@@ -105,8 +112,8 @@ func TestBlocksPushToAGoneUpstream(t *testing.T) {
 		{name: "one tag", command: "git push origin tag gone"},
 		{name: "dry run", command: "git push --dry-run"},
 		{name: "dry run, short", command: "git push -n"},
-		{name: "all branches", command: "git push --all"},
-		{name: "mirror", command: "git push --mirror"},
+		{name: "all branches to a remote that never had them", command: "git push --all fork"},
+		{name: "mirror to a remote that never had them", command: "git push fork --mirror"},
 		{name: "the way out in one line", command: "git switch -c new origin/main && git cherry-pick abc && git push -u origin HEAD"},
 		{name: "after checkout", command: "git checkout -b new; git push -u origin HEAD"},
 		{name: "after a switch inside bash -c", command: `bash -c "git switch new" && git push`},
@@ -123,6 +130,12 @@ func TestBlocksPushToAGoneUpstream(t *testing.T) {
 		{name: "another repository by --git-dir", command: "git --git-dir=/elsewhere/.git push"},
 		{name: "another repository by GIT_DIR", command: "GIT_DIR=/elsewhere/.git git push"},
 		{name: "push configuration on the command line", command: "git -c remote.pushDefault=fork push"},
+		{name: "another repository through env", command: "env GIT_DIR=/elsewhere/.git git push"},
+		{name: "another repository through env -S", command: "env -S 'GIT_DIR=/elsewhere/.git git push'"},
+		{name: "another directory through env", command: "env -C /elsewhere git push"},
+		{name: "another directory through sudo", command: "sudo --chdir=/elsewhere git push"},
+		{name: "another directory through env around a shell", command: "env -C /elsewhere bash -c 'git push'"},
+		{name: "after a case inside a subshell", command: "(cd " + work + "; case a in a) ls;; esac); git push", cwd: elsewhere},
 		{name: "push configuration in the environment", command: "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.pushDefault GIT_CONFIG_VALUE_0=fork git push"},
 		{name: "destination the hook cannot expand", command: "git push origin $(git branch --show-current)"},
 		{name: "outside a repository", command: "git push", cwd: elsewhere},
@@ -152,7 +165,16 @@ func TestPushFollowsTheCurrentBranchAndConfiguration(t *testing.T) {
 		{"every branch pushes to another remote", []string{"config remote.pushDefault fork"}, "git push", false},
 		{"named remote wins over pushDefault", []string{"config remote.pushDefault fork"}, "git push origin gone", true},
 		{"configured refspecs", []string{"config remote.origin.push refs/heads/*:refs/heads/u/*"}, "git push", false},
-		{"push URL of its own", []string{"config remote.origin.pushurl ../fork.git"}, "git push", false},
+		{"push URL of another repository", []string{"config remote.origin.pushurl ../fork.git"}, "git push", false},
+		{"push URL rewritten to another repository", []string{"config remote.origin.url ../origin.git", "config url.../fork.pushInsteadOf ../origin"}, "git push", false},
+		{"push URL of the same repository", []string{"config remote.origin.url ../origin.git", "config remote.origin.pushurl ../origin"}, "git push", true},
+		{"published without -u", []string{"branch --unset-upstream"}, "git push origin HEAD", true},
+		{"published without -u, tracking the default branch", []string{"branch -u origin/kept"}, "git push origin gone", true},
+		{"published without -u, still there", []string{"switch kept", "branch --unset-upstream"}, "git push origin HEAD", false},
+		{"published without -u, pruned", []string{"branch --unset-upstream", "fetch -q --prune"}, "git push origin HEAD", false},
+		{"published without -u, pushed elsewhere", []string{"branch --unset-upstream"}, "git push fork HEAD", false},
+		{"all branches from another one", []string{"switch kept"}, "git push --all", true},
+		{"all branches, none gone", []string{"switch kept", "branch -D gone"}, "git push --all origin", false},
 		{"remote that cannot be read", []string{"config remote.origin.url /nonexistent.git"}, "git push", false},
 		{"upstream remote given as a URL", []string{"config branch.gone.remote ../origin.git"}, "git push", false},
 	} {
@@ -228,5 +250,25 @@ func TestPushLookupStaysWithinItsBudget(t *testing.T) {
 	stat, err := os.ReadFile("/proc/" + strings.TrimSpace(string(b)) + "/stat")
 	if err == nil && !strings.Contains(string(stat), ") Z ") {
 		t.Errorf("the transport is still running: %s", stat)
+	}
+}
+
+// TestSameRepository: a remote is often fetched over HTTPS and pushed over SSH;
+// the two URLs name one repository.
+func TestSameRepository(t *testing.T) {
+	for _, c := range []struct {
+		fetch, push string
+		want        bool
+	}{
+		{"https://example.com/team/app.git", "git@example.com:team/app.git", true},
+		{"https://user@example.com/team/app", "ssh://git@example.com:2222/team/app.git", true},
+		{"/srv/app.git", "/srv/app", true},
+		{"https://example.com/team/app.git", "git@example.com:me/app.git", false},
+		{"https://example.com/team/app.git", "https://example.org/team/app.git", false},
+		{"/srv/app.git", "/srv/fork.git", false},
+	} {
+		if got := sameRepository(c.fetch, c.push); got != c.want {
+			t.Errorf("sameRepository(%q, %q) = %v, want %v", c.fetch, c.push, got, c.want)
+		}
 	}
 }

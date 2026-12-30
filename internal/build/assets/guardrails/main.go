@@ -99,7 +99,7 @@ type checker struct {
 	vars          map[string]string
 	docker        bool
 	targetUnknown *bool // an earlier command left the branch or directory unknown
-	outerMoves    bool  // in a substitution of a line that switches branch or changes directory
+	elsewhere     bool  // this command may run on a branch or repository the hook does not see
 	deadline      time.Time
 }
 
@@ -118,7 +118,7 @@ func (c checker) line(cmdline string, depth int) string {
 		// Substitutions are read before the commands around them, and as a
 		// subshell: what they set stays inside.
 		inner := c
-		inner.outerMoves = c.outerMoves || slices.ContainsFunc(commands, c.moves)
+		inner.elsewhere = c.elsewhere || slices.ContainsFunc(commands, c.moves)
 		for _, sub := range subs {
 			inner.vars = maps.Clone(c.vars)
 			if reason := inner.line(sub, depth+1); reason != "" {
@@ -132,23 +132,48 @@ func (c checker) line(cmdline string, depth int) string {
 // sequence checks commands in order. What a subshell sets, its directory
 // included, ends at its closing parenthesis.
 func (c checker) sequence(commands [][]word, depth int) string {
-	var outer []map[string]string // the variables around each open subshell
+	type shell struct {
+		vars  map[string]string
+		cases int // open case commands, whose patterns end with a ) of their own
+	}
+	var outer []shell
+	cases := 0
 	for _, words := range commands {
 		switch {
 		case isOperator(words, subshellOpen):
-			outer = append(outer, c.vars)
-			c.vars = maps.Clone(c.vars)
+			outer = append(outer, shell{c.vars, cases})
+			c.vars, cases = maps.Clone(c.vars), 0
 		case isOperator(words, subshellClose):
-			if last := len(outer) - 1; last >= 0 { // a case pattern closes none
-				c.vars, outer = outer[last], outer[:last]
+			if last := len(outer) - 1; last >= 0 && cases == 0 {
+				c.vars, cases, outer = outer[last].vars, outer[last].cases, outer[:last]
 			}
 		default:
+			cases = max(0, cases+caseDepth(words))
 			if reason := c.simple(words, depth); reason != "" {
 				return reason
 			}
 		}
 	}
 	return ""
+}
+
+// caseDepth returns 1 for a command that opens a case, -1 for its esac and 0
+// for any other, past the control keywords before it.
+func caseDepth(words []word) int {
+	for _, w := range words {
+		if len(w) != 1 || w[0].quote != unquoted {
+			return 0
+		}
+		switch text := w[0].text; {
+		case text == "case":
+			return 1
+		case text == "esac":
+			return -1
+		case !controlKeywords[text]:
+			return 0
+		}
+	}
+	return 0
 }
 
 // moves reports whether a simple command switches branch or changes directory.
@@ -166,6 +191,9 @@ func (c checker) moves(words []word) bool {
 // or change its upstream.
 var branchChange = regexp.MustCompile(`^(-[a-zA-Z]*[mMu]|--(move|set|unset))`)
 
+// branchTools switch branch with a checkout or switch command of their own.
+var branchTools = set("gh", "glab", "hub", "wt")
+
 // switchesBranch reports whether, after the command, the current branch or its
 // upstream may no longer be the one the hook sees.
 func switchesBranch(argv []string) bool {
@@ -178,15 +206,18 @@ func switchesBranch(argv []string) bool {
 	case "branch":
 		return slices.ContainsFunc(args, branchChange.MatchString)
 	case "":
-		// gh pr checkout, glab mr checkout, wt switch, …
-		return slices.Contains(argv, "checkout") || slices.Contains(argv, "switch")
+		return len(argv) > 0 && branchTools[argv[0]] && slices.ContainsFunc(argv[1:], func(a string) bool {
+			return a == "checkout" || a == "co" || a == "switch"
+		})
 	}
 	return false
 }
 
 // simple checks one simple command, or the script it hands to a shell.
 func (c checker) simple(words []word, depth int) string {
-	argv := stripWrappers(expandCommand(words, c.vars))
+	expanded := expandCommand(words, c.vars)
+	c.elsewhere = c.elsewhere || wrapperRetargets(expanded)
+	argv := stripWrappers(expanded)
 	if recordAssignments(argv, c.vars) || c.changeDirectory(argv) {
 		return ""
 	}
@@ -202,6 +233,34 @@ func (c checker) simple(words []word, depth int) string {
 	reason := c.command(argv)
 	*c.targetUnknown = *c.targetUnknown || switchesBranch(argv)
 	return reason
+}
+
+// retarget matches the wrapper words that send git to another directory,
+// repository or configuration: env -C and --chdir, sudo -D and --chdir, and
+// env's GIT_DIR and GIT_CONFIG… assignments.
+var retarget = regexp.MustCompile(`^(-[CD]|--chdir|GIT_DIR=|GIT_CONFIG)`)
+
+// wrapperRetargets reports whether the words before the command that the
+// wrappers run hold one of them.
+func wrapperRetargets(argv []string) bool {
+	for len(argv) > 0 && controlKeywords[argv[0]] {
+		argv = argv[1:]
+	}
+	if len(argv) == 0 {
+		return false
+	}
+	if _, wraps := wrappers[path.Base(argv[0])]; !wraps {
+		return false
+	}
+	for _, a := range argv {
+		if name := path.Base(a); name == "git" || shells[name] {
+			return false
+		}
+		if retarget.MatchString(a) {
+			return true
+		}
+	}
+	return false
 }
 
 // directoryBuiltins change the shell's working directory.
@@ -236,7 +295,7 @@ func (c checker) command(argv []string) string {
 				args:      args,
 				cwd:       gitWorkDir(argv, c.vars["PWD"]),
 				globals:   argv[1 : len(argv)-len(args)-1],
-				unsettled: *c.targetUnknown || c.outerMoves || setsGitConfig(c.vars),
+				unsettled: *c.targetUnknown || c.elsewhere || setsGitConfig(c.vars),
 				deadline:  c.deadline,
 			}
 			return check(call)

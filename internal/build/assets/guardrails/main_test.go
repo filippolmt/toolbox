@@ -117,6 +117,7 @@ func TestBlocksContainerLocalDockerMounts(t *testing.T) {
 		{name: "relative source after cd into a container path", command: "cd /tmp && docker run -v ./fx:/data alpine", blocked: true},
 		{name: "relative source after cd within the host workspace", command: "cd /home/dev/projects/app/sub && docker run -v ./fx:/data alpine"},
 		{name: "relative source after cd to the previous directory", command: "cd - && docker run -v ./fx:/data alpine"},
+		{name: "in a case inside a subshell", command: "(cd /tmp; case a in a) docker run -v ./fx:/d alpine;; esac)", blocked: true},
 		{name: "exported variable", command: `export D=/tmp/fx; docker run -v "$D:/data" alpine`, blocked: true},
 		{name: "declared variable", command: `declare -x D=/tmp/fx && docker run -v "$D:/data" alpine`, blocked: true},
 		{name: "behind timeout", command: "timeout -s KILL 30s docker run -v /tmp/fx:/data alpine", blocked: true},

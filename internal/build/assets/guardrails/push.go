@@ -2,19 +2,20 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 )
 
-const goneUpstream = "Blocked: %[1]s no longer has %[2]s, the upstream of this branch: its request was probably merged and the " +
-	"branch deleted. This push would create it again, with commits no open request carries. Start a new branch from the " +
-	"updated default branch and move the commits there: `git fetch %[1]s`, `git switch -c <new-branch> %[1]s/<default-branch>`, " +
-	"`git cherry-pick <sha>`, then `git push -u %[1]s HEAD`."
+const goneBranch = "Blocked: %[1]s has deleted %[2]s, and this push would create it again, with commits no open request " +
+	"carries: its request was probably merged. Start a new branch from the updated default branch and move the commits " +
+	"there: `git fetch %[1]s`, `git switch -c <new-branch> %[1]s/<default-branch>`, `git cherry-pick <sha>`, then " +
+	"`git push -u %[1]s HEAD`. If %[2]s is a new branch that only reuses the name, `git fetch --prune %[1]s` forgets the old one."
 
 // lookupBudget bounds everything the push checks of one hook call run,
 // however many pushes the line holds. It stays below the timeout that
@@ -32,19 +33,18 @@ var pushOptions = gitOptions{
 	optional: set("force-with-lease", "signed"),
 }
 
-// checkPush blocks a push that would create the current branch's configured
-// upstream again after the remote deleted it. Whatever it cannot determine
-// lets the push through, and the remote is asked last.
+// checkPush blocks a push that would create again a branch that was published
+// on the remote and that the remote has since deleted. Whatever it cannot
+// determine lets the push through, and the remote is asked last.
 func checkPush(call gitCall) string {
 	if call.unsettled || !keepsRepository(call.globals) {
 		return ""
 	}
 	g := pushOptions.parse(call.args)
-	for _, passes := range []string{"delete", "dry-run", "all", "branches", "mirror", "help"} {
-		if g.flags[passes] {
-			return ""
-		}
+	if g.flags["delete"] || g.flags["dry-run"] || g.flags["help"] {
+		return ""
 	}
+	everyBranch := g.flags["all"] || g.flags["branches"] || g.flags["mirror"]
 	operands := g.operands()
 	switch {
 	case g.flags["repo"] && len(operands) == 0:
@@ -55,17 +55,75 @@ func checkPush(call gitCall) string {
 
 	ctx, cancel := context.WithDeadline(context.Background(), call.deadline)
 	defer cancel()
-	up, ok := readUpstream(ctx, call.cwd)
-	if !ok || !up.isDestination(operands) {
+	repo, ok := readRepository(ctx, call.cwd)
+	if !ok {
 		return ""
 	}
-	// Exit 2 is the remote answering that it has no such ref.
-	_, err := git(ctx, call.cwd, "ls-remote", "--exit-code", "--heads", "--", up.remote, up.ref)
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == 2 {
-		return fmt.Sprintf(goneUpstream, up.remote, strings.TrimPrefix(up.ref, "refs/heads/"))
+	remote := repo.defaultRemote()
+	if len(operands) > 0 {
+		remote, operands = operands[0], operands[1:]
+	}
+	refs := repo.publishedRefs(remote, operands, everyBranch)
+	if len(refs) == 0 || !pushesWhereItFetches(ctx, call.cwd, remote) {
+		return ""
+	}
+	if gone := firstGone(ctx, call.cwd, remote, refs); gone != "" {
+		return fmt.Sprintf(goneBranch, remote, strings.TrimPrefix(gone, "refs/heads/"))
 	}
 	return ""
+}
+
+// firstGone asks the remote for refs and returns the first it does not have,
+// or "" when it has them all or does not answer.
+func firstGone(ctx context.Context, dir, remote string, refs []string) string {
+	list, err := git(ctx, dir, append([]string{"ls-remote", "--heads", "--", remote}, refs...)...)
+	if err != nil {
+		return ""
+	}
+	present := map[string]bool{}
+	for line := range strings.Lines(list) {
+		_, ref, _ := strings.Cut(strings.TrimSpace(line), "\t")
+		present[ref] = true
+	}
+	for _, ref := range refs {
+		if !present[ref] {
+			return ref
+		}
+	}
+	return ""
+}
+
+// pushesWhereItFetches reports whether the remote's push URLs, pushurl and
+// pushInsteadOf applied, reach the repository that the lookup asks.
+func pushesWhereItFetches(ctx context.Context, dir, remote string) bool {
+	fetch, err := git(ctx, dir, "remote", "get-url", "--", remote)
+	if err != nil {
+		return false
+	}
+	push, err := git(ctx, dir, "remote", "get-url", "--push", "--all", "--", remote)
+	if err != nil {
+		return false
+	}
+	for url := range strings.Lines(push) {
+		if !sameRepository(strings.TrimSpace(fetch), strings.TrimSpace(url)) {
+			return false
+		}
+	}
+	return true
+}
+
+// repositoryURL splits a git URL, scp-like and local paths included, into its
+// host and path, past the scheme, the user, the port and a trailing .git.
+var repositoryURL = regexp.MustCompile(`^(?:[a-z+]+://)?(?:[^/@]+@)?([^/:]*)(?::[0-9]+/|[:/])/*(.*?)(?:\.git)?/*$`)
+
+// sameRepository reports whether two URLs name one repository, whatever the
+// protocol.
+func sameRepository(a, b string) bool {
+	x, y := repositoryURL.FindStringSubmatch(a), repositoryURL.FindStringSubmatch(b)
+	if x == nil || y == nil {
+		return a == b
+	}
+	return x[1] == y[1] && x[2] == y[2]
 }
 
 // keepsRepository reports whether git's global options leave it on the
@@ -92,102 +150,125 @@ func keepsRepository(globals []string) bool {
 	return true
 }
 
-// upstream is the current branch, its configured upstream and the settings
-// that decide where a push of it goes.
-type upstream struct {
+// repository is what decides where a push goes: the current branch, the
+// configuration, and the local and remote-tracking branches.
+type repository struct {
 	branch string // short name of the current branch
-	remote string // the upstream's remote, a configured name
-	ref    string // the upstream's ref on that remote, refs/heads/…
 	config map[string]string
+	refs   []string // every refs/heads/… and refs/remotes/…
 }
 
-// readUpstream reads the upstream of the branch checked out in dir, and
-// reports false when there is none to compare a push with.
-func readUpstream(ctx context.Context, dir string) (upstream, bool) {
+// readRepository reads the repository at dir, and reports false when it
+// cannot or when no branch is checked out.
+func readRepository(ctx context.Context, dir string) (repository, bool) {
 	head, err := git(ctx, dir, "symbolic-ref", "-q", "HEAD")
 	if err != nil {
-		return upstream{}, false
-	}
-	branch, ok := strings.CutPrefix(strings.TrimSpace(head), "refs/heads/")
-	if !ok {
-		return upstream{}, false
+		return repository{}, false
 	}
 	list, err := git(ctx, dir, "config", "--list", "-z")
 	if err != nil {
-		return upstream{}, false
+		return repository{}, false
+	}
+	refs, err := git(ctx, dir, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")
+	if err != nil {
+		return repository{}, false
 	}
 	config := map[string]string{}
 	for entry := range strings.SplitSeq(list, "\x00") {
 		key, value, _ := strings.Cut(entry, "\n")
 		config[key] = value
 	}
-	up := upstream{branch: branch, remote: config["branch."+branch+".remote"], ref: config["branch."+branch+".merge"], config: config}
-	// A remote with no URL of its own is "." or a bare URL, not a name.
-	return up, config["remote."+up.remote+".url"] != "" && strings.HasPrefix(up.ref, "refs/heads/")
+	branch, ok := strings.CutPrefix(strings.TrimSpace(head), "refs/heads/")
+	return repository{branch: branch, config: config, refs: strings.Fields(refs)}, ok
 }
 
-// isDestination reports whether a push with these operands, a remote and
-// refspecs, updates the upstream.
-func (up upstream) isDestination(operands []string) bool {
-	// These remap what is pushed, or where: the lookup asks the fetch URL.
-	for _, key := range []string{"push", "mirror", "pushurl"} {
-		if _, configured := up.config["remote."+up.remote+"."+key]; configured {
-			return false
+// publishedRefs returns the refs that a push to remote updates and where the
+// branch it pushes was published before: the current branch, or every local
+// one. A remote that is not a configured name, or that remaps what is pushed,
+// has none.
+func (r repository) publishedRefs(remote string, refspecs []string, everyBranch bool) []string {
+	_, refspecsConfigured := r.config["remote."+remote+".push"]
+	_, mirror := r.config["remote."+remote+".mirror"]
+	if r.config["remote."+remote+".url"] == "" || refspecsConfigured || mirror {
+		return nil
+	}
+	var refs []string
+	if everyBranch {
+		for _, ref := range r.refs {
+			if branch, local := strings.CutPrefix(ref, "refs/heads/"); local && r.published(branch, remote, ref) {
+				refs = append(refs, ref)
+			}
+		}
+		return refs
+	}
+	for _, ref := range r.destinations(refspecs) {
+		if r.published(r.branch, remote, ref) {
+			refs = append(refs, ref)
 		}
 	}
-	if len(operands) == 0 {
-		return up.defaultRemote() == up.remote && up.defaultRef() == up.ref
-	}
-	if operands[0] != up.remote {
+	return refs
+}
+
+// published reports whether branch was published as ref on remote: ref is its
+// configured upstream, or has the branch's name and left a remote-tracking
+// ref, as a push without -u does.
+func (r repository) published(branch, remote, ref string) bool {
+	if !strings.HasPrefix(ref, "refs/heads/") {
 		return false
 	}
-	refspecs := operands[1:]
-	if len(refspecs) == 0 {
-		return up.defaultRef() == up.ref
+	if r.config["branch."+branch+".remote"] == remote && r.config["branch."+branch+".merge"] == ref {
+		return true
 	}
+	return ref == "refs/heads/"+branch && slices.Contains(r.refs, "refs/remotes/"+remote+"/"+branch)
+}
+
+// destinations returns the refs a push with these refspecs updates.
+func (r repository) destinations(refspecs []string) []string {
+	if len(refspecs) == 0 {
+		return []string{r.defaultRef()}
+	}
+	var refs []string
 	for k := 0; k < len(refspecs); k++ {
 		if refspecs[k] == "tag" {
 			k++ // `tag <name>` pushes refs/tags/<name>
 			continue
 		}
-		if up.destination(refspecs[k]) == up.ref {
-			return true
-		}
+		refs = append(refs, r.destination(refspecs[k]))
 	}
-	return false
+	return refs
 }
 
-func (up upstream) defaultRemote() string {
-	for _, key := range []string{"branch." + up.branch + ".pushremote", "remote.pushdefault"} {
-		if remote := up.config[key]; remote != "" {
+func (r repository) defaultRemote() string {
+	for _, key := range []string{"branch." + r.branch + ".pushremote", "remote.pushdefault", "branch." + r.branch + ".remote"} {
+		if remote := r.config[key]; remote != "" {
 			return remote
 		}
 	}
-	return up.remote
+	return "origin"
 }
 
 // defaultRef returns the ref a push with no refspec updates, or "" when
 // push.default creates none.
-func (up upstream) defaultRef() string {
-	switch up.config["push.default"] {
+func (r repository) defaultRef() string {
+	switch r.config["push.default"] {
 	case "nothing", "matching":
 		return ""
 	}
 	// simple refuses an upstream of another name, which differs here too.
-	return up.namedRef()
+	return r.namedRef()
 }
 
 // destination returns the ref a refspec updates, or "" when it deletes one.
-func (up upstream) destination(refspec string) string {
+func (r repository) destination(refspec string) string {
 	src, dst, explicit := strings.Cut(strings.TrimPrefix(refspec, "+"), ":")
 	switch {
 	case explicit && (src == "" || dst == ""):
 		return ""
 	case explicit:
 	case src == "HEAD" || src == "@":
-		dst = up.branch
-	case strings.TrimPrefix(src, "refs/heads/") == up.branch:
-		return up.namedRef()
+		dst = r.branch
+	case strings.TrimPrefix(src, "refs/heads/") == r.branch:
+		return r.namedRef()
 	default:
 		dst = src
 	}
@@ -199,12 +280,12 @@ func (up upstream) destination(refspec string) string {
 
 // namedRef returns the ref that pushing the branch by its bare name updates:
 // push.default=upstream sends it to its upstream, any other to its own name.
-func (up upstream) namedRef() string {
-	switch up.config["push.default"] {
+func (r repository) namedRef() string {
+	switch r.config["push.default"] {
 	case "upstream", "tracking":
-		return up.ref
+		return r.config["branch."+r.branch+".merge"]
 	}
-	return "refs/heads/" + up.branch
+	return "refs/heads/" + r.branch
 }
 
 // git runs git in dir and returns its output. It cannot prompt: git's own
@@ -212,10 +293,10 @@ func (up upstream) namedRef() string {
 // terminal for SSH to ask on. Past the deadline the whole session is killed,
 // the transport included.
 func git(ctx context.Context, dir string, args ...string) (string, error) {
-	// No shell, and the only variable words are the configured upstream remote and
-	// ref, after --. The directory is the command's, so the programs its git
+	// No shell, and the variable words are a configured remote's name and refs of
+	// branches published on it, after --. The directory is the command's, so the programs its git
 	// configuration names may run: accepted, with its limits, in
-	// docs/internals/image-build.md#the-push-lookup.
+	// docs/internals/image-build.md#the-push-lookr.
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "credential.interactive=false"}, args...)...) //nolint:gosec // G204: see above
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS_REQUIRE=never", "GCM_INTERACTIVE=never")
