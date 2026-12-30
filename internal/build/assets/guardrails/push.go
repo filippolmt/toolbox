@@ -15,7 +15,8 @@ import (
 const goneBranch = "Blocked: %[1]s has deleted %[2]s, and this push would create it again, with commits no open request " +
 	"carries: its request was probably merged. Start a new branch from the updated default branch and move the commits " +
 	"there: `git fetch %[1]s`, `git switch -c <new-branch> %[1]s/<default-branch>`, `git cherry-pick <sha>`, then " +
-	"`git push -u %[1]s HEAD`. If %[2]s is a new branch that only reuses the name, `git fetch --prune %[1]s` forgets the old one."
+	"`git push -u %[1]s HEAD`. If %[2]s was never on %[1]s, or is a new branch that reuses the name, run " +
+	"`git branch --unset-upstream` and `git fetch --prune %[1]s`, then push again."
 
 // lookupBudget bounds everything the push checks of one hook call run,
 // however many pushes the line holds. It stays below the timeout that
@@ -272,7 +273,8 @@ func (r repository) defaultRef() string {
 	return r.namedRef(r.branch)
 }
 
-// destination returns the ref a refspec updates, or "" when it deletes one.
+// destination returns the ref a refspec updates, or "" when it deletes one or
+// pushes no branch.
 func (r repository) destination(refspec string) string {
 	src, dst, explicit := strings.Cut(strings.TrimPrefix(refspec, "+"), ":")
 	branch := strings.TrimPrefix(src, "refs/heads/")
@@ -285,7 +287,7 @@ func (r repository) destination(refspec string) string {
 	case slices.Contains(r.refs, "refs/heads/"+branch):
 		return r.namedRef(branch)
 	default:
-		dst = src
+		return "" // a tag, or nothing git can push
 	}
 	if strings.HasPrefix(dst, "refs/") {
 		return dst
@@ -308,8 +310,9 @@ func (r repository) namedRef(branch string) string {
 // terminal for SSH to ask on. Past the deadline the whole session is killed,
 // the transport included.
 func git(ctx context.Context, dir string, args ...string) (string, error) {
-	// No shell, and the only variable word is a configured remote's name, after --. The directory is the command's, so the programs its git
-	// configuration names may run: accepted, with its limits, in
+	// No shell, and the only variable word is a configured remote's name, after
+	// --. The directory is the command's, so the programs its git configuration
+	// names may run: accepted, with its limits, in
 	// docs/internals/image-build.md#the-push-lookup.
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "credential.interactive=false"}, args...)...) //nolint:gosec // G204: see above
 	cmd.Dir = dir

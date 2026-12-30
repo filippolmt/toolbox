@@ -92,7 +92,7 @@ There is no opt-out key; a false positive is run by the developer with `!`.
 
 ### The push lookup
 
-The push rule is the one check that uses the network: `git ls-remote` for the remote's branches, since local state cannot tell (until a pruning fetch, git still reports it as present). It runs before the developer approves the command, and git may run the programs its configuration names (`core.sshCommand`, credential helpers), so it is kept within limits:
+The push rule is the one check that uses the network: `git ls-remote` for the remote's branches, since local state cannot tell (until a pruning fetch, git still reports a deleted one as present). It runs before the developer approves the command, and git may run the programs its configuration names (`core.sshCommand`, credential helpers), so it is kept within limits:
 
 - It queries only a configured remote a pushed branch was published on, by name. Nothing from the agent's command line reaches it: no `-c` option, environment assignment, URL or `--receive-pack`. Only the directory does, through `cd` and `git -C`.
 - It never prompts: git's prompts and askpass programs are off, and it runs in a session with no terminal for SSH to ask on.
@@ -103,11 +103,12 @@ Anything but that answer lets the push through: a remote that fails or is silent
 
 - an unexpanded word (`$(git branch --show-current)`), `--repo` with no remote operand, a remote with push refspecs of its own (`remote.<name>.push`, `.mirror`), or whose push URL (`pushurl`, `pushInsteadOf`) leads to another repository than the fetch URL the lookup asks (one repository over HTTPS and SSH counts as the same);
 - a repository or push setting given on the line (`--git-dir`, `GIT_DIR=`, `GIT_CONFIG_…=`, `-c remote.…`), or through a wrapper (`env GIT_DIR=…`, `env -C`, `sudo -D`);
-- a push after a command on the same line that may change what the push updates (`git switch` or `git checkout`, whatever they did, `git stash branch`, a `git branch` that renames, deletes or sets an upstream, `git fetch --prune`, a `git remote` that changes one, a `git config` naming a `push`, `remote`, `branch` or `url` key, a `checkout` or `switch` of the tools in `branchTools`, such as `gh pr checkout`), or after `cd -` or `popd`: the hook runs before the whole line, so it cannot see the branch that will be pushed. This keeps the way out usable in one line: `git switch -c new origin/main && git cherry-pick <sha> && git push -u origin HEAD`.
+- a push after a command on the same line that may change what the push updates (`git switch` or `git checkout`, whatever they did, `git stash branch`, a `git branch` that renames, deletes or sets an upstream, `git fetch --prune`, a `git remote` that changes one, a `git config` that writes a `push`, `remote`, `branch` or `url` key, a `checkout` or `switch` of the tools in `branchTools`, such as `gh pr checkout`), or after `cd -` or `popd`: the hook runs before the whole line, so it cannot see the branch that will be pushed. This keeps the way out usable in one line: `git switch -c new origin/main && git cherry-pick <sha> && git push -u origin HEAD`.
 
 Known limits:
 
 - A branch published without `-u` is unknown after a pruning fetch, which drops its remote-tracking ref. Conversely, a new branch that reuses the name of a deleted one is blocked until `git fetch --prune` drops the old ref.
+- An upstream that never existed on the remote looks deleted: after cloning an empty repository and pushing another branch first, or pointing the remote at a new repository. `git branch --unset-upstream` clears it.
 - A branch merged but not deleted on the remote passes. The commit graph and a forge API both report a long-lived branch such as `develop` as merged after each release, so a rule would block ordinary pushes to it.
 - The rule asks no forge API, so it cannot tell a merged branch from one deleted for another reason; the push recreates it either way.
 - A tool outside `branchTools` that changes branch earlier on the line is not seen.

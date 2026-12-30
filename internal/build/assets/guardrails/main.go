@@ -188,10 +188,12 @@ func (c checker) moves(words []word) bool {
 }
 
 // Options that change what a later push updates: git branch's that rename or
-// delete a branch or set its upstream, and git fetch's that drop tracking refs.
+// delete a branch or set its upstream, git fetch's that drop tracking refs, and
+// the git config keys that direct a push, unless they are only read.
 var (
 	branchChange = regexp.MustCompile(`^(-[a-zA-Z]*[mMudD]|--(move|set|unset|delete))`)
 	fetchPrune   = regexp.MustCompile(`^(-[a-zA-Z]*p|--prune)`)
+	configRead   = regexp.MustCompile(`^(--get.*|--list|-l|get|list)$`)
 	pushSetting  = regexp.MustCompile(`(?i)^(push|remote|branch|url)\.`)
 )
 
@@ -218,7 +220,8 @@ func changesPushTarget(argv []string) bool {
 	case "fetch", "pull":
 		return slices.ContainsFunc(args, fetchPrune.MatchString)
 	case "config":
-		return slices.ContainsFunc(args, pushSetting.MatchString)
+		reads := len(args) == 1 || slices.ContainsFunc(args, configRead.MatchString)
+		return !reads && slices.ContainsFunc(args, pushSetting.MatchString)
 	case "":
 		return len(argv) > 0 && branchTools[argv[0]] && slices.ContainsFunc(argv[1:], func(a string) bool {
 			return a == "checkout" || a == "co" || a == "switch"
@@ -467,7 +470,8 @@ func stripWrappers(argv []string) (command []string, retargeted bool) {
 			continue
 		}
 		if split, ok := envSplitString(argv); ok {
-			retargeted = retargeted || slices.ContainsFunc(argv[:len(argv)-1], retarget.MatchString)
+			own := slices.IndexFunc(argv, splitOption.MatchString) // the words after it are the command's
+			retargeted = retargeted || slices.ContainsFunc(argv[:max(own, 0)], retarget.MatchString)
 			argv = split
 			continue
 		}
@@ -485,6 +489,9 @@ func stripWrappers(argv []string) (command []string, retargeted bool) {
 // controlKeywords open a compound command or a branch of one; the command they
 // lead with is the one that runs.
 var controlKeywords = set("if", "then", "else", "elif", "while", "until", "do", "!", "{")
+
+// splitOption matches env's -S, in any spelling.
+var splitOption = regexp.MustCompile(`^(-S|--split-string)`)
 
 // envSplitString rewrites `env [opts] -S 'cmd args' rest…` as the command
 // env runs: the split string's words, then the rest.
