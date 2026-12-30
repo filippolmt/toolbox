@@ -25,7 +25,7 @@ import (
 // client.APIClient keeps every other method a panic naming itself, so a call
 // this assembly is not supposed to make cannot pass unnoticed.
 //
-// This is not the embedding container-runtime.md forbids: that ban is on
+// This is not the embedding image-lifecycle.md forbids: that ban is on
 // dockertest.Fake, the *shared* double, where embedding would satisfy every
 // narrow interface in the tree by accident and undo the narrowing. cmd declares
 // no narrow interface — newDockerClient must hand back a real

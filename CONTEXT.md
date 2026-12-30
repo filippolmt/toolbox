@@ -2177,7 +2177,7 @@ skills directory `~/.orca-skills/.claude/skills` whole, copying the names
 Orca pane, prepends `--add-dir=$HOME/.orca-skills` when that directory exists.
 Held by the `TestOrcaInit*Skill*` tests for the init script and the
 `TestClaudeWrapper*OrcaSkillsDir*` tests for the wrapper, listed in the
-[container-runtime](.claude/rules/container-runtime.md) and
+[detached-shells](.claude/rules/detached-shells.md) and
 [image-build](.claude/rules/image-build.md) rules.
 
 ### Repo Install Refresh
@@ -2632,8 +2632,8 @@ the mention is a signpost to where the package's guardrail actually lives, and
 the rule says so by linking, in the same block, the sibling rule whose `paths:`
 frontmatter scopes it there.
 
-Concretely: `container-runtime.md` names `localimage.Ensure` as a step in
-`Shell`'s sequence and hands it to `image-build.md`, which carries the overlay
+Concretely: `image-lifecycle.md` names the overlay builder in its Docker
+surface rule and hands it to `image-build.md`, which carries the overlay
 contract and already lists `internal/localimage/**`. Guardrail and enforcing
 tests: [`.claude/rules/rules.md`](.claude/rules/rules.md). The link is the
 whole marker — there is no separate syntax to learn and nothing to keep in
@@ -2717,7 +2717,7 @@ workspace sits on a Docker Desktop share under a type it does not know.
 Mechanism: [git index stat checks on a Host
 Share](docs/internals/shell-start.md#git-index-stat-checks-on-a-host-share).
 Guardrail and test names:
-[`.claude/rules/container-runtime.md`](.claude/rules/container-runtime.md).
+[`.claude/rules/bridge-proximo.md`](.claude/rules/bridge-proximo.md).
 
 Why the term exists: older prose names the share after its filesystem type,
 and a check written against that name silently stopped matching once Docker
