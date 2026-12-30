@@ -15,7 +15,7 @@
 
 **Pre-push gate** — `make gates` lists what CI would run for the paths you touched since `BASE`, uncommitted work included. Run every command it prints; the path → gate table lives in `.github/scripts/pre-push-gates.py`.
 
-**Coverage: 80%, two denominators.** `ci.yml` gates **total** coverage (`COVERAGE_MIN`; `make go-coverage`, part of `make go-check`); `sonar.yml` gates **new code** on the server — and passes unchecked while the SonarQube server is off. → [sonarqube](docs/internals/sonarqube.md#the-two-coverage-denominators)
+**Coverage: 80%.** `ci.yml` gates **total** coverage (`COVERAGE_MIN`; `make go-coverage`, part of `make go-check`); coverage of changed lines is only reported. → [new-code preflight](docs/agents/development-feedback.md#new-code-preflight)
 
 ## Architecture
 
@@ -47,7 +47,7 @@ Path-scoped gotchas live in `.claude/rules/`, each scoped by its own `paths:` fr
 - [`mounts.md`](.claude/rules/mounts.md) — mount plan, auth isolation, profiles, catalog auth whitelist.
 - [`rules.md`](.claude/rules/rules.md) — the rule files themselves: what holds their `paths:` to their prose.
 
-Releases: `v*` tag → GoReleaser + Homebrew. Merge to `main` → image push to GHCR; after merging an image change, follow that run to green with `gh run watch --compact --exit-status` — a red before the merge job's manifest push leaves `:latest` on the previous image with nothing else signalling it; a red from that push on may already have moved it → [publish workflow](.github/workflows/docker-publish-reusable.yml). After any merge, follow `sonar.yml`'s run on `main` to green as well → [sonarqube](docs/internals/sonarqube.md#issues-on-a-pr-merged-while-the-server-was-off). After a `v*` tag, follow `docker-release.yml` instead: it cancels the main publish on purpose. Check `git ls-remote --tags origin` before tagging. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Releases: `v*` tag → GoReleaser + Homebrew. Merge to `main` → image push to GHCR; after merging an image change, follow that run to green with `gh run watch --compact --exit-status` — a red before the merge job's manifest push leaves `:latest` on the previous image with nothing else signalling it; a red from that push on may already have moved it → [publish workflow](.github/workflows/docker-publish-reusable.yml). After a `v*` tag, follow `docker-release.yml` instead: it cancels the main publish on purpose. Check `git ls-remote --tags origin` before tagging. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Code intelligence
 

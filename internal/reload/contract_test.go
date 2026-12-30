@@ -112,7 +112,7 @@ func shippedWriter(t *testing.T) string {
 	t.Helper()
 	if _, err := exec.LookPath("zsh"); err != nil {
 		if os.Getenv("CI") != "" {
-			t.Fatal("zsh is not installed, so the shipped reload writer cannot be executed — CI must run this contract, never skip it (see the Install zsh step in ci.yml and sonar.yml)")
+			t.Fatal("zsh is not installed, so the shipped reload writer cannot be executed — CI must run this contract, never skip it (see the Install test tools step in ci.yml)")
 		}
 		t.Skip("zsh not installed — the shipped reload writer cannot be executed here")
 	}

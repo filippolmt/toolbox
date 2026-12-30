@@ -203,7 +203,7 @@ sections.** Every `##` of a linked guide needs an entry
 ## Internals
 
 Maintainer-only material — build mechanics, boot plumbing, privacy lockdown,
-host-CLI primitives, the static-analysis and coverage gates.
+host-CLI primitives.
 
 ### [internals/image-build.md](internals/image-build.md)
 
@@ -270,12 +270,3 @@ host-CLI primitives, the static-analysis and coverage gates.
 
 - [Shared fs primitives](internals/host-cli.md#shared-fs-primitives)
 - [The host as a declared input](internals/host-cli.md#the-host-as-a-declared-input)
-
-### [internals/sonarqube.md](internals/sonarqube.md)
-
-- [Private project, public repo](internals/sonarqube.md#private-project-public-repo)
-- [The two coverage denominators](internals/sonarqube.md#the-two-coverage-denominators)
-- [Issues on a PR merged while the server was off](internals/sonarqube.md#issues-on-a-pr-merged-while-the-server-was-off)
-- [Where the gate is read](internals/sonarqube.md#where-the-gate-is-read)
-- [Cognitive Complexity is off for test files](internals/sonarqube.md#cognitive-complexity-is-off-for-test-files)
-- [Baseline: the 56 → 0 sweep](internals/sonarqube.md#baseline-the-56--0-sweep)

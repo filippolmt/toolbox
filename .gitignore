@@ -4,14 +4,9 @@
 # Go binary
 toolbox
 
-# Coverage profile: produced by the CI and SonarQube workflows and by any local
-# `go test -coverprofile`, consumed by the scanner, never committed.
+# Coverage profile: produced by CI and by any local `go test -coverprofile`,
+# never committed.
 coverage.out
-
-# Rendered Quality Gate comment: .github/scripts/sonar-gate.sh builds it in the
-# workspace before posting it (or printing it under DRY_RUN=1). Same deal as
-# coverage.out — a CI by-product that a local dry run also leaves behind.
-sonar-comment.md
 
 # Temporary repository of `make test-host-share`: its exit trap removes it, a
 # killed run leaves it behind.

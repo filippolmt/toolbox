@@ -22,7 +22,7 @@ linters:
     - unused
   exclusions:
     rules:
-      # Match Sonar's test-file exception; table cases are not product complexity.
+      # Table cases are not product complexity.
       - path: _test\.go
         linters:
           - gocognit
@@ -52,7 +52,7 @@ linters:
           pkg: ^github\.com/moby/moby/api/types/container$
           msg: "register a container.WaitConditionNextExit wait before ContainerStart: not-running answers at once on a created container"
     # Enabled separately for the diff by go-lint-new and CI, not retroactively
-    # across untouched functions. SonarQube remains the authoritative gate.
+    # across untouched functions.
     gocognit:
       min-complexity: 15
     nolintlint:

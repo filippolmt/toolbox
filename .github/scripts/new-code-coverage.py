@@ -1,4 +1,4 @@
-"""Estimate coverage of changed executable Go lines; not a SonarQube replacement."""
+"""Estimate coverage of changed executable Go lines."""
 
 import argparse
 from pathlib import Path
@@ -89,7 +89,7 @@ def main():
     percentage = covered * 100 / total
     print(f"Changed-line coverage estimate: {covered}/{total} ({percentage:.1f}%); floor {args.minimum:g}%")
     if percentage < args.minimum:
-        print("WARNING: add tests for changed Go code; SonarQube remains authoritative.")
+        print("WARNING: add tests for changed Go code.")
         return 0 if args.warn_only else 1
     return 0
 
