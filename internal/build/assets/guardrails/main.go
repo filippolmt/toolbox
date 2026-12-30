@@ -162,7 +162,7 @@ func (c checker) changeDirectory(argv []string) bool {
 func (c checker) command(argv []string) string {
 	if sub, args := gitSubcommand(argv); sub != "" {
 		if check, ok := gitChecks[sub]; ok {
-			return check(args, gitWorkDir(argv, c.vars["PWD"]))
+			return check(gitCall{args: args, cwd: gitWorkDir(argv, c.vars["PWD"])})
 		}
 		return ""
 	}
@@ -172,9 +172,14 @@ func (c checker) command(argv []string) string {
 	return ""
 }
 
-// gitChecks holds the rule for each git subcommand the hook checks, handed the
-// subcommand's arguments and the directory git runs in.
-var gitChecks = map[string]func(args []string, cwd string) string{
+// gitCall is one git invocation as its check sees it.
+type gitCall struct {
+	args []string // the subcommand's arguments
+	cwd  string   // the directory git runs in
+}
+
+// gitChecks holds the rule for each git subcommand the hook checks.
+var gitChecks = map[string]func(gitCall) string{
 	"commit":   checkCommit,
 	"stash":    checkStash,
 	"reset":    checkReset,
@@ -404,14 +409,15 @@ func gitWorkDir(argv []string, pwd string) string {
 // git options, before the subcommand, that take the next word.
 var gitGlobalValue = set("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix", "--attr-source")
 
-func checkCommit(args []string, _ string) string {
-	if commitOptions.parse(args).flags["all"] {
+func checkCommit(call gitCall) string {
+	if commitOptions.parse(call.args).flags["all"] {
 		return commitAll
 	}
 	return ""
 }
 
-func checkStash(args []string, cwd string) string {
+func checkStash(call gitCall) string {
+	args := call.args
 	if len(args) > 0 {
 		switch {
 		case args[0] == "save":
@@ -430,7 +436,7 @@ func checkStash(args []string, cwd string) string {
 	g := stashPushOptions.parse(args)
 	// --staged keeps to what is already staged, which the agent chose.
 	switch {
-	case g.namesWholeTree(cwd):
+	case g.namesWholeTree(call.cwd):
 		return implicitStash
 	case g.flags["staged"] || g.flags["pathspec-from-file"] || len(g.operands()) > 0:
 		return ""
@@ -626,17 +632,17 @@ var (
 	}
 )
 
-func checkReset(args []string, _ string) string {
-	if resetOptions.parse(args).flags["hard"] {
+func checkReset(call gitCall) string {
+	if resetOptions.parse(call.args).flags["hard"] {
 		return resetHard
 	}
 	return ""
 }
 
-func checkCheckout(args []string, cwd string) string {
-	g := checkoutOptions.parse(args)
+func checkCheckout(call gitCall) string {
+	g := checkoutOptions.parse(call.args)
 	switch {
-	case g.namesWholeTree(cwd):
+	case g.namesWholeTree(call.cwd):
 		return fmt.Sprintf(treeWideDiscard, "checkout")
 	case g.flags["force"] && len(g.paths) == 0:
 		// With files named after "--", -f only lets their unmerged entries go.
@@ -645,29 +651,29 @@ func checkCheckout(args []string, cwd string) string {
 	return ""
 }
 
-func checkRestore(args []string, cwd string) string {
-	g := restoreOptions.parse(args)
+func checkRestore(call gitCall) string {
+	g := restoreOptions.parse(call.args)
 	// Without --staged, restore writes the worktree; with it, only --worktree does.
 	writesWorktree := g.flags["worktree"] || !g.flags["staged"]
-	if writesWorktree && g.namesWholeTree(cwd) {
+	if writesWorktree && g.namesWholeTree(call.cwd) {
 		return fmt.Sprintf(treeWideDiscard, "restore")
 	}
 	return ""
 }
 
-func checkClean(args []string, cwd string) string {
-	g := cleanOptions.parse(args)
+func checkClean(call gitCall) string {
+	g := cleanOptions.parse(call.args)
 	if !g.flags["force"] || g.flags["dry-run"] {
 		return ""
 	}
-	if len(g.operands()) == 0 || g.namesWholeTree(cwd) {
+	if len(g.operands()) == 0 || g.namesWholeTree(call.cwd) {
 		return treeWideClean
 	}
 	return ""
 }
 
-func checkSwitch(args []string, _ string) string {
-	g := switchOptions.parse(args)
+func checkSwitch(call gitCall) string {
+	g := switchOptions.parse(call.args)
 	if g.flags["force"] || g.flags["discard-changes"] {
 		return fmt.Sprintf(forcedSwitch, "switch")
 	}
