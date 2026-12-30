@@ -95,8 +95,8 @@ jobs:
       # Keep the required `lint` job present on every PR, but do not compile the
       # unchanged Go tree for Dockerfile/docs-only dependency bumps. Changes to
       # this workflow still exercise the action they changed.
-      - name: Detect Go lint inputs
-        id: go-lint-inputs
+      - name: Detect lint inputs
+        id: lint-inputs
         env:
           GH_TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
@@ -105,7 +105,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           if [ "$EVENT_NAME" != pull_request ]; then
-            echo 'run=true' >> "$GITHUB_OUTPUT"
+            printf '%s\n' run=true workflows=true >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files=$(gh api --paginate "repos/$REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')
@@ -116,9 +116,18 @@ jobs:
             echo 'No Go lint inputs changed; keeping the required job green without rerunning golangci-lint.'
             echo 'run=false' >> "$GITHUB_OUTPUT"
           fi
+          if grep -Eq '^(\.github/workflows/|Makefile$)' <<<"$files"; then
+            echo 'workflows=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      # Only when a workflow or the pin moved: this job is a required check, so
+      # a registry outage must not block every other PR.
+      - name: Lint the workflows
+        if: steps.lint-inputs.outputs.workflows == 'true'
+        run: make actionlint
 
       - name: Set up Go
-        if: steps.go-lint-inputs.outputs.run == 'true'
+        if: steps.lint-inputs.outputs.run == 'true'
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -128,7 +137,7 @@ jobs:
       # in the Makefile (Renovate-bumped); read it here so CI and `make go-lint`
       # never drift.
       - name: Resolve golangci-lint version from Makefile
-        if: steps.go-lint-inputs.outputs.run == 'true'
+        if: steps.lint-inputs.outputs.run == 'true'
         id: gola
         run: echo "version=$(awk -F'[[:space:]:=]+' '/^GOLANGCI_VERSION/{print $2}' Makefile)" >> "$GITHUB_OUTPUT"
 
@@ -143,12 +152,12 @@ jobs:
       # another branch's or a previous day's cache, so a poisoning is contained to
       # one branch for at most a day and then self-heals.
       - name: Daily cache bucket
-        if: steps.go-lint-inputs.outputs.run == 'true'
+        if: steps.lint-inputs.outputs.run == 'true'
         id: bucket
         run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
       - name: golangci-lint cache (per-branch, daily)
-        if: steps.go-lint-inputs.outputs.run == 'true'
+        if: steps.lint-inputs.outputs.run == 'true'
         uses: actions/cache@v6
         with:
           path: ~/.cache/golangci-lint
@@ -157,14 +166,14 @@ jobs:
           key: golangci-${{ runner.os }}-${{ steps.gola.outputs.version }}-${{ github.head_ref || github.ref_name }}-${{ steps.bucket.outputs.day }}
 
       - name: Run golangci-lint
-        if: steps.go-lint-inputs.outputs.run == 'true'
+        if: steps.lint-inputs.outputs.run == 'true'
         uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: ${{ steps.gola.outputs.version }}
           skip-cache: true
 
       - name: Select changed Go functions
-        if: steps.go-lint-inputs.outputs.run == 'true'
+        if: steps.lint-inputs.outputs.run == 'true'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
@@ -172,7 +181,7 @@ jobs:
           python3 .github/scripts/complexity-patch.py --base "$BASE_SHA" > dist/.scratch/complexity.patch
 
       - name: Check cognitive complexity in changed functions
-        if: steps.go-lint-inputs.outputs.run == 'true'
+        if: steps.lint-inputs.outputs.run == 'true'
         uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: ${{ steps.gola.outputs.version }}

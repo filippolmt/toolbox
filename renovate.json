@@ -493,6 +493,13 @@
     {
       "customType": "regex",
       "managerFilePatterns": ["/^Makefile$/"],
+      "matchStrings": ["ACTIONLINT_VERSION\\s*:?=\\s*(?<currentValue>\\S+)"],
+      "datasourceTemplate": "docker",
+      "packageNameTemplate": "rhysd/actionlint"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^Makefile$/"],
       "matchStrings": ["GOLANGCI_VERSION\\s*:?=\\s*(?<currentValue>v\\S+)"],
       "datasourceTemplate": "github-releases",
       "packageNameTemplate": "golangci/golangci-lint",

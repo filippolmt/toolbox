@@ -275,7 +275,7 @@ function gatesFor(paths) {
 
 test("gates map a sessionplan edit to go-check and the real-daemon gate", () => {
   const out = gatesFor(["internal/sessionplan/plan.go", "README.md"]);
-  for (const gate of ["make go-check", "make go-dockergate", "make go-test-one PKG=./internal/devrules", "make check-links"]) {
+  for (const gate of ["make go-check", "make go-dockergate", "make check-links"]) {
     assert.ok(out.includes(gate), `missing ${gate}:\n${out}`);
   }
   assert.doesNotMatch(out, /^make test$/m);
@@ -286,6 +286,53 @@ test("gates list a command once however many rows name it", () => {
   assert.equal(out.match(/^make test-host-share$/gm).length, 1, out);
   assert.match(out, /^make test$/m);
   assert.match(out, /shellcheck -S error/);
+});
+
+test("gates list devrules on its own only when go-check does not already run it", () => {
+  assert.match(gatesFor(["README.md"]), /^make go-test-one PKG=\.\/internal\/devrules$/m);
+  assert.doesNotMatch(gatesFor(["README.md", "internal/config/x.go"]), /internal\/devrules/);
+});
+
+test("gates say which of several commands can run at once", () => {
+  assert.match(gatesFor(["README.md", "internal/config/x.go"]), /^Run these at the same time/m);
+  assert.doesNotMatch(gatesFor(["internal/config/x.go"]), /^Run these at the same time/m);
+  // `goreleaser --clean` empties dist/, where go-check and go-dockergate keep their scratch.
+  assert.match(gatesFor([".goreleaser.yaml", "internal/config/x.go"]), /^Run `goreleaser` alone/m);
+});
+
+test("a workflow change is linted by the pinned actionlint, in the gates and in CI", () => {
+  assert.match(gatesFor(["Makefile"]), /^make actionlint$/m, "the pin lives in the Makefile");
+  const out = gatesFor([".github/workflows/docs.yml"]);
+  assert.match(out, /^make actionlint$/m, out);
+  assert.match(out, /^python3 \.github\/scripts\/required-checks\.py$/m, out);
+  assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /run: make actionlint$/m);
+  const result = spawnSync("make", ["-n", "actionlint"], { cwd: root, env: makeEnv, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /rhysd\/actionlint:\d+\.\d+\.\d+/);
+});
+
+test("required-checks fails on a required check no pull_request job reports", () => {
+  const repo = mkdtempSync(join(tmpdir(), "required-checks-"));
+  try {
+    mkdirSync(join(repo, ".github/workflows"), { recursive: true });
+    const workflow = (name, on, jobs) => writeFileSync(join(repo, ".github/workflows", name), `on:\n  ${on}:\n\njobs:\n${jobs}`);
+    workflow("ci.yml", "pull_request", "  test:\n    runs-on: x\n  # a comment\n  b:\n    name: build (${{ matrix.arch }})\n    steps:\n      - name: step\n");
+    workflow("release.yml", "push", "  publish:\n    runs-on: x\n");
+    workflow("docs.yml", "push:\n    paths: ['**.md']\n  pull_request:\n  # a comment\n    paths:\n      - '**.md'\n  workflow_dispatch", "  check-links:\n    runs-on: x\n");
+    const run = (contexts) => spawnSync("python3", [join(root, ".github/scripts/required-checks.py"), "--repo", repo, "--contexts", "-"], { input: contexts.join("\n"), encoding: "utf8" });
+    const good = run(["test", "build (amd64)"]);
+    assert.equal(good.status, 0, good.stdout + good.stderr);
+    // A deleted job, a job only a push starts, one a path filter can hold back,
+    // an id its name hides, a step.
+    for (const context of ["analyze", "publish", "check-links", "b", "step"]) {
+      const bad = run(["test", context]);
+      assert.equal(bad.status, 1, `${context}: ${bad.stdout}${bad.stderr}`);
+      assert.match(bad.stderr, new RegExp(`\\b${context}\\b`));
+    }
+    assert.equal(run([]).status, 2, "no contexts means the ruleset was not read, not that it passed");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });
 
 test("gates cite only make targets and scripts that exist", () => {

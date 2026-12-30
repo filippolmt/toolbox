@@ -13,7 +13,7 @@
 - One package: `make go-test-one PKG=./internal/mountplan` (optional `RUN=TestFoo`, `TAGS=...`).
 - Ad-hoc `docker run -v`/`--mount` from a toolbox shell, daemon gates, new-code preflight, host facts: [development feedback loops](docs/agents/development-feedback.md).
 
-**Pre-push gate** — `make gates` lists what CI would run for the paths you touched since `BASE`, uncommitted work included. Run every command it prints; the path → gate table lives in `.github/scripts/pre-push-gates.py`.
+**Pre-push gate** — `make gates` lists the gates for the paths you touched since `BASE`, uncommitted work included. Run every command it prints; the path → gate table lives in `.github/scripts/pre-push-gates.py`.
 
 **Coverage: 80%.** `ci.yml` gates **total** coverage (`COVERAGE_MIN`; `make go-coverage`, part of `make go-check`); coverage of changed lines is only reported. → [new-code preflight](docs/agents/development-feedback.md#new-code-preflight)
 
@@ -42,7 +42,10 @@ Always-on:
 Path-scoped gotchas live in `.claude/rules/`, each scoped by its own `paths:` frontmatter and lazy-loaded when a matching file is touched. Codex loads none of them — read the relevant file before editing that area:
 
 - [`image-build.md`](.claude/rules/image-build.md) — Dockerfile, catalog, image assets.
-- [`container-runtime.md`](.claude/rules/container-runtime.md) — lifecycle, session planning, `cmd/`, bridge + proximo assets.
+- [`container-runtime.md`](.claude/rules/container-runtime.md) — session planning, container creation, reload, peer messaging, `cmd/`.
+- [`detached-shells.md`](.claude/rules/detached-shells.md) — Detached, Orca and Herdr Core Shells, their refresh.
+- [`image-lifecycle.md`](.claude/rules/image-lifecycle.md) — image freshness, pull, prefetch, reclamation, the Docker client surface.
+- [`bridge-proximo.md`](.claude/rules/bridge-proximo.md) — host bridge, OAuth loopback, credentials, git on a Host Share, proximo.
 - [`config.md`](.claude/rules/config.md) — config packages, `config|shells|mounts` CLI surfaces.
 - [`mounts.md`](.claude/rules/mounts.md) — mount plan, auth isolation, profiles, catalog auth whitelist.
 - [`rules.md`](.claude/rules/rules.md) — the rule files themselves: what holds their `paths:` to their prose.

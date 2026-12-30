@@ -58,6 +58,7 @@ GO_IMAGE_VERSION := 1.27.5
 GO_IMAGE        := golang:$(GO_IMAGE_VERSION)
 GOLANGCI_VERSION := v2.16.0
 GOLANGCI_IMAGE  := golangci/golangci-lint:$(GOLANGCI_VERSION)-alpine
+ACTIONLINT_VERSION := 1.7.12
 GO_MOD_VOL      := toolbox-gomod
 DOCKERGATE_IMAGE := toolbox-dockergate:$(or $(WORKTREE),local)
 GOTEST_IMAGE    := toolbox-gotest:local
@@ -126,7 +127,7 @@ BASE ?= origin/main
 # makes go-coverage fail closed before it runs the suite.
 COVERAGE_MIN := $(shell awk -F"'" '/^[[:space:]]+COVERAGE_MIN:/{print $$2; exit}' .github/workflows/ci.yml)
 
-.PHONY: go-dockergate go-dockergate-image go-test-image scratch build test smoke-one smoke-asset test-graphify-hooks shell shell-bash clean help go-build go-build-macos go-test go-coverage go-test-one go-vet go-test-verbose go-fmt go-lint go-lint-new go-preflight go-check gates check-devtools go-shell go-clean-cache go-run go-run-clean test-host-share check-links check-agent update-skills
+.PHONY: go-dockergate go-dockergate-image go-test-image scratch build test smoke-one smoke-asset test-graphify-hooks shell shell-bash clean help go-build go-build-macos go-test go-coverage go-test-one go-vet go-test-verbose go-fmt go-lint go-lint-new go-preflight go-check gates check-devtools go-shell go-clean-cache go-run go-run-clean test-host-share check-links check-agent actionlint update-skills
 
 build: ## Build the toolbox runtime image (tags: ghcr.io/filippolmt/toolbox:latest + toolbox-local:build; a linked worktree: toolbox-local:<worktree> only)
 	@echo "build tags:$(subst -t , ,$(BUILD_TAGS))"
@@ -175,7 +176,11 @@ check-links: ## Validate Markdown links and anchors offline (lychee in Docker)
 	  --exclude-path docs/superpowers \
 	  README.md CLAUDE.md CONTRIBUTING.md CONTEXT.md CODING_STANDARDS.md docs .claude/rules .claude/skills
 
-gates: ## List the pre-push gates CI would run for what changed since BASE (default origin/main), uncommitted work included
+# The image carries shellcheck, which lints the `run:` blocks.
+actionlint: ## Lint the GitHub Actions workflows (actionlint in Docker)
+	docker run --rm -w /repo -v "$(HOST_SRC)":/repo rhysd/actionlint:$(ACTIONLINT_VERSION) -color
+
+gates: ## List the pre-push gates for what changed since BASE (default origin/main), uncommitted work included
 	python3 .github/scripts/pre-push-gates.py --base "$(BASE)"
 
 check-devtools: ## Test local development targets and coverage preflight

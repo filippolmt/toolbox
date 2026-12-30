@@ -35,7 +35,7 @@ paths:
 ## Docker and Go versions
 
 - **Two Docker version streams** — `DOCKER_CLI_VERSION` and the `go.mod` moby modules move independently; `client.New(client.FromEnv)` negotiates. → [docker-streams](../../docs/internals/image-build.md#two-docker-version-streams)
-- **`build`'s Docker surface is two unexported interfaces**, `localStore` (`ImageInspect`) and `imageBuilder` (`ImageBuild`) — no `client.APIClient`. `localimage.overlayBuilder` pairs them, and its `buildOverlay` seam var stays a wrapper, not an assignment. `dockertest.Fake` ([container-runtime.md](container-runtime.md)) never embeds `client.APIClient`. `TestLocalRepoDigest`, `TestBuildOverlayComposesFromBaseImageID`, `TestFakeIsNotAnAPIClient`. → [Declared Docker Surface](../../CONTEXT.md#declared-docker-surface)
+- **`build`'s Docker surface is two unexported interfaces**, `localStore` (`ImageInspect`) and `imageBuilder` (`ImageBuild`) — no `client.APIClient`. `localimage.overlayBuilder` pairs them, and its `buildOverlay` seam var stays a wrapper, not an assignment. `dockertest.Fake` ([image-lifecycle.md](image-lifecycle.md)) never embeds `client.APIClient`. `TestLocalRepoDigest`, `TestBuildOverlayComposesFromBaseImageID`, `TestFakeIsNotAnAPIClient`. → [Declared Docker Surface](../../CONTEXT.md#declared-docker-surface)
 - **Go's single source is the `go.mod` `toolchain` directive**; `ARG GO_VERSION` is a fallback every build path overrides — no Dockerfile pin, no Renovate manager for it. `golangci-lint`: one `GOLANGCI_VERSION` in the Makefile. → [go-version-sot](../../docs/internals/image-build.md#go-version-single-source-of-truth)
 - **Tool versions are pinned, Renovate-bumped, installed unconditionally.** → [tool-pinning](../../docs/internals/image-build.md#tool-version-pinning)
 - **Docker CLI checksum**: `fetch-docker` relies on pin + HTTPS (accepted risk T-01-08). → [docker-checksum](../../docs/internals/image-build.md#docker-cli-checksum)
@@ -73,7 +73,7 @@ paths:
 - **A tool's agent skill is baked by its fetch stage** into `/usr/local/share/toolbox/skills/<tool>`, from the pinned release, ending in a `test -s` on its `SKILL.md`; its init.d member installs it with `toolbox_sync_skill <tool>` and never fetches or regenerates it at start: `TestGlobalSkillInitsInstallTheBakedCopy`, `TestSyncSkill*`, the `Global skills` block of `smoke-test.sh`. → [Global Skill](../../CONTEXT.md#global-skill)
 - **No init.d member reads `$PWD`**: per-repo installs run only from `bin/toolbox-refresh`, from the git root, in a repo already opted in (`TestNoInitScriptReadsTheWorkspace`, `TestToolboxRefresh*`).
 - `toolbox-refresh`'s graphify matcher narrowing stays rename-aware, dropping the graphify-owned entries already parked at the narrowed matcher (the `toolbox-refresh graphify` block of `smoke-test.sh`); `graphify hook install` keeps tracked hooks clean (`.github/scripts/test-graphify-hooks.sh`).
-- Each agent's graphify skill directory is gitignored, one entry per agent root: `TestEveryGraphifySkillDirIsGitignored`. pi's agent gate is the `~/.pi` bind mount, as in [container-runtime.md](container-runtime.md).
+- Each agent's graphify skill directory is gitignored, one entry per agent root: `TestEveryGraphifySkillDirIsGitignored`. pi's agent gate is the `~/.pi` bind mount.
 
 A new per-repo tool joins `opted_in` and the default tool list in `bin/toolbox-refresh`, `TestToolboxRefreshRunsTheRepoInstallersFromTheRepoRoot` and a `toolbox-refresh` block in `smoke-test.sh`. → [Repo Install Refresh](../../CONTEXT.md#repo-install-refresh)
 
