@@ -16,7 +16,7 @@ const goneBranch = "Blocked: %[1]s has deleted %[2]s, and this push would create
 	"carries: its request was probably merged. Start a new branch from the updated default branch and move the commits " +
 	"there: `git fetch %[1]s`, `git switch -c <new-branch> %[1]s/<default-branch>`, `git cherry-pick <sha>`, then " +
 	"`git push -u %[1]s HEAD`. If %[2]s was never on %[1]s, or is a new branch that reuses the name, run " +
-	"`git branch --unset-upstream` and `git fetch --prune %[1]s`, then push again."
+	"`git branch --unset-upstream <local-branch>` and `git fetch --prune %[1]s`, then push again."
 
 // lookupBudget bounds everything the push checks of one hook call run,
 // however many pushes the line holds. It stays below the timeout that

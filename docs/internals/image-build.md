@@ -108,7 +108,7 @@ Anything but that answer lets the push through: a remote that fails or is silent
 Known limits:
 
 - A branch published without `-u` is unknown after a pruning fetch, which drops its remote-tracking ref. Conversely, a new branch that reuses the name of a deleted one is blocked until `git fetch --prune` drops the old ref.
-- An upstream that never existed on the remote looks deleted: after cloning an empty repository and pushing another branch first, or pointing the remote at a new repository. `git branch --unset-upstream` clears it.
+- An upstream that never existed on the remote looks deleted: after cloning an empty repository and pushing another branch first, or pointing the remote at a new repository. `git branch --unset-upstream <branch>` clears it.
 - A branch merged but not deleted on the remote passes. The commit graph and a forge API both report a long-lived branch such as `develop` as merged after each release, so a rule would block ordinary pushes to it.
 - The rule asks no forge API, so it cannot tell a merged branch from one deleted for another reason; the push recreates it either way.
 - A tool outside `branchTools` that changes branch earlier on the line is not seen.
