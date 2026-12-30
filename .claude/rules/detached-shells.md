@@ -2,6 +2,8 @@
 paths:
   - "internal/container/**"
   - "internal/sessionplan/**"
+  - "internal/runplan/**"
+  - "internal/teardown/**"
   - "internal/imageplan/**"
   - "internal/imagefreshness/**"
   - "internal/orca/**"

@@ -13,7 +13,7 @@
 - One package: `make go-test-one PKG=./internal/mountplan` (optional `RUN=TestFoo`, `TAGS=...`).
 - Ad-hoc `docker run -v`/`--mount` from a toolbox shell, daemon gates, new-code preflight, host facts: [development feedback loops](docs/agents/development-feedback.md).
 
-**Pre-push gate** — `make gates` lists what CI would run for the paths you touched since `BASE`, uncommitted work included. Run every command it prints; the path → gate table lives in `.github/scripts/pre-push-gates.py`.
+**Pre-push gate** — `make gates` lists the gates for the paths you touched since `BASE`, uncommitted work included. Run every command it prints; the path → gate table lives in `.github/scripts/pre-push-gates.py`.
 
 **Coverage: 80%.** `ci.yml` gates **total** coverage (`COVERAGE_MIN`; `make go-coverage`, part of `make go-check`); coverage of changed lines is only reported. → [new-code preflight](docs/agents/development-feedback.md#new-code-preflight)
 

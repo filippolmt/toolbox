@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""List the gates CI would run for the paths a change touches.
+"""List the gates to run before pushing the paths a change touches.
 
 The pre-push gate table, as data: each row maps path patterns to the local
-command that runs what its CI job runs. Touched paths are the committed diff
+command that runs what its CI job runs, or that no CI job can. Touched paths are the committed diff
 since --base (merge-base, like CI) plus uncommitted and untracked files, so a
 gate is listed before the push that would fail it. --files - reads the paths
 from stdin instead (tests).
@@ -97,8 +97,8 @@ class Gate(NamedTuple):
     fresh_note: str = ""
 
 
-# Every row is checked against every path; a command two rows name prints once.
 DEVRULES = "make go-test-one PKG=./internal/devrules"
+# Every row is checked against every path; a command two rows name prints once.
 CALLER_WORKFLOW = "the workflow that calls the script, on the next push"
 ROWS = [
     Gate(lambda p: p.endswith(".go") or dockergate_pkg(p),
@@ -117,7 +117,7 @@ ROWS = [
     Gate(lambda p: p == ".goreleaser.yaml",
      "goreleaser release --snapshot --clean --skip=publish,validate", "ci.yml (cask)",
      "then read dist/homebrew/Casks/toolbox.rb: `goreleaser check` renders no template"),
-    Gate(lambda p: p.startswith(".github/workflows/"),
+    Gate(lambda p: p.startswith(".github/workflows/") or p == "Makefile",
      "make actionlint", "ci.yml (lint)"),
     Gate(lambda p: p.startswith(".github/workflows/"),
      "python3 .github/scripts/required-checks.py", "none: it reads main's live ruleset", "needs an authenticated gh"),
@@ -213,6 +213,8 @@ def main():
         # `make test` re-tags the image the other two run against.
         print("Run these at the same time, except `make test`, `make test-host-share` and `make go-dockergate`: "
               "they share the runtime image, so run those one after the other, in that order.")
+        if any(cmd.startswith("goreleaser ") for cmd in found):
+            print("Run `goreleaser` alone: --clean empties dist/, where the other gates keep their scratch files.")
 
 
 if __name__ == "__main__":

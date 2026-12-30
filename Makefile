@@ -180,7 +180,7 @@ check-links: ## Validate Markdown links and anchors offline (lychee in Docker)
 actionlint: ## Lint the GitHub Actions workflows (actionlint in Docker)
 	docker run --rm -w /repo -v "$(HOST_SRC)":/repo rhysd/actionlint:$(ACTIONLINT_VERSION) -color
 
-gates: ## List the pre-push gates CI would run for what changed since BASE (default origin/main), uncommitted work included
+gates: ## List the pre-push gates for what changed since BASE (default origin/main), uncommitted work included
 	python3 .github/scripts/pre-push-gates.py --base "$(BASE)"
 
 check-devtools: ## Test local development targets and coverage preflight

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that a pull_request job reports every required status check of main.
+"""Check that a job reports every required status check of main on every PR.
 
 A required check no job reports stays pending and blocks every PR, so removing
 or renaming a job starts with the ruleset. The ruleset lives on GitHub: this is
@@ -16,11 +16,13 @@ QUERY = '.[] | select(.type == "required_status_checks") | .parameters.required_
 
 
 def reported_checks(workflow):
-    """The check names a workflow's jobs report on a PR: `name:`, else the id.
+    """The check names a workflow's jobs report on every PR: `name:`, else the
+    id. A path-filtered workflow reports none: it does not start on every PR.
     shortcut: reads this repo's two-space block style and no reusable-workflow
     job names, upgrade to a YAML parser when a required check needs either."""
     head, _, jobs = workflow.partition("\njobs:\n")
-    if not re.search(r"^  pull_request:", head, re.M):
+    trigger = re.search(r"^  pull_request:.*\n(?:(?:   .*)?\n)*", head + "\n", re.M)
+    if not trigger or re.search(r"^    paths(-ignore)?:", trigger[0], re.M):
         return []
     names = []
     for job in re.split(r"^(?=  [\w-]+:)", jobs, flags=re.M):
@@ -56,8 +58,8 @@ def main():
     names = [n for f in sorted((args.repo / ".github/workflows").glob("*.yml")) for n in reported_checks(f.read_text())]
     missing = [c for c in contexts if not is_reported(c, names)]
     if missing:
-        print(f"required-checks: no pull_request job reports {', '.join(missing)}: every PR would stay blocked. "
-              "Restore the job, or drop the check from main's ruleset before merging.", file=sys.stderr)
+        print(f"required-checks: no job reports {', '.join(missing)} on every PR, so PRs would stay blocked. "
+              "Restore the job (without a path filter), or drop the check from main's ruleset before merging.", file=sys.stderr)
         return 1
     print(f"every required check has a job: {', '.join(contexts)}")
     return 0
