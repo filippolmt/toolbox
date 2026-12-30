@@ -98,6 +98,7 @@ class Gate(NamedTuple):
 
 
 # Every row is checked against every path; a command two rows name prints once.
+DEVRULES = "make go-test-one PKG=./internal/devrules"
 CALLER_WORKFLOW = "the workflow that calls the script, on the next push"
 ROWS = [
     Gate(lambda p: p.endswith(".go") or dockergate_pkg(p),
@@ -117,7 +118,9 @@ ROWS = [
      "goreleaser release --snapshot --clean --skip=publish,validate", "ci.yml (cask)",
      "then read dist/homebrew/Casks/toolbox.rb: `goreleaser check` renders no template"),
     Gate(lambda p: p.startswith(".github/workflows/"),
-     "actionlint", "the workflow itself, on the next push"),
+     "make actionlint", "ci.yml (lint)"),
+    Gate(lambda p: p.startswith(".github/workflows/"),
+     "python3 .github/scripts/required-checks.py", "none: it reads main's live ruleset", "needs an authenticated gh"),
     Gate(lambda p: p.startswith(".github/scripts/"),
      "make check-devtools", CALLER_WORKFLOW),
     Gate(lambda p: p.startswith(".github/scripts/") and p.endswith(".sh"),
@@ -129,7 +132,7 @@ ROWS = [
      "find internal/build/assets -name '*.sh' ! -name 'zshrc.sh' -print0 | xargs -0 shellcheck -S error",
      "ci.yml (shellcheck)", "zshrc.sh is zsh, which shellcheck cannot parse"),
     Gate(lambda p: p.endswith(".md") or p.startswith(".claude/rules/") or p == "internal/build/assets/Dockerfile",
-     "make go-test-one PKG=./internal/devrules", "ci.yml (test)",
+     DEVRULES, "ci.yml (test)",
      "devrules holds the docs map, the rule files and the Claude env-knob matrix to the files they describe"),
     # The Dockerfile is held by devrules, not by check-links: lychee reads
     # Markdown only.
@@ -175,6 +178,9 @@ def gates(paths, stale=True):
             note = row.fresh_note if row.fresh_note and not stale else row.note
             entry = found.setdefault(row.command, {"ci": row.ci, "note": note, "paths": []})
             entry["paths"] += [p for p in hits if p not in entry["paths"]]
+    # go-check runs the whole suite, devrules included.
+    if "make go-check" in found:
+        found.pop(DEVRULES, None)
     return found
 
 
@@ -203,6 +209,10 @@ def main():
         print(f"    CI: {e['ci']}; touched: {e['paths'][0]}{more}")
         if e["note"]:
             print(f"    {e['note']}")
+    if len(found) > 1:
+        # `make test` re-tags the image the other two run against.
+        print("Run these at the same time, except `make test`, `make test-host-share` and `make go-dockergate`: "
+              "they share the runtime image, so run those one after the other, in that order.")
 
 
 if __name__ == "__main__":
