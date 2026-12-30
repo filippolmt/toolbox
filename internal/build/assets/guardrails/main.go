@@ -164,7 +164,7 @@ func (c checker) moves(words []word) bool {
 
 // branchChange matches the git branch options that rename the current branch
 // or change its upstream.
-var branchChange = regexp.MustCompile(`^(-[mMu]|--(move|set|unset))`)
+var branchChange = regexp.MustCompile(`^(-[a-zA-Z]*[mMu]|--(move|set|unset))`)
 
 // switchesBranch reports whether, after the command, the current branch or its
 // upstream may no longer be the one the hook sees.

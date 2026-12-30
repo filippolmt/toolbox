@@ -10,7 +10,8 @@ import (
 // quotes, escapes and line continuations, $(…)/`…` spans (whose contents are
 // checked as commands of their own), here-document bodies (dropped as text)
 // and the list operators; the checker strips control-flow keywords. Functions,
-// case patterns and arithmetic fall through as plain words. Upgrade to
+// case patterns and arithmetic fall through as plain words, and the ) of a
+// pattern inside a subshell ends the subshell early. Upgrade to
 // mvdan.cc/sh if a check ever needs real syntax.
 
 type quoting int

@@ -111,6 +111,7 @@ func TestBlocksPushToAGoneUpstream(t *testing.T) {
 		{name: "after checkout", command: "git checkout -b new; git push -u origin HEAD"},
 		{name: "after a switch inside bash -c", command: `bash -c "git switch new" && git push`},
 		{name: "after renaming the branch", command: "git branch -m new && git push -u origin HEAD"},
+		{name: "after renaming the branch, in a cluster", command: "git branch -qm new && git push -u origin HEAD"},
 		{name: "after dropping the upstream", command: "git branch --unset-upstream && git push -u origin HEAD"},
 		{name: "after stash branch", command: "git stash branch new stash@{0} && git push -u origin HEAD"},
 		{name: "after another tool's checkout", command: "gh pr checkout 5 && git push"},
