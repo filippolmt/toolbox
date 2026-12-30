@@ -281,9 +281,17 @@ func TestPushLookupStaysWithinItsBudget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the transport never ran: %v", err)
 	}
-	stat, err := os.ReadFile("/proc/" + strings.TrimSpace(string(b)) + "/stat")
-	if err == nil && !strings.Contains(string(stat), ") Z ") {
-		t.Errorf("the transport is still running: %s", stat)
+	// SIGKILL is sent, not awaited: the kernel may still be tearing the process
+	// down when the hook returns.
+	proc := "/proc/" + strings.TrimSpace(string(b)) + "/stat"
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		stat, err := os.ReadFile(proc)
+		if err != nil || strings.Contains(string(stat), ") Z ") {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the transport is still running: %s", stat)
+		}
 	}
 }
 
