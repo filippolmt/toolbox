@@ -87,6 +87,11 @@ func TestBlocksPushToAGoneUpstream(t *testing.T) {
 		{name: "inside a substitution", command: "out=$(git push 2>&1)", blocked: true},
 		{name: "after a cd inside a substitution", command: "root=$(cd / && pwd); git push", blocked: true},
 
+		{name: "after listing branches", command: "git branch -vv && git push", blocked: true},
+		{name: "after a cd in a subshell", command: "(cd / && ls) && git push", blocked: true},
+		{name: "after a cd in a child shell", command: "bash -c 'cd / && ls'; git push", blocked: true},
+		{name: "in a subshell", command: "(cd " + work + " && git push)", cwd: elsewhere, blocked: true},
+
 		{name: "another branch", command: "git push origin kept"},
 		{name: "another branch name", command: "git push origin HEAD:feat/other"},
 		{name: "another remote", command: "git push fork gone"},
@@ -105,6 +110,11 @@ func TestBlocksPushToAGoneUpstream(t *testing.T) {
 		{name: "the way out in one line", command: "git switch -c new origin/main && git cherry-pick abc && git push -u origin HEAD"},
 		{name: "after checkout", command: "git checkout -b new; git push -u origin HEAD"},
 		{name: "after a switch inside bash -c", command: `bash -c "git switch new" && git push`},
+		{name: "after renaming the branch", command: "git branch -m new && git push -u origin HEAD"},
+		{name: "after dropping the upstream", command: "git branch --unset-upstream && git push -u origin HEAD"},
+		{name: "after stash branch", command: "git stash branch new stash@{0} && git push -u origin HEAD"},
+		{name: "after another tool's checkout", command: "gh pr checkout 5 && git push"},
+		{name: "after a subshell in this repository", command: "(cd " + work + " && ls); git push", cwd: elsewhere},
 		{name: "in a substitution of a line that switches", command: "git switch -c new && out=$(git push -u origin HEAD 2>&1)"},
 		{name: "in a substitution of a line that changes directory", command: "cd /elsewhere && out=$(git push 2>&1)"},
 		{name: "after cd to an untracked directory", command: "cd " + work + " && cd - && git push", cwd: elsewhere},
@@ -112,6 +122,7 @@ func TestBlocksPushToAGoneUpstream(t *testing.T) {
 		{name: "another repository by --git-dir", command: "git --git-dir=/elsewhere/.git push"},
 		{name: "another repository by GIT_DIR", command: "GIT_DIR=/elsewhere/.git git push"},
 		{name: "push configuration on the command line", command: "git -c remote.pushDefault=fork push"},
+		{name: "push configuration in the environment", command: "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.pushDefault GIT_CONFIG_VALUE_0=fork git push"},
 		{name: "destination the hook cannot expand", command: "git push origin $(git branch --show-current)"},
 		{name: "outside a repository", command: "git push", cwd: elsewhere},
 	}))
@@ -140,6 +151,7 @@ func TestPushFollowsTheCurrentBranchAndConfiguration(t *testing.T) {
 		{"every branch pushes to another remote", []string{"config remote.pushDefault fork"}, "git push", false},
 		{"named remote wins over pushDefault", []string{"config remote.pushDefault fork"}, "git push origin gone", true},
 		{"configured refspecs", []string{"config remote.origin.push refs/heads/*:refs/heads/u/*"}, "git push", false},
+		{"push URL of its own", []string{"config remote.origin.pushurl ../fork.git"}, "git push", false},
 		{"remote that cannot be read", []string{"config remote.origin.url /nonexistent.git"}, "git push", false},
 		{"upstream remote given as a URL", []string{"config branch.gone.remote ../origin.git"}, "git push", false},
 	} {
@@ -196,17 +208,17 @@ func TestPushLookupTakesNothingFromTheCommandLine(t *testing.T) {
 	}
 }
 
-// TestPushLookupStaysWithinItsBudget: pi kills the hook after 5 seconds, and
-// a remote that does not answer must not hold up the push for longer than the
-// budget, however many pushes the line holds. The transport does not outlive it.
+// TestPushLookupStaysWithinItsBudget: a remote that does not answer must not
+// hold up the push for longer than the budget, however many pushes the line
+// holds. The transport does not outlive it.
 func TestPushLookupStaysWithinItsBudget(t *testing.T) {
 	work := pushRepo(t)
 	pid := filepath.Join(t.TempDir(), "pid")
 	sshRemote(t, work, "echo $$ >'"+pid+"'; exec sleep 60")
 	start := time.Now()
 	checkCases(t, []guardrailCase{{name: "silent remote", command: "git push; git push; git push", cwd: work}})
-	if took := time.Since(start); took > 4*time.Second {
-		t.Errorf("the hook took %s, want about 2s", took)
+	if took := time.Since(start); took > 2*lookupBudget {
+		t.Errorf("the hook took %s, want about %s", took, lookupBudget)
 	}
 	b, err := os.ReadFile(pid)
 	if err != nil {

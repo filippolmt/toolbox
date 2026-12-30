@@ -17,7 +17,8 @@ const goneUpstream = "Blocked: %[1]s no longer has %[2]s, the upstream of this b
 	"`git cherry-pick <sha>`, then `git push -u %[1]s HEAD`."
 
 // lookupBudget bounds everything the push checks of one hook call run,
-// however many pushes the line holds. pi kills the hook after 5 seconds.
+// however many pushes the line holds. It stays below the timeout that
+// agent-guardrails.ts puts on the hook.
 const lookupBudget = 2 * time.Second
 
 var pushOptions = gitOptions{
@@ -128,10 +129,11 @@ func readUpstream(ctx context.Context, dir string) (upstream, bool) {
 // isDestination reports whether a push with these operands, a remote and
 // refspecs, updates the upstream.
 func (up upstream) isDestination(operands []string) bool {
-	_, refspecsConfigured := up.config["remote."+up.remote+".push"]
-	_, mirror := up.config["remote."+up.remote+".mirror"]
-	if refspecsConfigured || mirror {
-		return false // they remap what is pushed
+	// These remap what is pushed, or where: the lookup asks the fetch URL.
+	for _, key := range []string{"push", "mirror", "pushurl"} {
+		if _, configured := up.config["remote."+up.remote+"."+key]; configured {
+			return false
+		}
 	}
 	if len(operands) == 0 {
 		return up.defaultRemote() == up.remote && up.defaultRef() == up.ref
@@ -210,7 +212,11 @@ func (up upstream) namedRef() string {
 // terminal for SSH to ask on. Past the deadline the whole session is killed,
 // the transport included.
 func git(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "credential.interactive=false"}, args...)...) //nolint:gosec // G204: no shell; the only words not fixed here are the configured upstream remote and ref, after --
+	// No shell, and the only variable words are the configured upstream remote and
+	// ref, after --. The directory is the command's, so the programs its git
+	// configuration names may run: accepted, with its limits, in
+	// docs/internals/image-build.md#the-push-lookup.
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "credential.interactive=false"}, args...)...) //nolint:gosec // G204: see above
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS_REQUIRE=never", "GCM_INTERACTIVE=never")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

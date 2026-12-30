@@ -84,7 +84,7 @@ func run(env map[string]string, stdin io.Reader, stderr io.Writer) int {
 	if event.Cwd != "" {
 		vars["PWD"] = event.Cwd
 	}
-	c := checker{vars: vars, docker: dockerReachable(env), moved: new(bool), deadline: time.Now().Add(lookupBudget)}
+	c := checker{vars: vars, docker: dockerReachable(env), targetUnknown: new(bool), deadline: time.Now().Add(lookupBudget)}
 	if reason := c.line(event.ToolInput.Command, 0); reason != "" {
 		_, _ = fmt.Fprintln(stderr, reason)
 		return 2
@@ -96,11 +96,11 @@ func run(env map[string]string, stdin io.Reader, stderr io.Writer) int {
 // variables it has set so far, whether Docker is reachable, and what a push
 // check needs to know about the commands before it.
 type checker struct {
-	vars     map[string]string
-	docker   bool
-	moved    *bool // an earlier command left the branch or directory unknown
-	inMoving bool  // in a substitution of a line that switches or changes directory
-	deadline time.Time
+	vars          map[string]string
+	docker        bool
+	targetUnknown *bool // an earlier command left the branch or directory unknown
+	outerMoves    bool  // in a substitution of a line that switches branch or changes directory
+	deadline      time.Time
 }
 
 // maxNesting bounds how deep bash -c / eval scripts are followed.
@@ -118,7 +118,7 @@ func (c checker) line(cmdline string, depth int) string {
 		// Substitutions are read before the commands around them, and as a
 		// subshell: what they set stays inside.
 		inner := c
-		inner.inMoving = c.inMoving || slices.ContainsFunc(commands, c.moves)
+		inner.outerMoves = c.outerMoves || slices.ContainsFunc(commands, c.moves)
 		for _, sub := range subs {
 			inner.vars = maps.Clone(c.vars)
 			if reason := inner.line(sub, depth+1); reason != "" {
@@ -126,27 +126,63 @@ func (c checker) line(cmdline string, depth int) string {
 			}
 		}
 	}
+	return c.sequence(commands, depth)
+}
+
+// sequence checks commands in order. What a subshell sets, its directory
+// included, ends at its closing parenthesis.
+func (c checker) sequence(commands [][]word, depth int) string {
+	var outer []map[string]string // the variables around each open subshell
 	for _, words := range commands {
-		if reason := c.simple(words, depth); reason != "" {
-			return reason
+		switch {
+		case isOperator(words, subshellOpen):
+			outer = append(outer, c.vars)
+			c.vars = maps.Clone(c.vars)
+		case isOperator(words, subshellClose):
+			if last := len(outer) - 1; last >= 0 { // a case pattern closes none
+				c.vars, outer = outer[last], outer[:last]
+			}
+		default:
+			if reason := c.simple(words, depth); reason != "" {
+				return reason
+			}
 		}
 	}
 	return ""
 }
 
 // moves reports whether a simple command switches branch or changes directory.
+// It is for substitutions, read before the line around them: there even a
+// plain cd, which changeDirectory follows, leaves the directory unknown.
 func (c checker) moves(words []word) bool {
 	argv := stripWrappers(expandCommand(words, maps.Clone(c.vars)))
 	if len(argv) > 0 && directoryBuiltins[argv[0]] {
 		return true
 	}
-	sub, _ := gitSubcommand(argv)
-	return switchesBranch[sub]
+	return switchesBranch(argv)
 }
 
-// switchesBranch holds the git subcommands after which the current branch is
-// no longer the one the hook sees.
-var switchesBranch = set("switch", "checkout")
+// branchChange matches the git branch options that rename the current branch
+// or change its upstream.
+var branchChange = regexp.MustCompile(`^(-[mMu]|--(move|set|unset))`)
+
+// switchesBranch reports whether, after the command, the current branch or its
+// upstream may no longer be the one the hook sees.
+func switchesBranch(argv []string) bool {
+	sub, args := gitSubcommand(argv)
+	switch sub {
+	case "switch", "checkout":
+		return true
+	case "stash":
+		return len(args) > 0 && args[0] == "branch"
+	case "branch":
+		return slices.ContainsFunc(args, branchChange.MatchString)
+	case "":
+		// gh pr checkout, glab mr checkout, wt switch, …
+		return slices.Contains(argv, "checkout") || slices.Contains(argv, "switch")
+	}
+	return false
+}
 
 // simple checks one simple command, or the script it hands to a shell.
 func (c checker) simple(words []word, depth int) string {
@@ -158,9 +194,14 @@ func (c checker) simple(words []word, depth int) string {
 		if depth >= maxNesting {
 			return ""
 		}
+		if argv[0] != "eval" {
+			c.vars = maps.Clone(c.vars) // a child shell keeps what it sets
+		}
 		return c.line(script, depth+1)
 	}
-	return c.command(argv)
+	reason := c.command(argv)
+	*c.targetUnknown = *c.targetUnknown || switchesBranch(argv)
+	return reason
 }
 
 // directoryBuiltins change the shell's working directory.
@@ -173,7 +214,7 @@ func (c checker) changeDirectory(argv []string) bool {
 		return false
 	}
 	if argv[0] == "popd" || slices.Contains(argv[1:], "-") {
-		*c.moved = true // earlier directories are not tracked; keep the current one
+		*c.targetUnknown = true // earlier directories are not tracked; keep the current one
 		return true
 	}
 	args := argv[1+skipOptions(argv[1:], func(string) bool { return false }):]
@@ -192,14 +233,12 @@ func (c checker) command(argv []string) string {
 	if sub, args := gitSubcommand(argv); sub != "" {
 		if check, ok := gitChecks[sub]; ok {
 			call := gitCall{
-				args:    args,
-				cwd:     gitWorkDir(argv, c.vars["PWD"]),
-				globals: argv[1 : len(argv)-len(args)-1],
-				// GIT_DIR set on the line names a repository the lookup would not read.
-				unsettled: *c.moved || c.inMoving || c.vars["GIT_DIR"] != os.Getenv("GIT_DIR"),
+				args:      args,
+				cwd:       gitWorkDir(argv, c.vars["PWD"]),
+				globals:   argv[1 : len(argv)-len(args)-1],
+				unsettled: *c.targetUnknown || c.outerMoves || setsGitConfig(c.vars),
 				deadline:  c.deadline,
 			}
-			*c.moved = *c.moved || switchesBranch[sub]
 			return check(call)
 		}
 		return ""
@@ -208,6 +247,17 @@ func (c checker) command(argv []string) string {
 		return checkDocker(argv, c.vars)
 	}
 	return ""
+}
+
+// setsGitConfig reports whether the line set a variable that names another
+// repository or configuration, which the lookup would not read.
+func setsGitConfig(vars map[string]string) bool {
+	for name, value := range vars {
+		if (name == "GIT_DIR" || strings.HasPrefix(name, "GIT_CONFIG")) && value != os.Getenv(name) {
+			return true
+		}
+	}
+	return false
 }
 
 // gitCall is one git invocation as its check sees it.
