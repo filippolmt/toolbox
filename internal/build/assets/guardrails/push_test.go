@@ -94,6 +94,9 @@ func TestBlocksPushToAGoneUpstream(t *testing.T) {
 		{name: "behind env", command: "env GIT_EDITOR=true git push", blocked: true},
 		{name: "in a case inside a subshell", command: "(cd " + work + "; case a in b|c) ls;; a) git push;; esac)", cwd: elsewhere, blocked: true},
 		{name: "in a case with whole patterns", command: "(cd " + work + "; case a in (a) git push;; esac)", cwd: elsewhere, blocked: true},
+		{name: "after a fetch", command: "git fetch origin && git push", blocked: true},
+		{name: "after reading the remotes", command: "git remote -v && git push", blocked: true},
+		{name: "after unrelated configuration", command: "git config user.name x && git push", blocked: true},
 		{name: "after listing branches", command: "git branch -vv && git push", blocked: true},
 		{name: "after a cd in a subshell", command: "(cd / && ls) && git push", blocked: true},
 		{name: "after a cd in a child shell", command: "bash -c 'cd / && ls'; git push", blocked: true},
@@ -120,6 +123,12 @@ func TestBlocksPushToAGoneUpstream(t *testing.T) {
 		{name: "after renaming the branch", command: "git branch -m new && git push -u origin HEAD"},
 		{name: "after renaming the branch, in a cluster", command: "git branch -qm new && git push -u origin HEAD"},
 		{name: "after dropping the upstream", command: "git branch --unset-upstream && git push -u origin HEAD"},
+		{name: "after a pruning fetch", command: "git fetch --prune origin && git push -u origin HEAD"},
+		{name: "after a pruning fetch, short", command: "git fetch -qp && git push -u origin HEAD"},
+		{name: "after pruning the remote", command: "git remote prune origin; git push -u origin HEAD"},
+		{name: "after moving the remote", command: "git remote set-url origin /elsewhere && git push origin HEAD"},
+		{name: "after push configuration", command: "git config remote.pushDefault fork && git push"},
+		{name: "after deleting the branch", command: "git branch -D gone && git push --all"},
 		{name: "after stash branch", command: "git stash branch new stash@{0} && git push -u origin HEAD"},
 		{name: "after another tool's checkout", command: "gh pr checkout 5 && git push"},
 		{name: "after a subshell in this repository", command: "(cd " + work + " && ls); git push", cwd: elsewhere},
@@ -153,7 +162,14 @@ func TestPushFollowsTheCurrentBranchAndConfiguration(t *testing.T) {
 	}{
 		{"upstream still there", []string{"switch kept"}, "git push", false},
 		{"first push of a branch with no upstream", []string{"switch fresh"}, "git push -u origin fresh", false},
-		{"detached HEAD", []string{"switch --detach"}, "git push origin HEAD:gone", false},
+		{"detached HEAD", []string{"switch --detach"}, "git push origin HEAD", false},
+		{"detached HEAD to a deleted branch", []string{"switch --detach"}, "git push origin HEAD:gone", true},
+		{"detached HEAD, all branches", []string{"switch --detach"}, "git push --all origin", true},
+		{"deleted branch named from another one", []string{"switch kept"}, "git push origin gone", true},
+		{"deleted branch named from another one, pruned", []string{"switch kept", "fetch -q --prune"}, "git push origin gone", true},
+		{"never published branch named from another one", []string{"switch kept"}, "git push origin fresh", false},
+		{"pull request ref under the remote's name", []string{"switch -c pr/12", "update-ref refs/remotes/origin/pr/12 HEAD",
+			"config --add remote.origin.fetch +refs/pull/*/head:refs/remotes/origin/pr/*"}, "git push -u origin HEAD", false},
 		{"upstream not fetched since it went", []string{"update-ref refs/remotes/origin/gone HEAD"}, "git push", true},
 		{"after a pruning fetch", []string{"fetch -q --prune"}, "git push", true},
 		{"branch of another name", []string{"branch -m work"}, "git push", false},
@@ -186,6 +202,19 @@ func TestPushFollowsTheCurrentBranchAndConfiguration(t *testing.T) {
 			checkCases(t, []guardrailCase{{name: c.command, command: c.command, cwd: work, blocked: c.blocked}})
 		})
 	}
+}
+
+// TestFirstPushToAnEmptyRemotePasses: cloning an empty repository configures
+// the upstream of a branch the remote never had.
+func TestFirstPushToAnEmptyRemotePasses(t *testing.T) {
+	work := pushRepo(t)
+	origin := filepath.Join(filepath.Dir(work), "origin.git")
+	mustGit(t, origin, "update-ref", "-d", "refs/heads/kept")
+	checkCases(t, inDir(work, []guardrailCase{
+		{name: "bare", command: "git push"},
+		{name: "set upstream", command: "git push -u origin gone"},
+		{name: "all branches", command: "git push --all origin"},
+	}))
 }
 
 // sshRemote points origin at an SSH URL whose transport is script, configured
@@ -266,6 +295,7 @@ func TestSameRepository(t *testing.T) {
 		{"https://example.com/team/app.git", "git@example.com:me/app.git", false},
 		{"https://example.com/team/app.git", "https://example.org/team/app.git", false},
 		{"/srv/app.git", "/srv/fork.git", false},
+		{"http://localhost:3000/a/b.git", "http://localhost:4000/a/b.git", false},
 	} {
 		if got := sameRepository(c.fetch, c.push); got != c.want {
 			t.Errorf("sameRepository(%q, %q) = %v, want %v", c.fetch, c.push, got, c.want)

@@ -98,7 +98,7 @@ func run(env map[string]string, stdin io.Reader, stderr io.Writer) int {
 type checker struct {
 	vars          map[string]string
 	docker        bool
-	targetUnknown *bool // an earlier command left the branch or directory unknown
+	targetUnknown *bool // an earlier command left the directory or what a push updates unknown
 	elsewhere     bool  // this command may run on a branch or repository the hook does not see
 	deadline      time.Time
 }
@@ -176,35 +176,49 @@ func caseDepth(words []word) int {
 	return 0
 }
 
-// moves reports whether a simple command switches branch or changes directory.
+// moves reports whether a simple command changes the directory or a push's target.
 // It is for substitutions, read before the line around them: there even a
 // plain cd, which changeDirectory follows, leaves the directory unknown.
 func (c checker) moves(words []word) bool {
-	argv := stripWrappers(expandCommand(words, maps.Clone(c.vars)))
+	argv, _ := stripWrappers(expandCommand(words, maps.Clone(c.vars)))
 	if len(argv) > 0 && directoryBuiltins[argv[0]] {
 		return true
 	}
-	return switchesBranch(argv)
+	return changesPushTarget(argv)
 }
 
-// branchChange matches the git branch options that rename the current branch
-// or change its upstream.
-var branchChange = regexp.MustCompile(`^(-[a-zA-Z]*[mMu]|--(move|set|unset))`)
+// Options that change what a later push updates: git branch's that rename or
+// delete a branch or set its upstream, and git fetch's that drop tracking refs.
+var (
+	branchChange = regexp.MustCompile(`^(-[a-zA-Z]*[mMudD]|--(move|set|unset|delete))`)
+	fetchPrune   = regexp.MustCompile(`^(-[a-zA-Z]*p|--prune)`)
+	pushSetting  = regexp.MustCompile(`(?i)^(push|remote|branch|url)\.`)
+)
+
+// remoteChanges are the git remote subcommands that change a remote or its
+// tracking refs.
+var remoteChanges = set("add", "rename", "remove", "rm", "set-url", "prune", "update")
 
 // branchTools switch branch with a checkout or switch command of their own.
 var branchTools = set("gh", "glab", "hub", "wt")
 
-// switchesBranch reports whether, after the command, the current branch or its
-// upstream may no longer be the one the hook sees.
-func switchesBranch(argv []string) bool {
+// changesPushTarget reports whether, after the command, a push may update
+// something else than the hook sees now.
+func changesPushTarget(argv []string) bool {
 	sub, args := gitSubcommand(argv)
 	switch sub {
 	case "switch", "checkout":
 		return true
 	case "stash":
 		return len(args) > 0 && args[0] == "branch"
+	case "remote":
+		return slices.ContainsFunc(args, func(a string) bool { return remoteChanges[a] })
 	case "branch":
 		return slices.ContainsFunc(args, branchChange.MatchString)
+	case "fetch", "pull":
+		return slices.ContainsFunc(args, fetchPrune.MatchString)
+	case "config":
+		return slices.ContainsFunc(args, pushSetting.MatchString)
 	case "":
 		return len(argv) > 0 && branchTools[argv[0]] && slices.ContainsFunc(argv[1:], func(a string) bool {
 			return a == "checkout" || a == "co" || a == "switch"
@@ -215,9 +229,8 @@ func switchesBranch(argv []string) bool {
 
 // simple checks one simple command, or the script it hands to a shell.
 func (c checker) simple(words []word, depth int) string {
-	expanded := expandCommand(words, c.vars)
-	c.elsewhere = c.elsewhere || wrapperRetargets(expanded)
-	argv := stripWrappers(expanded)
+	argv, retargeted := stripWrappers(expandCommand(words, c.vars))
+	c.elsewhere = c.elsewhere || retargeted
 	if recordAssignments(argv, c.vars) || c.changeDirectory(argv) {
 		return ""
 	}
@@ -231,7 +244,7 @@ func (c checker) simple(words []word, depth int) string {
 		return c.line(script, depth+1)
 	}
 	reason := c.command(argv)
-	*c.targetUnknown = *c.targetUnknown || switchesBranch(argv)
+	*c.targetUnknown = *c.targetUnknown || changesPushTarget(argv)
 	return reason
 }
 
@@ -239,29 +252,6 @@ func (c checker) simple(words []word, depth int) string {
 // repository or configuration: env -C and --chdir, sudo -D and --chdir, and
 // env's GIT_DIR and GIT_CONFIG… assignments.
 var retarget = regexp.MustCompile(`^(-[CD]|--chdir|GIT_DIR=|GIT_CONFIG)`)
-
-// wrapperRetargets reports whether the words before the command that the
-// wrappers run hold one of them.
-func wrapperRetargets(argv []string) bool {
-	for len(argv) > 0 && controlKeywords[argv[0]] {
-		argv = argv[1:]
-	}
-	if len(argv) == 0 {
-		return false
-	}
-	if _, wraps := wrappers[path.Base(argv[0])]; !wraps {
-		return false
-	}
-	for _, a := range argv {
-		if name := path.Base(a); name == "git" || shells[name] {
-			return false
-		}
-		if retarget.MatchString(a) {
-			return true
-		}
-	}
-	return false
-}
 
 // directoryBuiltins change the shell's working directory.
 var directoryBuiltins = set("cd", "pushd", "popd")
@@ -433,6 +423,19 @@ type wrapper struct {
 	operands     int
 }
 
+// length returns how many leading words of argv are the wrapper's own: its
+// name, options and operands, and env's assignments.
+func (w wrapper) length(argv []string) int {
+	k := 1 + skipOptions(argv[1:], func(a string) bool { return w.valueOptions[a] })
+	for argv[0] == "env" && k < len(argv) && assignmentPrefix.MatchString(argv[k]) {
+		k++
+	}
+	if k < len(argv) && argv[k] == "--" {
+		k++
+	}
+	return min(k+w.operands, len(argv))
+}
+
 var wrappers = map[string]wrapper{
 	"sudo":    {valueOptions: set("-u", "-g", "-p", "-C", "-h", "-r", "-t", "-U", "-D", "-R", "-T")},
 	"env":     {valueOptions: set("-u", "-C", "-S")},
@@ -449,8 +452,10 @@ var wrappers = map[string]wrapper{
 // stripWrappers drops leading command wrappers (sudo, env, timeout, …) with
 // their options and operands, so the checks see the command they run, named
 // without its directory. env's NAME=value words go with it: they reach the
-// child's environment, not the words the shell already expanded.
-func stripWrappers(argv []string) []string {
+// child's environment, not the words the shell already expanded. It also
+// reports whether a dropped word sends the command to another directory,
+// repository or git configuration.
+func stripWrappers(argv []string) (command []string, retargeted bool) {
 	for len(argv) > 0 {
 		argv[0] = path.Base(argv[0]) // /usr/bin/git runs git
 		if controlKeywords[argv[0]] {
@@ -462,23 +467,19 @@ func stripWrappers(argv []string) []string {
 			continue
 		}
 		if split, ok := envSplitString(argv); ok {
+			retargeted = retargeted || slices.ContainsFunc(argv[:len(argv)-1], retarget.MatchString)
 			argv = split
 			continue
 		}
 		w, ok := wrappers[argv[0]]
 		if !ok {
-			return argv
+			return argv, retargeted
 		}
-		k := 1 + skipOptions(argv[1:], func(a string) bool { return w.valueOptions[a] })
-		for argv[0] == "env" && k < len(argv) && assignmentPrefix.MatchString(argv[k]) {
-			k++
-		}
-		if k < len(argv) && argv[k] == "--" {
-			k++
-		}
-		argv = argv[min(k+w.operands, len(argv)):]
+		k := w.length(argv)
+		retargeted = retargeted || slices.ContainsFunc(argv[:k], retarget.MatchString)
+		argv = argv[k:]
 	}
-	return argv
+	return argv, retargeted
 }
 
 // controlKeywords open a compound command or a branch of one; the command they
