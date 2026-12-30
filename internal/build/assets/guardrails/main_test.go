@@ -116,6 +116,8 @@ func TestBlocksContainerLocalDockerMounts(t *testing.T) {
 		{name: "standalone docker-compose", command: "docker-compose run -v /tmp/fx:/data app", blocked: true},
 		{name: "relative source after cd into a container path", command: "cd /tmp && docker run -v ./fx:/data alpine", blocked: true},
 		{name: "relative source after cd within the host workspace", command: "cd /home/dev/projects/app/sub && docker run -v ./fx:/data alpine"},
+		{name: "relative source after cd to the previous directory", command: "cd - && docker run -v ./fx:/data alpine"},
+		{name: "in a case inside a subshell", command: "(cd /tmp; case a in a) docker run -v ./fx:/d alpine;; esac)", blocked: true},
 		{name: "exported variable", command: `export D=/tmp/fx; docker run -v "$D:/data" alpine`, blocked: true},
 		{name: "declared variable", command: `declare -x D=/tmp/fx && docker run -v "$D:/data" alpine`, blocked: true},
 		{name: "behind timeout", command: "timeout -s KILL 30s docker run -v /tmp/fx:/data alpine", blocked: true},
@@ -377,7 +379,7 @@ func TestGitOptionTablesNameKnownOptions(t *testing.T) {
 	tables := map[string]gitOptions{
 		"commit": commitOptions, "stash push": stashPushOptions, "stash apply": stashApplyOptions,
 		"reset": resetOptions, "checkout": checkoutOptions, "restore": restoreOptions,
-		"clean": cleanOptions, "switch": switchOptions,
+		"clean": cleanOptions, "switch": switchOptions, "push": pushOptions,
 	}
 	for sub, o := range tables {
 		known := set(o.long...)
@@ -420,6 +422,10 @@ func TestReasonsSayWhatToDoInstead(t *testing.T) {
 		if !strings.Contains(stderr, c.want) {
 			t.Errorf("%q: reason %q does not name %q", c.command, stderr, c.want)
 		}
+	}
+	_, stderr := runCase(t, guardrailCase{command: "git push", cwd: pushRepo(t)})
+	if want := "git switch -c <new-branch> origin/<default-branch>"; !strings.Contains(stderr, want) {
+		t.Errorf("git push: reason %q does not name %q", stderr, want)
 	}
 }
 

@@ -44,8 +44,21 @@ type tokenizer struct {
 	inWord   bool
 }
 
+// The parentheses of a subshell, each a command of its own in tokenize's result.
+const (
+	subshellOpen  = "("
+	subshellClose = ")"
+)
+
+// isOperator reports whether a command is the given parenthesis: unquoted, it
+// is never part of a word.
+func isOperator(words []word, op string) bool {
+	return len(words) == 1 && len(words[0]) == 1 && words[0][0] == segment{op, unquoted}
+}
+
 // tokenize splits a command line into simple commands at ; & | && || ( ) and
-// newlines, and returns the inner text of its command substitutions.
+// newlines, keeping the parentheses, and returns the inner text of its command
+// substitutions.
 func tokenize(line string) ([][]word, []string, error) {
 	line = stripHeredocBodies(line)
 	t := &tokenizer{line: line}
@@ -174,7 +187,10 @@ func (t *tokenizer) inUnquoted(i int) (int, error) {
 	case c == '&' && t.redirectionAmpersand(i):
 		t.buf.WriteByte(c)
 		t.inWord = true
-	case strings.IndexByte(";&|()\n", c) >= 0:
+	case c == '(' || c == ')':
+		t.endCommand()
+		t.commands = append(t.commands, []word{{{string(c), unquoted}}})
+	case strings.IndexByte(";&|\n", c) >= 0:
 		t.endCommand()
 	default:
 		t.buf.WriteByte(c)

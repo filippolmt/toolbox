@@ -20,6 +20,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 const (
@@ -83,7 +84,7 @@ func run(env map[string]string, stdin io.Reader, stderr io.Writer) int {
 	if event.Cwd != "" {
 		vars["PWD"] = event.Cwd
 	}
-	c := checker{vars: vars, docker: dockerReachable(env)}
+	c := checker{vars: vars, docker: dockerReachable(env), targetUnknown: new(bool), deadline: time.Now().Add(lookupBudget)}
 	if reason := c.line(event.ToolInput.Command, 0); reason != "" {
 		_, _ = fmt.Fprintln(stderr, reason)
 		return 2
@@ -92,10 +93,14 @@ func run(env map[string]string, stdin io.Reader, stderr io.Writer) int {
 }
 
 // checker carries what the checks share across one command line: the shell
-// variables it has set so far and whether Docker is reachable.
+// variables it has set so far, whether Docker is reachable, and what a push
+// check needs to know about the commands before it.
 type checker struct {
-	vars   map[string]string
-	docker bool
+	vars          map[string]string
+	docker        bool
+	targetUnknown *bool // an earlier command left the directory or what a push updates unknown
+	elsewhere     bool  // this command may run on a branch or repository the hook does not see
+	deadline      time.Time
 }
 
 // maxNesting bounds how deep bash -c / eval scripts are followed.
@@ -109,24 +114,126 @@ func (c checker) line(cmdline string, depth int) string {
 	if err != nil {
 		return ""
 	}
-	if depth < maxNesting {
+	if depth < maxNesting && len(subs) > 0 {
+		// Substitutions are read before the commands around them, and as a
+		// subshell: what they set stays inside.
+		inner := c
+		inner.elsewhere = c.elsewhere || slices.ContainsFunc(commands, c.moves)
 		for _, sub := range subs {
-			if reason := c.line(sub, depth+1); reason != "" {
+			inner.vars = maps.Clone(c.vars)
+			if reason := inner.line(sub, depth+1); reason != "" {
 				return reason
 			}
 		}
 	}
+	return c.sequence(commands, depth)
+}
+
+// sequence checks commands in order. What a subshell sets, its directory
+// included, ends at its closing parenthesis.
+func (c checker) sequence(commands [][]word, depth int) string {
+	type shell struct {
+		vars  map[string]string
+		cases int // open case commands, whose patterns end with a ) of their own
+	}
+	var outer []shell
+	cases := 0
 	for _, words := range commands {
-		if reason := c.simple(words, depth); reason != "" {
-			return reason
+		switch {
+		case isOperator(words, subshellOpen):
+			outer = append(outer, shell{c.vars, cases})
+			c.vars, cases = maps.Clone(c.vars), 0
+		case isOperator(words, subshellClose):
+			if last := len(outer) - 1; last >= 0 && cases == 0 {
+				c.vars, cases, outer = outer[last].vars, outer[last].cases, outer[:last]
+			}
+		default:
+			cases = max(0, cases+caseDepth(words))
+			if reason := c.simple(words, depth); reason != "" {
+				return reason
+			}
 		}
 	}
 	return ""
 }
 
+// caseDepth returns 1 for a command that opens a case, -1 for its esac and 0
+// for any other, past the control keywords before it.
+func caseDepth(words []word) int {
+	for _, w := range words {
+		if len(w) != 1 || w[0].quote != unquoted {
+			return 0
+		}
+		switch text := w[0].text; {
+		case text == "case":
+			return 1
+		case text == "esac":
+			return -1
+		case !controlKeywords[text]:
+			return 0
+		}
+	}
+	return 0
+}
+
+// moves reports whether a simple command changes the directory or a push's target.
+// It is for substitutions, read before the line around them: there even a
+// plain cd, which changeDirectory follows, leaves the directory unknown.
+func (c checker) moves(words []word) bool {
+	argv, _ := stripWrappers(expandCommand(words, maps.Clone(c.vars)))
+	if len(argv) > 0 && directoryBuiltins[argv[0]] {
+		return true
+	}
+	return changesPushTarget(argv)
+}
+
+// Options that change what a later push updates: git branch's that rename or
+// delete a branch or set its upstream, git fetch's that drop tracking refs, and
+// the git config keys that direct a push, unless they are only read.
+var (
+	branchChange = regexp.MustCompile(`^(-[a-zA-Z]*[mMudD]|--(move|set|unset|delete))`)
+	fetchPrune   = regexp.MustCompile(`^(-[a-zA-Z]*p|--prune)`)
+	configRead   = regexp.MustCompile(`^(--get.*|--list|-l|get|list)$`)
+	pushSetting  = regexp.MustCompile(`(?i)^(push|remote|branch|url)\.`)
+)
+
+// remoteChanges are the git remote subcommands that change a remote or its
+// tracking refs.
+var remoteChanges = set("add", "rename", "remove", "rm", "set-url", "prune", "update")
+
+// branchTools switch branch with a checkout or switch command of their own.
+var branchTools = set("gh", "glab", "hub", "wt")
+
+// changesPushTarget reports whether, after the command, a push may update
+// something else than the hook sees now.
+func changesPushTarget(argv []string) bool {
+	sub, args := gitSubcommand(argv)
+	switch sub {
+	case "switch", "checkout":
+		return true
+	case "stash":
+		return len(args) > 0 && args[0] == "branch"
+	case "remote":
+		return slices.ContainsFunc(args, func(a string) bool { return remoteChanges[a] })
+	case "branch":
+		return slices.ContainsFunc(args, branchChange.MatchString)
+	case "fetch", "pull":
+		return slices.ContainsFunc(args, fetchPrune.MatchString)
+	case "config":
+		reads := len(args) == 1 || slices.ContainsFunc(args, configRead.MatchString)
+		return !reads && slices.ContainsFunc(args, pushSetting.MatchString)
+	case "":
+		return len(argv) > 0 && branchTools[argv[0]] && slices.ContainsFunc(argv[1:], func(a string) bool {
+			return a == "checkout" || a == "co" || a == "switch"
+		})
+	}
+	return false
+}
+
 // simple checks one simple command, or the script it hands to a shell.
 func (c checker) simple(words []word, depth int) string {
-	argv := stripWrappers(expandCommand(words, c.vars))
+	argv, retargeted := stripWrappers(expandCommand(words, c.vars))
+	c.elsewhere = c.elsewhere || retargeted
 	if recordAssignments(argv, c.vars) || c.changeDirectory(argv) {
 		return ""
 	}
@@ -134,23 +241,38 @@ func (c checker) simple(words []word, depth int) string {
 		if depth >= maxNesting {
 			return ""
 		}
+		if argv[0] != "eval" {
+			c.vars = maps.Clone(c.vars) // a child shell keeps what it sets
+		}
 		return c.line(script, depth+1)
 	}
-	return c.command(argv)
+	reason := c.command(argv)
+	*c.targetUnknown = *c.targetUnknown || changesPushTarget(argv)
+	return reason
 }
+
+// retarget matches the wrapper words that send git to another directory,
+// repository or configuration: env -C and --chdir, sudo -D and --chdir, and
+// env's GIT_DIR and GIT_CONFIG… assignments.
+var retarget = regexp.MustCompile(`^(-[CD]|--chdir|GIT_DIR=|GIT_CONFIG)`)
+
+// directoryBuiltins change the shell's working directory.
+var directoryBuiltins = set("cd", "pushd", "popd")
 
 // changeDirectory follows cd and pushd into vars["PWD"], which relative bind
 // sources resolve against, and reports whether argv was one of them.
 func (c checker) changeDirectory(argv []string) bool {
-	if len(argv) == 0 || argv[0] != "cd" && argv[0] != "pushd" {
+	if len(argv) == 0 || !directoryBuiltins[argv[0]] {
 		return false
+	}
+	if argv[0] == "popd" || slices.Contains(argv[1:], "-") {
+		*c.targetUnknown = true // earlier directories are not tracked; keep the current one
+		return true
 	}
 	args := argv[1+skipOptions(argv[1:], func(string) bool { return false }):]
 	switch {
 	case len(args) == 0:
 		c.vars["PWD"] = c.vars["HOME"]
-	case args[0] == "-":
-		// The previous directory is not tracked; keep the current one.
 	case path.IsAbs(args[0]):
 		c.vars["PWD"] = path.Clean(args[0])
 	default:
@@ -162,7 +284,14 @@ func (c checker) changeDirectory(argv []string) bool {
 func (c checker) command(argv []string) string {
 	if sub, args := gitSubcommand(argv); sub != "" {
 		if check, ok := gitChecks[sub]; ok {
-			return check(args, gitWorkDir(argv, c.vars["PWD"]))
+			call := gitCall{
+				args:      args,
+				cwd:       gitWorkDir(argv, c.vars["PWD"]),
+				globals:   argv[1 : len(argv)-len(args)-1],
+				unsettled: *c.targetUnknown || c.elsewhere || setsGitConfig(c.vars),
+				deadline:  c.deadline,
+			}
+			return check(call)
 		}
 		return ""
 	}
@@ -172,10 +301,30 @@ func (c checker) command(argv []string) string {
 	return ""
 }
 
-// gitChecks holds the rule for each git subcommand the hook checks, handed the
-// subcommand's arguments and the directory git runs in.
-var gitChecks = map[string]func(args []string, cwd string) string{
+// setsGitConfig reports whether the line set a variable that names another
+// repository or configuration, which the lookup would not read.
+func setsGitConfig(vars map[string]string) bool {
+	for name, value := range vars {
+		if (name == "GIT_DIR" || strings.HasPrefix(name, "GIT_CONFIG")) && value != os.Getenv(name) {
+			return true
+		}
+	}
+	return false
+}
+
+// gitCall is one git invocation as its check sees it.
+type gitCall struct {
+	args      []string  // the subcommand's arguments
+	cwd       string    // the directory git runs in
+	globals   []string  // git's own options, before the subcommand
+	unsettled bool      // the branch or directory it will run on is not known yet
+	deadline  time.Time // when the hook call's lookups must be done
+}
+
+// gitChecks holds the rule for each git subcommand the hook checks.
+var gitChecks = map[string]func(gitCall) string{
 	"commit":   checkCommit,
+	"push":     checkPush,
 	"stash":    checkStash,
 	"reset":    checkReset,
 	"checkout": checkCheckout,
@@ -277,6 +426,19 @@ type wrapper struct {
 	operands     int
 }
 
+// length returns how many leading words of argv are the wrapper's own: its
+// name, options and operands, and env's assignments.
+func (w wrapper) length(argv []string) int {
+	k := 1 + skipOptions(argv[1:], func(a string) bool { return w.valueOptions[a] })
+	for argv[0] == "env" && k < len(argv) && assignmentPrefix.MatchString(argv[k]) {
+		k++
+	}
+	if k < len(argv) && argv[k] == "--" {
+		k++
+	}
+	return min(k+w.operands, len(argv))
+}
+
 var wrappers = map[string]wrapper{
 	"sudo":    {valueOptions: set("-u", "-g", "-p", "-C", "-h", "-r", "-t", "-U", "-D", "-R", "-T")},
 	"env":     {valueOptions: set("-u", "-C", "-S")},
@@ -293,8 +455,10 @@ var wrappers = map[string]wrapper{
 // stripWrappers drops leading command wrappers (sudo, env, timeout, …) with
 // their options and operands, so the checks see the command they run, named
 // without its directory. env's NAME=value words go with it: they reach the
-// child's environment, not the words the shell already expanded.
-func stripWrappers(argv []string) []string {
+// child's environment, not the words the shell already expanded. It also
+// reports whether a dropped word sends the command to another directory,
+// repository or git configuration.
+func stripWrappers(argv []string) (command []string, retargeted bool) {
 	for len(argv) > 0 {
 		argv[0] = path.Base(argv[0]) // /usr/bin/git runs git
 		if controlKeywords[argv[0]] {
@@ -306,28 +470,28 @@ func stripWrappers(argv []string) []string {
 			continue
 		}
 		if split, ok := envSplitString(argv); ok {
+			own := slices.IndexFunc(argv, splitOption.MatchString) // the words after it are the command's
+			retargeted = retargeted || slices.ContainsFunc(argv[:max(own, 0)], retarget.MatchString)
 			argv = split
 			continue
 		}
 		w, ok := wrappers[argv[0]]
 		if !ok {
-			return argv
+			return argv, retargeted
 		}
-		k := 1 + skipOptions(argv[1:], func(a string) bool { return w.valueOptions[a] })
-		for argv[0] == "env" && k < len(argv) && assignmentPrefix.MatchString(argv[k]) {
-			k++
-		}
-		if k < len(argv) && argv[k] == "--" {
-			k++
-		}
-		argv = argv[min(k+w.operands, len(argv)):]
+		k := w.length(argv)
+		retargeted = retargeted || slices.ContainsFunc(argv[:k], retarget.MatchString)
+		argv = argv[k:]
 	}
-	return argv
+	return argv, retargeted
 }
 
 // controlKeywords open a compound command or a branch of one; the command they
 // lead with is the one that runs.
 var controlKeywords = set("if", "then", "else", "elif", "while", "until", "do", "!", "{")
+
+// splitOption matches env's -S, in any spelling.
+var splitOption = regexp.MustCompile(`^(-S|--split-string)`)
 
 // envSplitString rewrites `env [opts] -S 'cmd args' rest…` as the command
 // env runs: the split string's words, then the rest.
@@ -404,14 +568,15 @@ func gitWorkDir(argv []string, pwd string) string {
 // git options, before the subcommand, that take the next word.
 var gitGlobalValue = set("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix", "--attr-source")
 
-func checkCommit(args []string, _ string) string {
-	if commitOptions.parse(args).flags["all"] {
+func checkCommit(call gitCall) string {
+	if commitOptions.parse(call.args).flags["all"] {
 		return commitAll
 	}
 	return ""
 }
 
-func checkStash(args []string, cwd string) string {
+func checkStash(call gitCall) string {
+	args := call.args
 	if len(args) > 0 {
 		switch {
 		case args[0] == "save":
@@ -430,7 +595,7 @@ func checkStash(args []string, cwd string) string {
 	g := stashPushOptions.parse(args)
 	// --staged keeps to what is already staged, which the agent chose.
 	switch {
-	case g.namesWholeTree(cwd):
+	case g.namesWholeTree(call.cwd):
 		return implicitStash
 	case g.flags["staged"] || g.flags["pathspec-from-file"] || len(g.operands()) > 0:
 		return ""
@@ -626,17 +791,17 @@ var (
 	}
 )
 
-func checkReset(args []string, _ string) string {
-	if resetOptions.parse(args).flags["hard"] {
+func checkReset(call gitCall) string {
+	if resetOptions.parse(call.args).flags["hard"] {
 		return resetHard
 	}
 	return ""
 }
 
-func checkCheckout(args []string, cwd string) string {
-	g := checkoutOptions.parse(args)
+func checkCheckout(call gitCall) string {
+	g := checkoutOptions.parse(call.args)
 	switch {
-	case g.namesWholeTree(cwd):
+	case g.namesWholeTree(call.cwd):
 		return fmt.Sprintf(treeWideDiscard, "checkout")
 	case g.flags["force"] && len(g.paths) == 0:
 		// With files named after "--", -f only lets their unmerged entries go.
@@ -645,29 +810,29 @@ func checkCheckout(args []string, cwd string) string {
 	return ""
 }
 
-func checkRestore(args []string, cwd string) string {
-	g := restoreOptions.parse(args)
+func checkRestore(call gitCall) string {
+	g := restoreOptions.parse(call.args)
 	// Without --staged, restore writes the worktree; with it, only --worktree does.
 	writesWorktree := g.flags["worktree"] || !g.flags["staged"]
-	if writesWorktree && g.namesWholeTree(cwd) {
+	if writesWorktree && g.namesWholeTree(call.cwd) {
 		return fmt.Sprintf(treeWideDiscard, "restore")
 	}
 	return ""
 }
 
-func checkClean(args []string, cwd string) string {
-	g := cleanOptions.parse(args)
+func checkClean(call gitCall) string {
+	g := cleanOptions.parse(call.args)
 	if !g.flags["force"] || g.flags["dry-run"] {
 		return ""
 	}
-	if len(g.operands()) == 0 || g.namesWholeTree(cwd) {
+	if len(g.operands()) == 0 || g.namesWholeTree(call.cwd) {
 		return treeWideClean
 	}
 	return ""
 }
 
-func checkSwitch(args []string, _ string) string {
-	g := switchOptions.parse(args)
+func checkSwitch(call gitCall) string {
+	g := switchOptions.parse(call.args)
 	if g.flags["force"] || g.flags["discard-changes"] {
 		return fmt.Sprintf(forcedSwitch, "switch")
 	}
