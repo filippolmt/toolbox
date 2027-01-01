@@ -10,9 +10,9 @@ newer image, the [Detached Shell Refresh](../../CONTEXT.md#detached-shell-refres
 the offer `toolbox herdr` and `toolbox orca` make when run again. Nothing tells
 the person when to run them. With no host process attached, no
 [Image Prefetch](../../CONTEXT.md#image-prefetch) polls, and the banner stays
-silent unless the last verdict was computed for the same image. ADR 0026 kept a poller in the
-bridge daemon "for later, if the offer turns out to be too rare in practice".
-It did.
+silent unless the last verdict was computed for the same image. ADR 0026 kept a
+poller in the bridge daemon "for later, if the offer turns out to be too rare
+in practice". It did.
 
 The decision: the bridge daemon polls for these two Shells and announces a
 newer image with a desktop notification. That is the

@@ -2,7 +2,8 @@
 
 Status: accepted, amended by
 [ADR 0029](0029-the-bridge-daemon-announces-a-newer-image.md), not yet
-built, which will give the Herdr Core Shell and the Orca Shell a poll. The Orca Shell has had the join-time offer since
+built, which will give the Herdr Core Shell and the Orca Shell a poll. The Orca
+Shell has had the join-time offer since
 [ADR 0026](0026-a-running-herdr-core-shell-is-refreshed-on-offer.md)'s
 amendment; where the text below says it has no channel, it predates that
 
