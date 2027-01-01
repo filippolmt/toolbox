@@ -40,8 +40,8 @@ replacement stays with the start command and the person who runs it.
   `toolbox herdr` and `toolbox orca` would keep every superseded image. The
   sweep removes images, never containers, and Docker refuses one a container
   still uses. That refusal is what makes it safe to sweep while the Shell is
-  still behind, where an attached session waits until its container runs the new
-  image. `image_reclaim: false` is recorded on the Shell too. The sweep matches
+  still behind, as an attached session that joins an older container already
+  does. `image_reclaim: false` is recorded on the Shell too. The sweep matches
   by repository, whatever the tag, so a repository is swept only when every
   Shell recorded on it allows it.
 - **In an Orca pane the advice is `toolbox orca`.** The banner names
