@@ -34,6 +34,24 @@ replacement stays with the start command and the person who runs it.
   config for this. `pull: never` and `TOOLBOX_NO_UPDATE_CHECK` leave the labels
   out, which is the whole opt-out: no new config key. So does a Shell without
   the state mount, which has nowhere to publish.
+- **The daemon reclaims what it downloads.** After each pass it runs the
+  [Image Reclamation](../../CONTEXT.md#image-reclamation) sweep, which
+  otherwise runs only behind an attached terminal: someone who uses only
+  `toolbox herdr` and `toolbox orca` would keep every superseded image. The
+  sweep removes images, never containers, and Docker refuses one a container
+  still uses. That refusal is what makes it safe to sweep while the Shell is
+  still behind, as an attached session that joins an older container already
+  does. `image_reclaim: false` is recorded on the Shell too. The sweep matches
+  by repository, whatever the tag, so a repository is swept only when every
+  Shell recorded on it allows it.
+- **In an Orca pane the advice is `toolbox orca`.** The banner names
+  `toolbox-reload` wherever the reload marker is set, and nothing drops the
+  marker for Orca's terminals. In one that inherits it (not verified), the
+  command would end the terminal with no host process to recreate the Shell.
+  Where `ORCA_PANE_KEY` is set, the banner names `toolbox orca`, with the
+  `--profile` the Shell was started with, and `toolbox-reload` refuses, as both
+  already do for herdr.app. A `toolbox orca shell` terminal has a host process
+  and keeps `toolbox-reload`.
 - **The notification is about the image only.** A newer CLI stays with the
   banner.
 - **`osascript` on macOS, `notify-send` on Linux** when installed; otherwise
@@ -55,8 +73,10 @@ mostly show an agent.
 
 **Check without downloading.** Rejected: it needs a second poll path and new
 banner words, and the person then waits for the download after the yes. The
-price of downloading is bandwidth on every publish, and superseded images on
-disk (see the open questions).
+price of downloading is bandwidth on every publish.
+
+**Leave reclamation to the next attached shell.** Rejected: on a host that
+only runs these Shells there may never be one.
 
 **A signed notifier app**, for its own icon and a click that acts. Rejected as
 out of proportion; the text names the Shell and the command instead.
@@ -82,15 +102,3 @@ out of proportion; the text names the Shell and the command instead.
 **Check on a Mac host first:** that the launchd job reaches Docker, and that a
 notification `osascript` posts from it is permitted and shown. If either fails,
 this decision is reopened.
-
-Two questions are open, and are settled here before the build:
-
-- **Who reclaims the images the daemon downloads.**
-  [Image Reclamation](../../CONTEXT.md#image-reclamation) runs only behind an
-  attached terminal, never on a Detached Shell Refresh. Someone who uses only
-  `toolbox herdr` and `toolbox orca` would keep every superseded image.
-- **What the banner advises in an Orca terminal.** It names `toolbox-reload`
-  wherever the reload marker is set. herdr.app's terminals drop the marker; no
-  code does so for Orca's, where the command would end the terminal with no
-  host process to recreate the Shell. Whether Orca's terminals inherit the
-  marker is not verified.
