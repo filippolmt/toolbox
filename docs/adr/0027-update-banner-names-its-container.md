@@ -1,6 +1,10 @@
 # The update banner names its container
 
-Status: accepted
+Status: accepted, amended by
+[ADR 0029](0029-the-bridge-daemon-announces-a-newer-image.md), which gives
+Detached Shells a poll. The Orca Shell has had the join-time offer since
+[ADR 0026](0026-a-running-herdr-core-shell-is-refreshed-on-offer.md)'s
+amendment; where the text below says it has no channel, it predates that
 
 The update banner renders `<state>/update-check`, which the
 [Image Prefetch](../../CONTEXT.md#image-prefetch) of an attached
