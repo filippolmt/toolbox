@@ -2498,6 +2498,29 @@ automatic act because herdr-core and Orca keep agents alive with nobody attached
 only the person who typed the command can tell an idle agent from one worth
 keeping.
 
+### Detached Shell Notice
+
+The announcement that a running [Herdr Core Shell](#herdr-core-shell) or
+[Orca Shell](#orca-shell) is behind the newest image, made by the bridge daemon
+as a desktop notification that names the Shell and the command that refreshes
+it.
+
+**Decided, not yet built**, with two questions open in its ADR. Until it is,
+the dependable way for these Shells to learn of a newer image is the
+[Detached Shell Refresh](#detached-shell-refresh) offer.
+
+It announces and never acts: the offer, the list of what would end and the
+replacement stay with the Detached Shell Refresh. It comes at most once a day
+per Shell while the Shell stays behind, and only once the newer image is
+downloaded. `pull: never` and `TOOLBOX_NO_UPDATE_CHECK` silence it. It will be
+owned by a package of its own, named when it is built and run by the
+`toolbox bridge daemon` command. Decision and alternatives:
+[ADR 0029](docs/adr/0029-the-bridge-daemon-announces-a-newer-image.md).
+
+Why the term exists: "notice" and "refresh" answer different questions, *when*
+and *how*. Keeping them apart is what lets a background process own the first
+without ever gaining the right to end someone's agents.
+
 ### Host Terminal Relay
 
 The bridge route through which an agent in the [Herdr Core Shell](#herdr-core-shell)

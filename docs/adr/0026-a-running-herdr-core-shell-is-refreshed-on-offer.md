@@ -1,6 +1,8 @@
 # A running Herdr Core Shell is refreshed on offer, not automatically
 
-Status: accepted, amended below
+Status: accepted, amended below and by
+[ADR 0029](0029-the-bridge-daemon-announces-a-newer-image.md), not yet built,
+which takes up the bridge daemon poller as an announcement only
 
 The [Herdr Core Shell](../../CONTEXT.md#herdr-core-shell) is a
 [Detached Shell](../../CONTEXT.md#detached-shell): `toolbox herdr` creates it
