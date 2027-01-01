@@ -50,8 +50,8 @@ replacement stays with the start command and the person who runs it.
   command would end the terminal with no host process to recreate the Shell.
   Where `ORCA_PANE_KEY` is set, the banner names `toolbox orca`, with the
   `--profile` the Shell was started with, and `toolbox-reload` refuses, as both
-  already do for herdr.app. A `toolbox orca shell` terminal has a host process and keeps
-  `toolbox-reload`.
+  already do for herdr.app. A `toolbox orca shell` terminal has a host process
+  and keeps `toolbox-reload`.
 - **The notification is about the image only.** A newer CLI stays with the
   banner.
 - **`osascript` on macOS, `notify-send` on Linux** when installed; otherwise

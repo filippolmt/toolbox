@@ -2509,9 +2509,9 @@ it.
 learn of a newer image is the
 [Detached Shell Refresh](#detached-shell-refresh) offer.
 
-It announces and never acts on a container: the offer, the list of what would end and the
-replacement stay with the Detached Shell Refresh. It comes at most once a day
-per Shell while the Shell stays behind, and only once the newer image is
+It announces and never acts on a container: the offer, the list of what would
+end and the replacement stay with the Detached Shell Refresh. It comes at most
+once a day per Shell while the Shell stays behind, and only once the newer image is
 downloaded. `pull: never` and `TOOLBOX_NO_UPDATE_CHECK` silence it. It will be
 owned by a package of its own, named when it is built and run by the
 `toolbox bridge daemon` command. Decision and alternatives:
