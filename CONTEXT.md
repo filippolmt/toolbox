@@ -2505,8 +2505,8 @@ The announcement that a running [Herdr Core Shell](#herdr-core-shell) or
 as a desktop notification that names the Shell and the command that refreshes
 it.
 
-**Decided, not yet built**, with two questions open in its ADR. Until it is,
-the dependable way for these Shells to learn of a newer image is the
+**Decided, not yet built.** Until it is, the dependable way for these Shells to
+learn of a newer image is the
 [Detached Shell Refresh](#detached-shell-refresh) offer.
 
 It announces and never acts: the offer, the list of what would end and the
