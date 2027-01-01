@@ -23,7 +23,8 @@ replacement stays with the start command and the person who runs it.
 - **The poll is the Image Prefetch's own**, download included, under the same
   cadence. It publishes the cache the banner reads, judged against the Shell's
   container, so the banner speaks in these Shells too. A failed download
-  announces nothing.
+  sends no notification; the banner reports one that persists, as it does
+  today.
 - **At most one notification a day per Shell**, for as long as it is behind.
   `:latest` moves with every merge that touches the image, several times a day,
   so one per digest would be noise. The limit survives a daemon restart.
