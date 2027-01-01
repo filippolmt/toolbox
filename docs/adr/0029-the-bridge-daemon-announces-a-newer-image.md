@@ -5,12 +5,12 @@ Status: accepted, not yet built. Amends
 [ADR 0027](0027-update-banner-names-its-container.md)
 
 A [Herdr Core Shell](../../CONTEXT.md#herdr-core-shell) or an
-[Orca Shell](../../CONTEXT.md#orca-shell) learns of a newer image only from the
-[Detached Shell Refresh](../../CONTEXT.md#detached-shell-refresh), the offer
-`toolbox herdr` and `toolbox orca` make when run again. Nothing tells the
-person when to run them: no host process is attached, so no
+[Orca Shell](../../CONTEXT.md#orca-shell) has one dependable way to learn of a
+newer image, the [Detached Shell Refresh](../../CONTEXT.md#detached-shell-refresh):
+the offer `toolbox herdr` and `toolbox orca` make when run again. Nothing tells
+the person when to run them. With no host process attached, no
 [Image Prefetch](../../CONTEXT.md#image-prefetch) polls, and the banner stays
-silent on a verdict about another container. ADR 0026 kept a poller in the
+silent unless the last verdict was computed for the same image. ADR 0026 kept a poller in the
 bridge daemon "for later, if the offer turns out to be too rare in practice".
 It did.
 
@@ -22,15 +22,17 @@ replacement stays with the start command and the person who runs it.
 
 - **The poll is the Image Prefetch's own**, download included, under the same
   cadence. It publishes the cache the banner reads, judged against the Shell's
-  container, so the banner speaks in these Shells too, in its present words.
+  container, so the banner speaks in these Shells too. A failed download
+  announces nothing.
 - **At most one notification a day per Shell**, for as long as it is behind.
   `:latest` moves with every merge that touches the image, several times a day,
   so one per digest would be noise. The limit survives a daemon restart.
 - **The Shell carries what the daemon needs**, recorded as container labels at
   create: the base image reference, the state directory and the command that
   refreshes it, `--profile` included. The daemon plans nothing and reads no
-  config. `pull: never` and `TOOLBOX_NO_UPDATE_CHECK` leave the labels out,
-  which is the whole opt-out: no new config key.
+  config for this. `pull: never` and `TOOLBOX_NO_UPDATE_CHECK` leave the labels
+  out, which is the whole opt-out: no new config key. So does a Shell without
+  the state mount, which has nowhere to publish.
 - **The notification is about the image only.** A newer CLI stays with the
   banner.
 - **`osascript` on macOS, `notify-send` on Linux** when installed; otherwise
@@ -53,8 +55,7 @@ mostly show an agent.
 **Check without downloading.** Rejected: it needs a second poll path and new
 banner words, and the person then waits for the download after the yes. The
 price of downloading is bandwidth on every publish, and superseded images on
-disk until [Image Reclamation](../../CONTEXT.md#image-reclamation) runs at the
-next refresh.
+disk (see the open questions).
 
 **A signed notifier app**, for its own icon and a click that acts. Rejected as
 out of proportion; the text names the Shell and the command instead.
@@ -65,8 +66,6 @@ out of proportion; the text names the Shell and the command instead.
   config key drops a Shell's bridge mounts and does not affect it.
 - A Shell created before the labels exist is not announced until it is
   recreated once.
-- A Detached Shell of any other kind is not announced: no command offers to
-  replace it.
 - A Shell running a local `toolbox build` has no repo digest to compare, so it
   is not announced. The join-time offer still sees local builds.
 - Herdr Core Shell and Orca Shell of one profile share the banner cache. On
@@ -77,5 +76,20 @@ out of proportion; the text names the Shell and the command instead.
   `DOCKER_HOST`, so a daemon on a non-default socket may be out of reach; the
   log says so.
 
-To verify while building: that the launchd job reaches Docker, and how macOS
-attributes and permits a notification `osascript` posts from it.
+## Before building
+
+**Check on a Mac host first:** that the launchd job reaches Docker, and that a
+notification `osascript` posts from it is permitted and shown. If either fails,
+this decision is reopened.
+
+Two questions are open, and are settled here before the build:
+
+- **Who reclaims the images the daemon downloads.**
+  [Image Reclamation](../../CONTEXT.md#image-reclamation) runs only behind an
+  attached terminal, never on a Detached Shell Refresh. Someone who uses only
+  `toolbox herdr` and `toolbox orca` would keep every superseded image.
+- **What the banner advises in an Orca terminal.** It names `toolbox-reload`
+  wherever the reload marker is set. herdr.app's terminals drop the marker; no
+  code does so for Orca's, where the command would end the terminal with no
+  host process to recreate the Shell. Whether Orca's terminals inherit the
+  marker is not verified.
